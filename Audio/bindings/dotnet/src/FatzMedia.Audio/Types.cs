@@ -116,7 +116,7 @@ public enum AudioParameter
 {
     /// <summary>Linear gain (1 = unity).</summary>
     Volume = 0,
-    /// <summary>Stereo pan from -1 (left) to 1 (right).</summary>
+    /// <summary>Stereo balance from -1 (left side only) to 1 (right side only); 0 leaves both sides as they are. Only the opposite side is turned down.</summary>
     Pan = 1,
     /// <summary>Playback speed multiplier (0.1..10); pitch follows, like a turntable.</summary>
     Rate = 2,
@@ -402,6 +402,20 @@ public enum DynamicRange
     Normal = 1,
     /// <summary>Heavy compression for listening at low volume ("RF mode"); streams without heavy gains use <see cref="Normal"/>'s.</summary>
     Night = 2,
+}
+
+/// <summary>
+/// Which channel of a stereo file is heard, for karaoke multiplex (MPX) tracks: music alone on one channel and music plus
+/// a guide vocal on the other (see <see cref="AudioStream.Mpx"/>). Your app decides which side holds the music.
+/// </summary>
+public enum MpxMode
+{
+    /// <summary>Normal stereo: the file's left channel on the left speaker, its right channel on the right (the default).</summary>
+    Off = 0,
+    /// <summary>The file's left channel on both speakers; its right channel is silent.</summary>
+    LeftToBoth = 1,
+    /// <summary>The file's right channel on both speakers; its left channel is silent.</summary>
+    RightToBoth = 2,
 }
 
 /// <summary>

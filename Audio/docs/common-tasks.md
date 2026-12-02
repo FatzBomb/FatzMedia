@@ -128,6 +128,7 @@ The same calls add notes to a playing MIDI file. More: [sending events](features
 |---|---|
 | Fades and crossfades | [ramps](features/ramps.md), [crossfade](features/crossfade.md) |
 | Equalizer, tempo, pitch | [equalizer](features/equalizer.md), [tempo and pitch](features/tempo-pitch.md) |
+| Karaoke: balance, MPX guide-vocal switch, vocal removal | [karaoke audio](features/karaoke-audio.md) |
 | Record or convert to WAV, FLAC, MP3 | [recording and encoding](features/recording-encoding.md) |
 | Two decks and a crossfader | [DJ mixer](features/dj-mixer.md) |
 | Beats, key, waveform | [analysis](features/analysis.md) |
