@@ -25,7 +25,7 @@ The engine is feature complete apart from checks that need real devices and an a
 - **Playback:** streams from files, memory, your own reader, URLs (HTTP/HTTPS, Icecast/Shoutcast radio, HLS), pushed PCM, packets or frames from FFmpeg, your own callback, a microphone or an audio CD, with format detection from content (WAV/AIFF/RF64/W64, FLAC, MP3, Ogg Opus/Vorbis/FLAC, AAC, AC-3/E-AC-3, ALAC, MP4/MKV/WebM audio, CAF, WMA on Windows, MIDI with a SoundFont, tracker modules).
 - **Control:** ramps on seven curves, sample-accurate scheduled starts on the device clock, crossfades, gapless queues, markers, buses, a channel matrix, tempo/pitch/rate and reverse playback on every stream, an equalizer and user DSP, and typed events.
 - **Loudness and analysis:** EBU R128 normalization on every stream, loudness meters, levels and spectrum, beat grid and BPM, key, waveform and silence detection.
-- **Karaoke and DJ:** CD+G and MIDI/.kar lyric surfaces for any renderer, a two-deck DJ mixer with beat sync, auto-mix, microphones and headphone cue.
+- **Karaoke and DJ:** CD+G and MIDI/.kar lyric surfaces for any renderer, MPX guide-vocal switch and real-time vocal removal, a two-deck DJ mixer with beat sync, auto-mix, microphones and headphone cue.
 - **Recording and encoding:** WAV and FLAC built in, MP3 through LAME loaded at runtime; capture from a device, including Windows loopback.
 - **Platforms:** Windows, macOS, Linux, iOS and Android, with a .NET binding for `net8.0` and `net10.0`.
 

@@ -5,7 +5,7 @@ Volume and pan are applied in the mixer, per sample, with no zipper noise. Tempo
 | Parameter | Range | Notes |
 |---|---|---|
 | `FA_PARAM_VOLUME` | ≥ 0 (1 = unity) | Linear gain |
-| `FA_PARAM_PAN` | -1 (left) … 1 (right) | Stereo balance; clamped |
+| `FA_PARAM_PAN` | -1 (left side only) … 1 (right side only) | Stereo balance (0 leaves both sides as they are; only the opposite side is turned down: [karaoke audio](karaoke-audio.md#balance)); clamped |
 | `FA_PARAM_TEMPO`, `RATE` | 0.1 … 10 (1 = normal) | Applied where the stream is decoded; see [tempo and pitch](tempo-pitch.md) |
 | `FA_PARAM_PITCH` | -36 … 36 semitones | Same |
 

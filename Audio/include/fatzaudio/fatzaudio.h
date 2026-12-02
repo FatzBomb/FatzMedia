@@ -1968,7 +1968,7 @@ FA_API fa_result FA_CALL fa_stream_get_mpx(fa_stream* stream, fa_mpx_mode* out_m
  * with silence for what has not arrived yet).
  *
  * Streams that are not attached keep the setting. The first call with a strength above
- * 0 on an attached stream allocates the reducer (a few hundred KB); the audio callback
+ * 0 on an attached stream allocates the reducer (about 150 KB); the audio callback
  * never allocates. */
 FA_API fa_result FA_CALL fa_stream_set_vocal_removal(fa_stream* stream, float strength, float bass_hz);
 FA_API fa_result FA_CALL fa_stream_get_vocal_removal(fa_stream* stream, float* out_strength, float* out_bass_hz);

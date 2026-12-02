@@ -29,5 +29,6 @@ One page per feature, each with: what it does, C example, C# example, options, t
 | Tracker modules (MOD, XM, S3M, IT, MPTM and more via libopenmpt; info and names, order/row seeking, order list, interpolation, stereo separation, channel mute and volume, live tempo and speed, amplification, row/instrument/sync events) | [trackers.md](trackers.md) | ✅ |
 | Recording and encoding (WAV, FLAC, MP3 via LAME; device, stream or file sources) | [recording-encoding.md](recording-encoding.md) | ✅ WAV/FLAC/MP3; Opus and AAC encoders and casting: possible future update 🗓️ |
 | Equalizer, presets and user DSP (parametric/graphic EQ, 14 presets, `fa_stream_add_dsp`) | [equalizer.md](equalizer.md) | ✅ |
+| Karaoke audio (stereo balance, MPX channel select for multiplex tracks, real-time vocal removal) | [karaoke-audio.md](karaoke-audio.md) | ✅ (a model-based vocal separator: possible future update 🗓️) |
 | Levels, loudness meters and spectrum (VU meters, momentary and short-term LUFS, FFT for visualizers; per stream or the whole output) | [levels-spectrum.md](levels-spectrum.md) | ✅ |
 | Tags, cover art and file properties (ID3v1/v2, APEv2, Vorbis comments, MP4, ASF, RIFF, AIFF, Matroska; bitrate, sizes) | [tags.md](tags.md) | ✅ |

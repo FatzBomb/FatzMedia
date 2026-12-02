@@ -45,6 +45,14 @@ version number (`FA_VERSION_*` in `include/fatzaudio/fatzaudio.h`; `fa_version()
 
 ### Added
 
+- Karaoke audio ([guide](docs/features/karaoke-audio.md)): `fa_stream_set_mpx` (.NET `AudioStream.Mpx`, `MpxMode`) plays the left or the right
+  channel of a multiplex karaoke track (music on one channel, music plus a guide vocal on the other) on both speakers, switched live at mix
+  time with a 5 ms glide and no re-buffering; and `fa_stream_set_vocal_removal` / `fa_stream_get_vocal_removal` (.NET `VocalRemoval`,
+  `VocalRemovalBassHz`, `SetVocalRemoval`) is a real-time vocal reducer for ordinary stereo songs: a spectral center-channel extraction
+  (overlap-add STFT with a smoothed soft mask), strength 0 to 1 (0 is bit-exact off), the bass below a cutoff (default 150 Hz) kept, side
+  content kept in stereo, mono sources untouched. It runs in the mixer on the audio already decoded ahead, so the position and clock stay exact,
+  and it takes about 0.5% of a core. `FA_PARAM_PAN` (`Pan`) is documented as the true balance control it always was (the opposite side is
+  turned down, the near side never boosted or cut), with tests for streams and buses. No model or new dependency.
 - .NET `Archive.OpenReference` (`fa_archive_open_memory_ref`): opens an archive held in memory without copying it; the bytes are
   pinned until the archive is disposed. `StreamMarkers.FadeInCurve` and `FadeOutCurve` now read the stream's own shape
   (`fa_stream_get_fade_curve`; a points curve stays the one set through the same object, as the stream does not return its

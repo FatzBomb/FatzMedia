@@ -1769,7 +1769,8 @@ Functions: `fa_stream_set_param`, `fa_stream_get_param`, `fa_stream_ramp_param`,
 ```c
 typedef enum fa_param {
     FA_PARAM_VOLUME = 0, /* linear gain */
-    FA_PARAM_PAN,        /* -1..1 */
+    FA_PARAM_PAN,        /* stereo balance, -1..1: -1 left side only, 0 both sides as they are, 1 right side
+                            only; only the opposite side is turned down (see the karaoke section) */
     FA_PARAM_RATE,       /* playback speed, pitch follows (varispeed, like a turntable):
                             0.1..10, default 1 */
     FA_PARAM_TEMPO,      /* speed with the pitch kept: 0.1..10, default 1 (1.25 = 25% faster) */
@@ -1988,10 +1989,69 @@ FA_API fa_result FA_CALL fa_bus_ramp_param(fa_bus* bus, fa_param param, float ta
  * device channel `out`. in_channels must be the source's channel count and
  * out_channels the device's (2). Use it for custom downmixes, swapping or muting
  * channels, or sending one channel of a karaoke track to both speakers.
+ * (fa_stream_set_mpx does the last one with a switch that never re-buffers.)
  * weights NULL restores the default mapping. Takes effect at once (an attached
  * stream re-buffers from where it is). An attached forward-only source cannot
  * re-buffer: FA_ERROR_NOT_SEEKABLE (set the matrix before attaching it). */
 FA_API fa_result FA_CALL fa_stream_set_matrix(fa_stream* stream, const float* weights, uint32_t in_channels, uint32_t out_channels);
+```
+
+
+### Karaoke: channel select (MPX) and vocal removal
+
+Functions: `fa_stream_set_mpx`, `fa_stream_get_mpx`, `fa_stream_set_vocal_removal`, `fa_stream_get_vocal_removal`
+
+```c
+/* Stereo balance is FA_PARAM_PAN: -1 plays the left side only, 1 the right side only,
+ * and 0 leaves both sides as they are. It only turns the opposite side down (no
+ * equal-power law that would boost or cut the near side), so a centered signal is
+ * not louder or quieter at the middle. Like volume it glides over 5 ms and can be
+ * ramped, on streams and buses. */
+
+/* MPX (multiplex) karaoke tracks keep the music alone on one channel and the music
+ * plus a guide vocal on the other. The mode picks which file channel is heard, on both
+ * speakers. The app decides which side holds the music (it differs between karaoke
+ * vendors): LEFT_TO_BOTH plays the file's left channel on the left and the right
+ * speaker, RIGHT_TO_BOTH the file's right channel. Mono audio is unaffected. */
+typedef enum fa_mpx_mode {
+    FA_MPX_OFF = 0,        /* normal stereo: left channel on the left speaker, right on the right */
+    FA_MPX_LEFT_TO_BOTH,   /* the file's left channel on both speakers; its right channel is silent */
+    FA_MPX_RIGHT_TO_BOTH   /* the file's right channel on both speakers; its left channel is silent */
+} fa_mpx_mode;
+
+/* Takes effect on the next audio callback, on streams of any state, and glides over
+ * 5 ms so switching does not click. Nothing is re-buffered. It works on what the
+ * stream plays after fa_stream_set_matrix, before the equalizer. Streams that are not
+ * attached keep the setting and use it once they play. */
+FA_API fa_result FA_CALL fa_stream_set_mpx(fa_stream* stream, fa_mpx_mode mode);
+FA_API fa_result FA_CALL fa_stream_get_mpx(fa_stream* stream, fa_mpx_mode* out_mode);
+
+/* Vocal removal: a real-time vocal reducer that takes out what sits in the middle of
+ * the stereo picture (a lead voice, usually) and leaves what is at the sides. It is a
+ * spectral center-channel extraction (an overlap-add STFT; no models, no training), so
+ * a song with a voice mixed to the center works best. Bass and kick drum are centered
+ * too: `bass_hz` keeps everything below it (default 150 Hz, 0 keeps nothing). Other
+ * centered instruments and reverb of the voice are reduced a little too.
+ *
+ * strength is 0..1: 0 is off (and nothing is changed: the audio is bit for bit what
+ * it was), 1 the strongest. NaN is FA_ERROR_INVALID_ARG; other values are clamped.
+ * bass_hz is 0..2000 (clamped).
+ *
+ * Mono sources pass through unchanged (there is no center to take out of a single
+ * channel), and so does a stereo recording whose channels are practically equal.
+ * The effect needs the stream attached to a device and acts on stereo as played, so
+ * decode-only reads are not affected. It works ahead of the audio that is heard
+ * (the decoded audio already waiting in the stream's buffer), so the position and
+ * the clock stay exact and there is no delay to compensate; switching it on or off
+ * fades over about 40 ms. A stream needs about 50 ms of audio buffered ahead (every
+ * file stream has far more; a push or live stream with a smaller buffer is processed
+ * with silence for what has not arrived yet).
+ *
+ * Streams that are not attached keep the setting. The first call with a strength above
+ * 0 on an attached stream allocates the reducer (about 150 KB); the audio callback
+ * never allocates. */
+FA_API fa_result FA_CALL fa_stream_set_vocal_removal(fa_stream* stream, float strength, float bass_hz);
+FA_API fa_result FA_CALL fa_stream_get_vocal_removal(fa_stream* stream, float* out_strength, float* out_bass_hz);
 ```
 
 
@@ -2875,7 +2935,7 @@ play from the earlier of first_audible and first_drawn to the later of last_audi
 and last_drawn (an UNSET one does not count).
   - CD+G graphics (a file, memory or ZIP; a lone .cdg too): from the start of the
     first pack to the end of the last that changes a pixel's shown colour, border
-    included, plus the CD+G offset (fa_stream_set_cdg_offset) as it is when asked.
+    tiles included (drawing there counts though the border shows only its colour), plus the CD+G offset (fa_stream_set_cdg_offset) as it is when asked.
     A memory preset to the colour already shown, a palette load of colours no pixel
     uses and a scroll of a one-colour screen do not count; transparency changes do
     not count; any scroll of a screen of several colours counts. Discs are not
@@ -3038,7 +3098,9 @@ typedef enum fa_cdg_pixel_format {
 } fa_cdg_pixel_format;
 
 /* The CD+G screen is 300x216 pixels; the picture area inside the border is 288x192
- * (6 pixels left and right, 12 top and bottom). */
+ * (6 pixels left and right, 12 top and bottom). The border shows the colour of the
+ * last border or memory preset, as on a CD+G player: what a song draws into the
+ * border tiles is kept for scrolls but not shown there. */
 #define FA_CDG_WIDTH 300
 #define FA_CDG_HEIGHT 216
 #define FA_CDG_PICTURE_WIDTH 288

@@ -1960,7 +1960,7 @@ public unsafe partial class AudioStream : IDisposable
     /// are practically the same, pass through unchanged. It works ahead of what is heard, on audio already decoded, so
     /// <see cref="Position"/> and the clock stay exact and there is no delay to compensate; switching it on or off fades over about
     /// 40 ms. It acts on the stream as played on a device (not on decode-only reads). The first time it is set above 0 on a stream
-    /// that is attached to a device, a few hundred KB are allocated; the audio thread never allocates. Costs well under 1% of a
+    /// that is attached to a device, about 150 KB are allocated; the audio thread never allocates. Costs well under 1% of a
     /// modern CPU core per stream.
     /// </remarks>
     /// <exception cref="ArgumentException">NaN.</exception>

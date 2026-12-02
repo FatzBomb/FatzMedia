@@ -535,6 +535,30 @@ static void test_vocal_on_a_voice_with_ambience(void)
     free(junk);
 }
 
+/* What the reducer costs: ten seconds of stereo noise through it, in blocks of 16 frames as the
+ * mixer feeds it. Printed for the record; the check only catches a gross slowdown. */
+static void test_vocal_cost(void)
+{
+    uint32_t rate = g_dev->rate, total = rate * 10, i, k, seed = 7;
+    float* in = (float*)malloc((size_t)total * 2 * sizeof(float));
+    float out[2 * 16];
+    fa_vocal* v = fa_vocal_create(rate);
+    int64_t t0, t1;
+    double share;
+    CHECK(in && v);
+    for (i = 0; i < total * 2; i++) { seed = seed * 1664525u + 1013904223u; in[i] = ((float)(seed >> 8) / 8388608.0f - 1.0f) * 0.3f; }
+    fa_vocal_set(v, 1.0f, 150.0f);
+    t0 = fa_monotonic_ns();
+    for (k = 0; k + 16 <= total; k += 16) fa_vocal_process(v, in + (size_t)k * 2, out, 16);
+    t1 = fa_monotonic_ns();
+    share = (double)(t1 - t0) / 1e9 / 10.0;
+    printf("  vocal removal: %.2f%% of one core at %u Hz (latency %u frames)\n", share * 100.0, rate, fa_vocal_latency(v));
+    CHECK(share < 0.25);
+    CHECK_EQ(fa_vocal_latency(v), fa_vocal_latency_for(rate));
+    fa_vocal_free(v);
+    free(in);
+}
+
 /* Audio with nothing in the middle is left as it is, and what comes out is the audio of
  * the same moment: no delay (the reducer works ahead of what is heard). */
 static void test_vocal_lines_up_with_the_stream(void)
@@ -741,6 +765,7 @@ int main(void)
     RUN(test_vocal_drops_the_center_keeps_the_sides);
     RUN(test_vocal_strength_and_bass_cutoff);
     RUN(test_vocal_on_a_voice_with_ambience);
+    RUN(test_vocal_cost);
     RUN(test_vocal_lines_up_with_the_stream);
     RUN(test_vocal_bypass_mono_and_dual_mono);
     RUN(test_vocal_toggle_seek_and_end);
