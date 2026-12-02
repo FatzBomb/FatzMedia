@@ -34,7 +34,7 @@ public partial class PlayerViewModel
         get;
         set
         {
-            if (SetProperty(ref field, Math.Round(Math.Clamp(value, -1.0, 1.0), 2)))
+            if (SetProperty(ref field, double.IsFinite(value) ? Math.Round(Math.Clamp(value, -1.0, 1.0), 2) : 0))
                 ApplyKaraoke();
         }
     }
@@ -56,7 +56,7 @@ public partial class PlayerViewModel
         get;
         set
         {
-            if (SetProperty(ref field, Math.Round(Math.Clamp(value, 0.0, 1.0), 2)))
+            if (SetProperty(ref field, double.IsFinite(value) ? Math.Round(Math.Clamp(value, 0.0, 1.0), 2) : 0))
                 ApplyKaraoke();
         }
     }
