@@ -421,6 +421,83 @@
                     HorizontalAlignment="Center"
                     Style="{StaticResource MiniPanelStyle}">
                     <StackPanel Orientation="Horizontal">
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="BALANCE"
+                            ToolTip="Left side only (-1) to right side only (1). Only the opposite side is turned down." />
+                        <Slider
+                            Width="120"
+                            Margin="7,0"
+                            VerticalAlignment="Center"
+                            IsSnapToTickEnabled="True"
+                            Maximum="1"
+                            Minimum="-1"
+                            TickFrequency="0.05"
+                            Value="{Binding Balance, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock
+                            Width="44"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource ValueTextStyle}"
+                            Text="{Binding Balance, StringFormat={}{0:+0.00;-0.00;0.00}}" />
+                        <Button
+                            Width="52"
+                            Margin="0,0,14,0"
+                            Command="{Binding CenterBalanceCommand}"
+                            Content="Centre"
+                            Style="{StaticResource SyncButtonStyle}"
+                            ToolTip="Balance back to the centre" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="MPX"
+                            ToolTip="Karaoke multiplex track: which channel of the file plays on both speakers" />
+                        <ComboBox
+                            Width="120"
+                            Margin="7,0,14,0"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding MpxChoices}"
+                            SelectedItem="{Binding Mpx, Mode=TwoWay}"
+                            ToolTip="Off plays normal stereo. Left or Right to both plays that channel of the file on both speakers (music alone on one channel, music plus guide vocal on the other)." />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="VOCAL REMOVAL"
+                            ToolTip="Takes the centred voice out of ordinary stereo songs. 0 is off." />
+                        <Slider
+                            Width="110"
+                            Margin="7,0"
+                            VerticalAlignment="Center"
+                            IsSnapToTickEnabled="True"
+                            Maximum="1"
+                            Minimum="0"
+                            TickFrequency="0.05"
+                            Value="{Binding VocalRemoval, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock
+                            Width="40"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource ValueTextStyle}"
+                            Text="{Binding VocalRemoval, StringFormat={}{0:P0}}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="KEEP BASS BELOW"
+                            ToolTip="Vocal removal leaves everything below this frequency alone." />
+                        <TextBox
+                            Width="52"
+                            Margin="7,0,4,0"
+                            VerticalAlignment="Center"
+                            Text="{Binding VocalBassHz, Mode=TwoWay, UpdateSourceTrigger=LostFocus, StringFormat={}{0:0}}"
+                            ToolTip="0 to 2000 Hz (default 150)" />
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource LabelTextStyle}" Text="Hz" />
+                    </StackPanel>
+                </Border>
+                <Border
+                    Margin="0,7,0,0"
+                    Padding="8,5"
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource MiniPanelStyle}">
+                    <StackPanel Orientation="Horizontal">
                         <StackPanel Margin="0,0,10,0" VerticalAlignment="Center">
                             <CheckBox
                                 Content="EQ"

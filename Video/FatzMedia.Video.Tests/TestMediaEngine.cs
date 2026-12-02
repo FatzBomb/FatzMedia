@@ -367,7 +367,7 @@ sealed class TestCdgEngine : ICdgEngine
     public void Dispose() { }
 }
 
-sealed class TestAudioEngine : IAudioEngine, IAudioAnalysisOpenControl, IAudioLoopControl, IAudioTrimWindowProvider, FatzMedia.Video.Core.Audio.Fade.IAudioFadeGainTarget, INetworkAudioSource, IAudioFilterHost, FatzMedia.Video.Core.Subtitle.IKaraokeOverlaySource
+sealed class TestAudioEngine : IAudioEngine, IAudioAnalysisOpenControl, IAudioLoopControl, IAudioTrimWindowProvider, FatzMedia.Video.Core.Audio.Fade.IAudioFadeGainTarget, INetworkAudioSource, IAudioFilterHost, IAudioKaraokeHost, FatzMedia.Video.Core.Subtitle.IKaraokeOverlaySource
 {
     /// <summary>When set, the engine draws MIDI lyrics itself (as the FatzAudio engine does) with this.</summary>
     public Func<TimeSpan, int, int, Func<int, Memory<byte>>, (FatzMedia.Video.Core.Subtitle.SubtitleRasterResult? Frame, bool Changed)>? DrawLyricsWith { get; set; }
@@ -388,6 +388,16 @@ sealed class TestAudioEngine : IAudioEngine, IAudioAnalysisOpenControl, IAudioLo
     {
         Equalizer = settings;
         EqualizerApplyCount++;
+        return true;
+    }
+
+    public AudioKaraokeSettings Karaoke { get; private set; } = AudioKaraokeSettings.Default;
+    public int KaraokeApplyCount { get; private set; }
+
+    public bool SetKaraoke(AudioKaraokeSettings settings)
+    {
+        Karaoke = settings;
+        KaraokeApplyCount++;
         return true;
     }
 

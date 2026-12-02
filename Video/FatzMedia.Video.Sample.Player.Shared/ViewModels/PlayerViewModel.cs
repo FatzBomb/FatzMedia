@@ -59,6 +59,7 @@ public partial class PlayerViewModel : ObservableObject, IDisposable, IAsyncDisp
         ToggleFlyoutCommand = new RelayCommand<string?>(ToggleFlyout);
         InitializeValidationControls();
         InitializeEqualizerControls();
+        InitializeKaraokeControls();
         InitializeCdgLookControls();
         InitializePreparedNextControls();
         InitializeNetworkControls();
@@ -504,6 +505,7 @@ public partial class PlayerViewModel : ObservableObject, IDisposable, IAsyncDisp
                 _ = player.PauseBackgroundAsync();
             player.ShowMidiLyrics = true;
             player.Equalizer = BuildEqualizerSettings();
+            player.Karaoke = BuildKaraokeSettings();
             player.CdgScaling = BuildCdgScaling();
             player.CdgVisuals.BackgroundOpacity = (byte)CdgBackgroundOpacity;
             ApplyValidationControls(player);

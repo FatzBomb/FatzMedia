@@ -104,7 +104,7 @@
         <Border Width="8" />
         <ToggleButton Classes="small" Content="Sync" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Sync" IsChecked="{Binding IsSyncFlyoutActive, Mode=OneWay}" ToolTip.Tip="Sync offsets and subtitles" />
         <ToggleButton Classes="small" Content="Video" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Video" IsChecked="{Binding IsVideoFlyoutActive, Mode=OneWay}" ToolTip.Tip="Video color and visual transforms" />
-        <ToggleButton Classes="small" Content="Audio" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Audio" IsChecked="{Binding IsAudioFlyoutActive, Mode=OneWay}" ToolTip.Tip="Pitch, tempo, normalization and the equalizer" />
+        <ToggleButton Classes="small" Content="Audio" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Audio" IsChecked="{Binding IsAudioFlyoutActive, Mode=OneWay}" ToolTip.Tip="Pitch, tempo, normalization, balance, MPX, vocal removal and the equalizer" />
         <ToggleButton Classes="small" Content="A/V" Command="{Binding ToggleFlyoutCommand}" CommandParameter="AV" IsChecked="{Binding IsAVFlyoutActive, Mode=OneWay}" ToolTip.Tip="Playback and display settings" />
         <ToggleButton Classes="small" Content="Next" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Next" IsChecked="{Binding IsNextFlyoutActive, Mode=OneWay}" ToolTip.Tip="Prepared next item, fades, and the stream" />
         <ToggleButton Classes="small" Content="Log" Command="{Binding ToggleFlyoutCommand}" CommandParameter="Log" IsChecked="{Binding IsLogFlyoutActive, Mode=OneWay}" ToolTip.Tip="Engine diagnostics: every info, warning and error" />
@@ -258,7 +258,7 @@
           </StackPanel>
         </Border>
 
-        <!-- Audio: effects and the 10-band equalizer (Stage 020A) -->
+        <!-- Audio: effects, balance, MPX, vocal removal and the 10-band equalizer (Stage 020A) -->
         <Border Classes="flyout" IsVisible="{Binding IsAudioFlyoutActive}">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,*,52,16,Auto,*,44" ColumnSpacing="6">
@@ -274,6 +274,22 @@
               <CheckBox Content="Reset pitch on load" IsChecked="{Binding ResetPitchOnMediaLoad}" ToolTip.Tip="Reset pitch to 0 after the next successful load" />
               <CheckBox Content="Reset tempo on load" IsChecked="{Binding ResetTempoOnMediaLoad}" ToolTip.Tip="Reset tempo to 100% after the next successful load" />
               <CheckBox Content="Silent drag" IsChecked="{Binding SilentDrag}" ToolTip.Tip="Mute audio while the seek bar is dragged; it plays again when the drag rests or is released" />
+            </WrapPanel>
+            <!-- Karaoke audio: balance, MPX channel select and vocal removal -->
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+              <TextBlock Classes="label" Text="BALANCE" ToolTip.Tip="Left side only (-1) to right side only (1); only the opposite side is turned down" />
+              <Slider Width="140" Minimum="-1" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Balance}" VerticalAlignment="Center" />
+              <TextBlock Classes="value" MinWidth="40" Text="{Binding Balance, StringFormat='{}{0:+0.00;-0.00;0.00}'}" />
+              <Button Classes="small" Content="Centre" Command="{Binding CenterBalanceCommand}" ToolTip.Tip="Balance back to the centre" />
+              <TextBlock Classes="label" Text="MPX" Margin="10,0,0,0" ToolTip.Tip="Karaoke multiplex track: which channel of the file plays on both speakers" />
+              <ComboBox MinWidth="120" ItemsSource="{Binding MpxChoices}" SelectedItem="{Binding Mpx}"
+                        ToolTip.Tip="Off plays normal stereo; Left or Right to both plays that channel of the file on both speakers (music alone on one channel, music plus guide vocal on the other)" />
+              <TextBlock Classes="label" Text="VOCAL REMOVAL" Margin="10,0,0,0" ToolTip.Tip="Takes the centred voice out of ordinary stereo songs; 0 is off" />
+              <Slider Width="120" Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding VocalRemoval}" VerticalAlignment="Center" />
+              <TextBlock Classes="value" MinWidth="40" Text="{Binding VocalRemoval, StringFormat='{}{0:P0}'}" />
+              <TextBlock Classes="label" Text="KEEP BASS BELOW" ToolTip.Tip="Vocal removal leaves everything below this frequency alone" />
+              <NumericUpDown Width="110" Minimum="0" Maximum="2000" Increment="10" FormatString="0" Value="{Binding VocalBassHz}" />
+              <TextBlock Classes="label" Text="Hz" />
             </WrapPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <StackPanel VerticalAlignment="Center" Spacing="6">

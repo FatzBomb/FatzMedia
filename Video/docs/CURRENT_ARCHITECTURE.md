@@ -994,6 +994,16 @@ equalizer, driven by public `AudioEqualizerSettings` (`MediaEffects.Equalizer`,
 peaking bands (`FatzAudioMappings`), before the fade, user volume and normalization stages. See
 `roadmap/complete/020A_COMPLETED_AudioFilterFramework.md`.
 
+## Karaoke audio (balance, MPX, vocal removal)
+
+`IAudioKaraokeHost` (next to `IAudioFilterHost`, and implemented the same way by `FatzAudioEngine`,
+`VideoAudioEngine`, `SoundtrackAudioEngine` and the push output) carries public `AudioKaraokeSettings`
+(`MediaEffects.Karaoke`, `IPlayerSession.Karaoke`, `KaraokeChanged`). The FatzAudio engines put the balance
+on the player's bus (like the volume) and the MPX mode and vocal removal on the open stream
+(`FatzAudioMappings.ApplyKaraoke`); the defaults change nothing. The settings are kept across loads and mode
+switches and restored by Reset like the equalizer. The test players' Audio flyout has the controls
+(`PlayerViewModel.Karaoke.cs`). See `site/articles/audio/karaoke.md`.
+
 ## Audio Engine (Stage 037A)
 
 The audio engine is FatzAudio: `FatzMedia.Audio` (the .NET binding in `Audio\` of this repo, by project

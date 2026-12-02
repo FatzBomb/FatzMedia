@@ -37,7 +37,7 @@ pieces.
 | `PlayerView.xaml.cs` | View-only concerns: seek bar drag and keys, file drops, the full-screen layout (shared chrome controller), the second screen. |
 | `ViewModels/MainWindowViewModel.cs` | One per player; derives from the shared `PlayerViewModel`; adds the WPF-only presentation mode and surface auto-hide. |
 | `Hosting/` | The WPF dispatcher and timer, clipboard, open-file dialog, and the engine factory (renderer chain, Windows platform, native paths). |
-| Shared `PlayerViewModel` | Engine creation, transport, scrubbing, sync, effects, equalizer, subtitles, visual transforms, prepared next, network sources, player mode, log. |
+| Shared `PlayerViewModel` | Engine creation, transport, scrubbing, sync, effects, equalizer, balance, MPX and vocal removal, subtitles, visual transforms, prepared next, network sources, player mode, log. |
 
 The player owns its display surface in XAML. The WPF adapter supplies native HWND surfaces to the Core session; Core owns composition, swap chains, retained layers, target fan-out, and presentation.
 The test app uses `MediaSurface` as a native HWND interop control:

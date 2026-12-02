@@ -29,7 +29,7 @@ namespace FatzMedia.Video.Audio;
 /// <para>Events arrive on FatzAudio's event thread; handlers re-enter the player's diagnostic owner.</para>
 /// </remarks>
 sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAnalysisOpenControl, IAudioTrimWindowProvider,
-    IAudioFadeGainTarget, IAudioFilterHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
+    IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
     ICdgEngineSource, IPushAudioOutputSource
 {
     const string Category = "FatzAudioEngine";
@@ -57,6 +57,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     double _duration;
     MediaAnalysisResult? _activeTrimWindow;
     AudioEqualizerSettings _equalizer = AudioEqualizerSettings.Disabled;
+    AudioKaraokeSettings _karaoke = AudioKaraokeSettings.Default;
     bool _loopPlayback;
     double _userVolume = 1;
     int _fadeSession;
@@ -311,6 +312,15 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         }
     }
 
+    AudioKaraokeSettings IAudioKaraokeHost.Karaoke
+    {
+        get
+        {
+            lock (_gate)
+                return _karaoke;
+        }
+    }
+
     /// <summary>The open stream, for tests.</summary>
     internal Fa.AudioStream? CurrentStream
     {
@@ -469,6 +479,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
                 opened.Loop = _loopPlayback;
                 ApplyEqualizerLocked();
+                ApplyKaraokeLocked();
                 CurrentTempo = 0;
             }
 
@@ -653,6 +664,17 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         }
     }
 
+    bool IAudioKaraokeHost.SetKaraoke(AudioKaraokeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        lock (_gate)
+        {
+            _karaoke = settings;
+            ApplyBalance();
+            return _stream is null || ApplyKaraokeLocked();
+        }
+    }
+
     int IAudioFadeGainTarget.BeginFadeSession()
     {
         lock (_gate)
@@ -807,6 +829,25 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
         {
             DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"Volume could not be set: {ex.Message}", innerException: ex);
+        }
+    }
+
+    bool ApplyKaraokeLocked() =>
+        TryLocked(stream => FatzAudioMappings.ApplyKaraoke(stream, _karaoke), "Karaoke audio");
+
+    /// <summary>The balance, on the player's bus like the volume, so it holds across streams.</summary>
+    void ApplyBalance()
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            _bus.Pan = (float)_karaoke.Balance;
+        }
+        catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+        {
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"Balance could not be set: {ex.Message}", innerException: ex);
         }
     }
 

@@ -2,6 +2,8 @@
   href: volume-pitch-tempo.md
 - name: Equalizer
   href: equalizer.md
+- name: Karaoke audio
+  href: karaoke.md
 - name: Normalization and silence trimming
   href: normalization.md
 - name: Audio engine (FatzAudio)

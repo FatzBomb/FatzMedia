@@ -532,6 +532,35 @@ public sealed class PlayerViewModelTests
     }
 
     [Fact]
+    public async Task Karaoke_BalanceMpxAndVocalRemovalReachThePlayerAndAreClamped()
+    {
+        await using var harness = await PlayerViewModelHarness.StartAsync();
+        var viewModel = harness.ViewModel;
+
+        Assert.Equal(AudioKaraokeSettings.Default, harness.Player.Karaoke);
+        Assert.Equal(150, viewModel.VocalBassHz);
+        Assert.Equal(AudioMpxMode.Off, viewModel.Mpx.Mode);
+        Assert.Equal(["Off (stereo)", "Left to both", "Right to both"], viewModel.MpxChoices.Select(static choice => choice.ToString()));
+
+        viewModel.Balance = -3;
+        viewModel.Mpx = viewModel.MpxChoices[2];
+        viewModel.VocalRemoval = 0.756;
+        viewModel.VocalBassHz = 99999;
+
+        Assert.Equal(-1, viewModel.Balance);
+        Assert.Equal(0.76, viewModel.VocalRemoval);
+        Assert.Equal(AudioKaraokeSettings.MaximumVocalBassHz, viewModel.VocalBassHz);
+        Assert.Equal(new AudioKaraokeSettings { Balance = -1, Mpx = AudioMpxMode.RightToBoth, VocalRemoval = 0.76, VocalBassHz = 2000 }, harness.Player.Karaoke);
+
+        viewModel.Balance = 0.4;
+        viewModel.CenterBalanceCommand.Execute(null);
+
+        Assert.Equal(0, viewModel.Balance);
+        Assert.Equal(0, harness.Player.Karaoke.Balance);
+        Assert.Equal("Balance centred.", viewModel.StatusText);
+    }
+
+    [Fact]
     public async Task VisualTransforms_AreClampedAppliedAndReset()
     {
         await using var harness = await PlayerViewModelHarness.StartAsync(new PlayerStartupOptions { VisualTransformDemo = true });

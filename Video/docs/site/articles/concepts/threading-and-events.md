@@ -78,6 +78,7 @@ The thread column says where the handler runs. "Control queue" means the player'
 | `PitchChanged`, `TempoChanged` | `MediaValueChangedEventArgs<int>` | Pitch or tempo changed. | The thread that changed it |
 | `NormalizeChanged` | `MediaNormalizeChangedEventArgs` | Normalization was switched on or off. | The thread that changed it |
 | `EqualizerChanged` | `MediaValueChangedEventArgs<AudioEqualizerSettings>` | The equalizer settings changed. | The thread that changed it |
+| `KaraokeChanged` | `MediaValueChangedEventArgs<AudioKaraokeSettings>` | The balance, MPX or vocal removal settings changed. | The thread that changed it |
 | `LoopMediaChanged` | `MediaValueChangedEventArgs<bool>` | Looping was switched on or off. | The thread that changed it |
 | `MediaError` | `MediaErrorEventArgs` (`Code`, `Message`, `SourcePath`, `InnerException`) | A high-value engine failure, such as a file that could not be opened. | Control queue |
 | `MediaDiagnostic` | `MediaDiagnosticEventArgs` | The engine produced a diagnostic. See [Diagnostics](diagnostics.md). | The player's own diagnostic thread, in order |

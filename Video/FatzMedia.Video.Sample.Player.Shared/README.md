@@ -5,7 +5,7 @@ CommunityToolkit.Mvvm only (pinned in `scripts/check-core-boundary.ps1`).
 
 - `ViewModels/PlayerViewModel`: one player's state and commands, written against
   `PlayerCore`: engine creation, transport, seek scrubbing, sync offsets, effects,
-  equalizer, subtitles, visual transforms, prepared next and fades, network sources, player modes,
+  equalizer, balance, MPX and vocal removal, subtitles, visual transforms, prepared next and fades, network sources, player modes,
   flyout state and the diagnostics log. Every property changes on the UI thread; engine events are
   marshalled there. Status reads and scrub calls never block the UI thread.
 - `Hosting/`: what a host supplies, bundled in `PlayerHost`: `IPlayerDispatcher` (UI thread and a

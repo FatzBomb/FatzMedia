@@ -92,6 +92,12 @@ public interface IPlayerSession : IDisposable
     /// </summary>
     AudioEqualizerSettings Equalizer { get; set; }
 
+    /// <summary>
+    /// Gets or sets balance, MPX channel select and vocal removal for local and network audio
+    /// streams and the audio of video files. The defaults leave the audio exactly as it is.
+    /// </summary>
+    AudioKaraokeSettings Karaoke { get; set; }
+
     /// <summary>Gets or sets the video offset relative to the physical audio clock.</summary>
     TimeSpan AudioSyncOffset { get; set; }
 
@@ -481,6 +487,9 @@ public interface IPlayerSession : IDisposable
 
     /// <summary>Raised when the equalizer settings change.</summary>
     event EventHandler<MediaValueChangedEventArgs<AudioEqualizerSettings>>? EqualizerChanged;
+
+    /// <summary>Raised when balance, MPX or vocal removal settings change.</summary>
+    event EventHandler<MediaValueChangedEventArgs<AudioKaraokeSettings>>? KaraokeChanged;
 
     /// <summary>Raised when loop playback is enabled or disabled.</summary>
     event EventHandler<MediaValueChangedEventArgs<bool>>? LoopMediaChanged;

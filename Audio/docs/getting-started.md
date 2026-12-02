@@ -67,7 +67,7 @@ ended.Wait();                                          // without this the progr
 
 The last line matters: playback runs on the engine's threads, so `Main` has to stay alive until the song ends. A window app does not need it, because the window keeps the process running.
 
-This is the [PlayFile sample](../bindings/dotnet/samples/PlayFile/Program.cs), which also shows a progress line and error handling. Run it with `dotnet run --project bindings/dotnet/samples/PlayFile -- song.mp3`.
+This is the [PlayFile sample](../bindings/dotnet/samples/PlayFile/Program.cs), which also shows a progress line and error handling. Run it with `dotnet run --project bindings/dotnet/samples/PlayFile -- song.mp3`. It also takes the [karaoke audio](features/karaoke-audio.md) options, for trying them on a file: `--balance -1..1`, `--mpx off|left|right`, `--vocal 0..1` and `--bass hz` (for example `-- song.mp3 --vocal 1`).
 
 ### C
 
