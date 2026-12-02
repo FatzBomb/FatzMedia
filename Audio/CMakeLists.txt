@@ -172,6 +172,7 @@ set(FA_SOURCES
     src/archive/tar.c
     src/archive/sevenz.c
     src/tempo.c
+    src/vocal.c
     src/resample.c
     src/resample_device.c
     src/stretch.cpp

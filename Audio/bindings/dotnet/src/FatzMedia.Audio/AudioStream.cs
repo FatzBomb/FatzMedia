@@ -1580,7 +1580,11 @@ public unsafe partial class AudioStream : IDisposable
         set => AudioException.ThrowIfFailed(NativeMethods.fa_stream_set_reverse(Handle, value ? 1 : 0));
     }
 
-    /// <summary>Stereo pan from -1 (left) to 1 (right).</summary>
+    /// <summary>
+    /// Stereo balance from -1 (left side only) to 1 (right side only); 0 leaves both sides as they are. Only the opposite side is
+    /// turned down (there is no equal-power law that boosts or cuts the near side), so a centered signal keeps its level at 0.
+    /// Glides over 5 ms like <see cref="Volume"/> and can be ramped.
+    /// </summary>
     public float Pan { get => GetParam(AudioParameter.Pan); set => SetParam(AudioParameter.Pan, value); }
 
     /// <summary>
@@ -1907,6 +1911,115 @@ public unsafe partial class AudioStream : IDisposable
 
     /// <summary>Restores the default channel mapping (undoes <see cref="SetMatrix"/>).</summary>
     public void ResetMatrix() => AudioException.ThrowIfFailed(NativeMethods.fa_stream_set_matrix(Handle, null, 0, 0));
+
+    // ---- Karaoke: channel select and vocal removal ----------------------------
+
+    /// <summary>
+    /// Which channel of the file is heard, for karaoke multiplex (MPX) tracks that keep the music alone on one channel and
+    /// the music plus a guide vocal on the other: <see cref="MpxMode.LeftToBoth"/> plays the file's left channel on both
+    /// speakers, <see cref="MpxMode.RightToBoth"/> its right channel, <see cref="MpxMode.Off"/> (the default) normal stereo.
+    /// Your app decides which side holds the music, and flips between the two to turn the guide vocal on and off.
+    /// </summary>
+    /// <remarks>
+    /// Takes effect at once, glides over 5 ms (no click) and never re-buffers: the position and every sample stay where they
+    /// were. It acts on what the stream plays after <see cref="SetMatrix"/> and before the equalizer. Mono audio is not
+    /// changed. Streams that are not playing keep the setting for when they do.
+    /// </remarks>
+    /// <exception cref="ArgumentException">An unknown <see cref="MpxMode"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The stream was disposed.</exception>
+    /// <example>
+    /// <code>
+    /// song.Mpx = MpxMode.LeftToBoth;   // the music-only channel is on the left of this track
+    /// guideVocalCheckBox.Click += (_, _) => song.Mpx = guideVocalCheckBox.Checked ? MpxMode.RightToBoth : MpxMode.LeftToBoth;
+    /// </code>
+    /// </example>
+    public MpxMode Mpx
+    {
+        get
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_mpx(Handle, out var mode));
+            return (MpxMode)mode;
+        }
+        set
+        {
+            var rc = NativeMethods.fa_stream_set_mpx(Handle, (int)value);
+            if (rc == (int)ErrorCode.InvalidArgument)
+                throw new ArgumentException("Unknown MPX mode.", nameof(value));
+            AudioException.ThrowIfFailed(rc);
+        }
+    }
+
+    /// <summary>
+    /// Vocal removal strength from 0 to 1: a real-time vocal reducer that takes out what sits in the middle of the stereo picture
+    /// (usually the lead voice) and leaves what is at the sides. 0 is off and changes nothing (the audio is bit for bit what it was),
+    /// 1 is the strongest. Values outside 0..1 are clamped. See <see cref="VocalRemovalBassHz"/> for what stays.
+    /// </summary>
+    /// <remarks>
+    /// A spectral center-channel extraction (an overlap-add STFT; no models, no training): a voice mixed to the center works best,
+    /// and other centered instruments and the voice's own reverb are reduced a little too. Mono audio, and stereo whose two channels
+    /// are practically the same, pass through unchanged. It works ahead of what is heard, on audio already decoded, so
+    /// <see cref="Position"/> and the clock stay exact and there is no delay to compensate; switching it on or off fades over about
+    /// 40 ms. It acts on the stream as played on a device (not on decode-only reads). The first time it is set above 0 on a stream
+    /// that is attached to a device, a few hundred KB are allocated; the audio thread never allocates. Costs well under 1% of a
+    /// modern CPU core per stream.
+    /// </remarks>
+    /// <exception cref="ArgumentException">NaN.</exception>
+    /// <exception cref="ObjectDisposedException">The stream was disposed.</exception>
+    /// <example>
+    /// <code>
+    /// song.VocalRemoval = 1f;      // singer out, band stays
+    /// song.VocalRemoval = 0.5f;    // singer about 6 dB down
+    /// song.VocalRemoval = 0f;      // as the recording
+    /// </code>
+    /// </example>
+    public float VocalRemoval
+    {
+        get
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out var strength, out _));
+            return strength;
+        }
+        set
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out _, out var bass));
+            SetVocalRemoval(value, bass);
+        }
+    }
+
+    /// <summary>
+    /// The frequency in Hz below which <see cref="VocalRemoval"/> leaves the audio alone, so the bass and kick drum (which sit in
+    /// the middle too) keep their weight: 0 to 2000, default 150, 0 keeps nothing. Content just above it fades into the effect over
+    /// about a quarter octave.
+    /// </summary>
+    /// <exception cref="ArgumentException">NaN.</exception>
+    /// <exception cref="ObjectDisposedException">The stream was disposed.</exception>
+    public float VocalRemovalBassHz
+    {
+        get
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out _, out var bass));
+            return bass;
+        }
+        set
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out var strength, out _));
+            SetVocalRemoval(strength, value);
+        }
+    }
+
+    /// <summary>Sets <see cref="VocalRemoval"/> and <see cref="VocalRemovalBassHz"/> together.</summary>
+    /// <param name="strength">0 (off) to 1 (strongest); clamped.</param>
+    /// <param name="bassHz">0 to 2000; clamped.</param>
+    /// <exception cref="ArgumentException">A value is NaN.</exception>
+    /// <exception cref="AudioException">Out of memory while making the reducer (<see cref="ErrorCode.OutOfMemory"/>).</exception>
+    /// <exception cref="ObjectDisposedException">The stream was disposed.</exception>
+    public void SetVocalRemoval(float strength, float bassHz)
+    {
+        var rc = NativeMethods.fa_stream_set_vocal_removal(Handle, strength, bassHz);
+        if (rc == (int)ErrorCode.InvalidArgument)
+            throw new ArgumentException("Vocal removal strength and bass cutoff must be numbers.");
+        AudioException.ThrowIfFailed(rc);
+    }
 
     // ---- Decode / analysis -----------------------------------------------------
 

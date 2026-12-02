@@ -53,7 +53,7 @@ public sealed class MixBus : IDisposable
     /// <exception cref="AudioException">The value is negative (<see cref="ErrorCode.InvalidArgument"/>).</exception>
     public float Volume { get => Get(AudioParameter.Volume); set => Set(AudioParameter.Volume, value); }
 
-    /// <summary>Stereo pan of the bus from -1 (left) to 1 (right).</summary>
+    /// <summary>Stereo balance of the bus from -1 (left side only) to 1 (right side only); 0 leaves both sides as they are. Only the opposite side is turned down.</summary>
     public float Pan { get => Get(AudioParameter.Pan); set => Set(AudioParameter.Pan, value); }
 
     float Get(AudioParameter p)

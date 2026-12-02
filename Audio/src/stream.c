@@ -88,6 +88,7 @@ void fa_stream_free_memory(struct fa_stream* s)
     free(s->rev_buf);
     free(tmap_of(s));
     free(fa_load_ptr(&s->eq));
+    fa_vocal_free((fa_vocal*)fa_load_ptr(&s->vocal));
     free(s->ptimes);
     free(fa_load_ptr(&s->dsps));
     fa_tap_free((fa_tap*)fa_load_ptr(&s->tap));
@@ -231,6 +232,7 @@ static fa_result stream_create(fa_engine* engine, const fa_open_options* options
     for (i = 0; i < FA_MARKER_COUNT; i++) fa_store64(&s->markers[i], FA_FRAMES_UNSET);
     for (i = 0; i < FA_POSITION_EVENT_SLOTS; i++) fa_store64(&s->pos_events[i], FA_FRAMES_UNSET);
     for (i = 0; i < FA_STREAM_LANES; i++) fa_lane_init(&s->lanes[i], i == FA_PARAM_PAN ? 0.0f : 1.0f);
+    fa_store_float(&s->voc_bass, 150.0f);
     {
         fa_shape eq;
         fa_shape_from_ramp(NULL, FA_CURVE_EQUAL_POWER, &eq);
@@ -2493,6 +2495,20 @@ static fa_result restart_at_locked(struct fa_stream* s, fa_frames frame)
 
 /* ---- attach / detach ---------------------------------------------------- */
 
+/* Makes the vocal reducer for `rate` when vocal removal is on (or one exists for another
+ * rate), once the stream knows its device. Nothing mixes the stream while this runs.
+ * An out-of-memory leaves the stream without one: it plays unprocessed. */
+static void ensure_vocal(struct fa_stream* s, uint32_t rate)
+{
+    fa_vocal* v = (fa_vocal*)fa_load_ptr(&s->vocal);
+    if (v && fa_vocal_rate(v) != rate) {
+        fa_exchange_ptr(&s->vocal, NULL);
+        fa_vocal_free(v);
+        v = NULL;
+    }
+    if (!v && fa_load_float(&s->voc_strength) > 0.0f) fa_exchange_ptr(&s->vocal, fa_vocal_create(rate));
+}
+
 static fa_result build_chain_locked(struct fa_stream* s, fa_device* dev)
 {
     ma_data_converter_config cc;
@@ -2529,6 +2545,7 @@ static fa_result build_chain_locked(struct fa_stream* s, fa_device* dev)
         release_chain(s);
         return FA_ERROR_OUT_OF_MEMORY;
     }
+    ensure_vocal(s, dev->rate);
     return FA_OK;
 }
 
@@ -4366,6 +4383,54 @@ FA_API fa_result FA_CALL fa_stream_get_dolby_downmix(fa_stream* stream, fa_dolby
     return FA_OK;
 }
 
+/* ---- karaoke: channel select (MPX) and vocal removal ----------------------------- */
+
+FA_API fa_result FA_CALL fa_stream_set_mpx(fa_stream* stream, fa_mpx_mode mode)
+{
+    if (!stream || (int)mode < FA_MPX_OFF || mode > FA_MPX_RIGHT_TO_BOTH) return FA_ERROR_INVALID_ARG;
+    fa_store32(&stream->mpx, (int32_t)mode);
+    return FA_OK;
+}
+
+FA_API fa_result FA_CALL fa_stream_get_mpx(fa_stream* stream, fa_mpx_mode* out_mode)
+{
+    if (!stream || !out_mode) return FA_ERROR_INVALID_ARG;
+    *out_mode = (fa_mpx_mode)fa_load32(&stream->mpx);
+    return FA_OK;
+}
+
+#define FA_VOCAL_MAX_BASS_HZ 2000.0f
+
+FA_API fa_result FA_CALL fa_stream_set_vocal_removal(fa_stream* stream, float strength, float bass_hz)
+{
+    fa_result r = FA_OK;
+    if (!stream || strength != strength || bass_hz != bass_hz) return FA_ERROR_INVALID_ARG;
+    strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+    bass_hz = bass_hz < 0.0f ? 0.0f : bass_hz > FA_VOCAL_MAX_BASS_HZ ? FA_VOCAL_MAX_BASS_HZ : bass_hz;
+    fa_mutex_lock(&stream->api_lock);
+    if (strength > 0.0f && stream->dev_rate && !fa_load_ptr(&stream->vocal)) {
+        fa_vocal* v = fa_vocal_create(stream->dev_rate);
+        if (v)
+            fa_exchange_ptr(&stream->vocal, v);
+        else
+            r = FA_ERROR_OUT_OF_MEMORY;
+    }
+    if (r == FA_OK) {
+        fa_store_float(&stream->voc_bass, bass_hz);
+        fa_store_float(&stream->voc_strength, strength);
+    }
+    fa_mutex_unlock(&stream->api_lock);
+    return r;
+}
+
+FA_API fa_result FA_CALL fa_stream_get_vocal_removal(fa_stream* stream, float* out_strength, float* out_bass_hz)
+{
+    if (!stream) return FA_ERROR_INVALID_ARG;
+    if (out_strength) *out_strength = fa_load_float(&stream->voc_strength);
+    if (out_bass_hz) *out_bass_hz = fa_load_float(&stream->voc_bass);
+    return FA_OK;
+}
+
 /* ---- events ------------------------------------------------------------- */
 
 FA_API fa_result FA_CALL fa_stream_set_event_callback(fa_stream* stream, fa_event_callback callback, void* user)
@@ -5048,13 +5113,131 @@ static int steady_gain(struct fa_stream* s, const mix_markers* mk, struct fa_bus
     return 1;
 }
 
+/* ---- the stream's own effects, ahead of its gains ----------------------------
+ * Vocal removal, then the MPX channel select, then the equalizer, on blocks of at most
+ * FA_RAMP_BLOCK frames copied out of the ring (which the mixer only reads). Without any
+ * of them the ring is mixed in place. */
+#define FA_VOCAL_PRIME_CHUNK 256
+#define FA_VOCAL_FADE_S 0.04f /* switching the reducer on or off, and a restart: about one FFT frame */
+
+typedef struct mix_fx {
+    int on; /* any of them is in use: blocks go through fx_block */
+    fa_stream_eq* eq; /* NULL = flat */
+    fa_vocal* voc; /* NULL = not running */
+    int voc_target; /* 1 = fade toward processed, 0 = back to the plain audio */
+    int voc_prime; /* the reducer starts over at the next block */
+    int voc_stopped; /* faded back to the plain audio: the reducer is done for now */
+    float voc_g;
+    float voc_strength, voc_bass;
+    int64_t voc_next;
+    uint32_t voc_latency, rate;
+    int mpx; /* the channel select is in use or still gliding */
+    float mpx_l, mpx_r; /* how much of the other channel the left and right output take now */
+    float mpx_tl, mpx_tr; /* where they are heading */
+} mix_fx;
+
+/* `count` ring frames from absolute index `idx`; frames not decoded yet are silence. */
+static void ring_peek(struct fa_stream* s, int64_t idx, int64_t count, float* dst)
+{
+    int64_t avail = fa_load64(&s->ring.write) - idx, i = 0;
+    if (avail < 0) avail = 0;
+    if (avail > count) avail = count;
+    while (i < avail) {
+        int64_t at = (idx + i) % s->ring.size, run = s->ring.size - at < avail - i ? s->ring.size - at : avail - i;
+        memcpy(dst + i * FA_DEVICE_CHANNELS, s->ring.data + at * FA_DEVICE_CHANNELS,
+               (size_t)run * FA_DEVICE_CHANNELS * sizeof(float));
+        i += run;
+    }
+    if (i < count) memset(dst + i * FA_DEVICE_CHANNELS, 0, (size_t)(count - i) * FA_DEVICE_CHANNELS * sizeof(float));
+}
+
+/* The vocal reducer on `buf` (`blk` frames, ring frames `rd`...). The reducer's output
+ * is `latency` frames late, so it is fed the frames that far ahead in the ring. */
+static void fx_vocal(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, int64_t rd)
+{
+    float feed[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS], wet[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS];
+    float g0 = fx->voc_g, g1, step = (float)blk / ((float)fx->rate * FA_VOCAL_FADE_S);
+    int64_t i;
+    if (rd != fx->voc_next) {
+        fx->voc_prime = 1;
+        g0 = 0.0f;
+    } /* not where the last block left off */
+    if (g0 <= 0.0f && !fx->voc_target) {
+        fx->voc_stopped = 1;
+        fx->voc_g = 0.0f;
+        return;
+    }
+    if (fx->voc_prime) {
+        float tmp[FA_VOCAL_PRIME_CHUNK * FA_DEVICE_CHANNELS];
+        int64_t k;
+        fa_vocal_reset(fx->voc);
+        fa_vocal_set(fx->voc, fx->voc_strength, fx->voc_bass);
+        for (k = 0; k < (int64_t)fx->voc_latency; k += FA_VOCAL_PRIME_CHUNK) {
+            int64_t cnt = (int64_t)fx->voc_latency - k < FA_VOCAL_PRIME_CHUNK ? (int64_t)fx->voc_latency - k
+                                                                              : FA_VOCAL_PRIME_CHUNK;
+            ring_peek(s, rd + k, cnt, tmp);
+            fa_vocal_process(fx->voc, tmp, tmp, cnt);
+        }
+        fx->voc_prime = 0;
+    }
+    fa_vocal_set(fx->voc, fx->voc_strength, fx->voc_bass);
+    ring_peek(s, rd + (int64_t)fx->voc_latency, blk, feed);
+    fa_vocal_process(fx->voc, feed, wet, blk);
+    g1 = fx->voc_target ? (g0 + step < 1.0f ? g0 + step : 1.0f) : (g0 - step > 0.0f ? g0 - step : 0.0f);
+    for (i = 0; i < blk * FA_DEVICE_CHANNELS; i++) {
+        float g = g0 + (g1 - g0) * (float)(i / FA_DEVICE_CHANNELS + 1) / (float)blk;
+        buf[i] = g >= 1.0f ? wet[i] : buf[i] + (wet[i] - buf[i]) * g;
+    }
+    fx->voc_g = g1;
+    fx->voc_next = rd + blk;
+}
+
+/* Which channel plays where: output = own channel + (other - own) x weight, with the
+ * weights gliding like a mute does (5 ms) and the end values picked, not computed. */
+static void fx_mpx(mix_fx* fx, float* buf, int64_t blk)
+{
+    float l0 = fx->mpx_l, r0 = fx->mpx_r, l1 = fa_glide(l0, fx->mpx_tl, blk, fx->rate),
+          r1 = fa_glide(r0, fx->mpx_tr, blk, fx->rate);
+    int64_t i;
+    for (i = 0; i < blk; i++) {
+        float t = (float)(i + 1) / (float)blk, pl = l0 + (l1 - l0) * t, pr = r0 + (r1 - r0) * t;
+        float left = buf[i * 2], right = buf[i * 2 + 1];
+        buf[i * 2] = pl >= 1.0f ? right : pl <= 0.0f ? left : left + (right - left) * pl;
+        buf[i * 2 + 1] = pr >= 1.0f ? left : pr <= 0.0f ? right : right + (left - right) * pr;
+    }
+    fx->mpx_l = l1;
+    fx->mpx_r = r1;
+}
+
+/* Runs the effects on `buf`, `blk` (<= FA_RAMP_BLOCK) frames that the ring holds from
+ * absolute frame `rd`. */
+static void fx_block(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, int64_t rd)
+{
+    if (fx->voc && !fx->voc_stopped) fx_vocal(s, fx, buf, blk, rd);
+    if (fx->mpx) fx_mpx(fx, buf, blk);
+    if (fx->eq) fa_eq_process(&fx->eq->st, buf, blk);
+}
+
+/* Copies frames done..done+blk of the ring regions (p1 n1, then p2) to buf. */
+static void copy_regions(float* buf, const float* p1, int64_t n1, const float* p2, int64_t done, int64_t blk)
+{
+    int64_t k = 0;
+    if (done < n1) {
+        k = n1 - done < blk ? n1 - done : blk;
+        memcpy(buf, p1 + done * FA_DEVICE_CHANNELS, (size_t)k * FA_DEVICE_CHANNELS * sizeof(float));
+    }
+    if (k < blk)
+        memcpy(buf + k * FA_DEVICE_CHANNELS, p2 + (done + k - n1) * FA_DEVICE_CHANNELS,
+               (size_t)(blk - k) * FA_DEVICE_CHANNELS * sizeof(float));
+}
+
 /* stream_mix's loop for steady gains (steady_gain): the same samples, mixed in one
- * pass, with the ring, the play count and the tempo map moved once. The equalizer
- * still runs in blocks of FA_RAMP_BLOCK, as its glides and state go by block (eq is
- * NULL when it is off). */
-static void mix_steady(struct fa_stream* s, fa_device* dev, float* out, int64_t now, int64_t off, int64_t played, int64_t n,
-                       float norm_lin, float mute, const mix_markers* mk, const loop_view* lv, struct fa_bus* bus,
-                       fa_stream_eq* eq, fa_tap* tap)
+ * pass, with the ring, the play count and the tempo map moved once. The effects
+ * (mix_fx) still run in blocks of FA_RAMP_BLOCK, as their glides and state go by block
+ * (fx->on is 0 when none is in use). */
+static void mix_steady(struct fa_stream* s, fa_device* dev, float* out, int64_t now, int64_t off, int64_t played,
+                       int64_t n, float norm_lin, float mute, const mix_markers* mk, const loop_view* lv,
+                       struct fa_bus* bus, mix_fx* fx, fa_tap* tap)
 {
     float g, l, r, bl = 1.0f, br = 1.0f;
     const float *p1, *p2;
@@ -5067,18 +5250,13 @@ static void mix_steady(struct fa_stream* s, fa_device* dev, float* out, int64_t 
         l *= bl; r *= br;
     }
     fa_ring_regions(&s->ring, n, &p1, &n1, &p2, &n2);
-    if (eq) {
+    if (fx->on) {
+        int64_t rd = fa_load64(&s->ring.read);
         for (done = 0; done < n;) {
             float eqb[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS];
-            int64_t blk = n - done < FA_RAMP_BLOCK ? n - done : FA_RAMP_BLOCK, k = 0;
-            if (done < n1) {
-                k = n1 - done < blk ? n1 - done : blk;
-                memcpy(eqb, p1 + done * FA_DEVICE_CHANNELS, (size_t)k * FA_DEVICE_CHANNELS * sizeof(float));
-            }
-            if (k < blk)
-                memcpy(eqb + k * FA_DEVICE_CHANNELS, p2 + (done + k - n1) * FA_DEVICE_CHANNELS,
-                       (size_t)(blk - k) * FA_DEVICE_CHANNELS * sizeof(float));
-            fa_eq_process(&eq->st, eqb, blk);
+            int64_t blk = n - done < FA_RAMP_BLOCK ? n - done : FA_RAMP_BLOCK;
+            copy_regions(eqb, p1, n1, p2, done, blk);
+            fx_block(s, fx, eqb, blk, rd + done);
             if (tap) fa_tap_write(tap, now + done, eqb, blk);
             mix_region(out + done * 2, eqb, blk, l, r, l, r);
             done += blk;
@@ -5147,6 +5325,7 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
     struct fa_bus* bus;
     int eq_on;
     fa_stream_eq* eq;
+    mix_fx fx;
     fa_tap* tap;
     *mixed_off = 0;
     *mixed_n = 0;
@@ -5232,10 +5411,43 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
     eq = (fa_stream_eq*)fa_load_ptr(&s->eq);
     eq_on = eq && fa_eq_begin(&eq->st, &eq->shared, dev->rate,
                               (fa_load32(&s->eq_restart) && fa_exchange32(&s->eq_restart, 0)) | (s->mute_next != clock + off));
+    memset(&fx, 0, sizeof(fx));
+    fx.rate = dev->rate;
+    fx.eq = eq_on ? eq : NULL;
+    {
+        int continues = s->mute_next == clock + off;
+        int32_t mpx = fa_load32(&s->mpx);
+        fa_vocal* voc = (fa_vocal*)fa_load_ptr(&s->vocal);
+        float strength = fa_load_float(&s->voc_strength);
+        int stereo = s->decoder.format.channels >= 2; /* a mono source has no center to take out */
+        /* Where the channel select is heading, and where it is: a stream starting is at the setting. */
+        fx.mpx_tl = mpx == FA_MPX_RIGHT_TO_BOTH ? 1.0f : 0.0f;
+        fx.mpx_tr = mpx == FA_MPX_LEFT_TO_BOTH ? 1.0f : 0.0f;
+        fx.mpx_l = continues ? s->mpx_l : fx.mpx_tl;
+        fx.mpx_r = continues ? s->mpx_r : fx.mpx_tr;
+        fx.mpx = fx.mpx_l != 0.0f || fx.mpx_r != 0.0f || fx.mpx_tl != 0.0f || fx.mpx_tr != 0.0f;
+        /* The reducer runs ahead of what is heard, so it starts over whenever this mix is
+         * not the continuation of the last. */
+        fx.voc_target = voc && strength > 0.0f && stereo && fa_vocal_rate(voc) == dev->rate;
+        fx.voc_next = s->voc_next;
+        if (voc && (fx.voc_target || (s->voc_run && continues && stereo))) {
+            fx.voc = voc;
+            fx.voc_strength = strength > 0.0f ? strength : 1.0f; /* fading out: as it was */
+            fx.voc_bass = fa_load_float(&s->voc_bass);
+            fx.voc_latency = fa_vocal_latency(voc);
+            fx.voc_g = s->voc_g;
+            if (!s->voc_run || !continues) {
+                fx.voc_prime = 1;
+                fx.voc_g = 0.0f;
+                fx.voc_next = fa_load64(&s->ring.read);
+            }
+        }
+        fx.on = fx.eq || fx.mpx || fx.voc;
+    }
 
     if (n > 0 && !dk && fi_n == 0 && !fa_load32(&dev->mix_blockwise) && mute0 == mute_target && s->norm_db == norm_target &&
         steady_gain(s, &mk, bus, played0, n, looping, &lv)) {
-        mix_steady(s, dev, out + off * 2, clock + off, off, played0, n, norm_lin, mute0, &mk, &lv, bus, eq_on ? eq : NULL, tap);
+        mix_steady(s, dev, out + off * 2, clock + off, off, played0, n, norm_lin, mute0, &mk, &lv, bus, &fx, tap);
         done = n;
     }
     while (done < n && !ended) {
@@ -5307,12 +5519,12 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
             l0 *= f0; r0 *= f0; l1 *= f1; r1 *= f1;
         }
         fa_ring_regions(&s->ring, blk, &p1, &n1, &p2, &n2);
-        if (eq_on) {
-            /* The equalizer works on a copy: the ring is read-only here. */
+        if (fx.on) {
+            /* The effects work on a copy: the ring is read-only here. */
             float eqb[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS];
             memcpy(eqb, p1, (size_t)n1 * FA_DEVICE_CHANNELS * sizeof(float));
             if (n2 > 0) memcpy(eqb + n1 * FA_DEVICE_CHANNELS, p2, (size_t)n2 * FA_DEVICE_CHANNELS * sizeof(float));
-            fa_eq_process(&eq->st, eqb, blk);
+            fx_block(s, &fx, eqb, blk, fa_load64(&s->ring.read));
             if (tap) fa_tap_write(tap, now, eqb, blk);
             mix_region(out + (off + done) * 2, eqb, blk, l0, r0, l1, r1);
         } else {
@@ -5341,6 +5553,11 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
     }
     for (p = 0; p < FA_STREAM_LANES; p++) fa_store_float(&s->lanes[p].current, s->lanes[p].v.value);
     s->mute_level = mute0;
+    s->mpx_l = fx.mpx_l;
+    s->mpx_r = fx.mpx_r;
+    s->voc_run = fx.voc && !fx.voc_stopped;
+    s->voc_g = fx.voc_g;
+    s->voc_next = fx.voc_next;
     s->mute_next = clock + off + done;
     *mixed_off = off;
     *mixed_n = done;
