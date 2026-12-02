@@ -147,6 +147,11 @@ uint32_t fa_vocal_rate(const fa_vocal* v)
     return v->rate;
 }
 
+float fa_vocal_strength(const fa_vocal* v)
+{
+    return v->strength > 0.0f ? v->strength : 1.0f;
+}
+
 void fa_vocal_set(fa_vocal* v, float strength, float bass_hz)
 {
     v->strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;

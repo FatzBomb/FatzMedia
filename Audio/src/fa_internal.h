@@ -1439,6 +1439,8 @@ fa_vocal* fa_vocal_create(uint32_t rate);
 void fa_vocal_free(fa_vocal* v);
 uint32_t fa_vocal_latency(const fa_vocal* v);
 uint32_t fa_vocal_rate(const fa_vocal* v);
+/* The strength last given to fa_vocal_set (1 when it was 0 or never set). */
+float fa_vocal_strength(const fa_vocal* v);
 /* strength 0..1 (clamped), bass_hz >= 0 (0 = keep no bass): taken from the next STFT frame on. */
 void fa_vocal_set(fa_vocal* v, float strength, float bass_hz);
 /* Forgets the audio so far: the next frames start a new stretch of audio. */
@@ -1667,16 +1669,15 @@ struct fa_stream {
     int stalled;                 /* audio thread: FA_EVENT_STALLED raised, RESUMED owed */
     fa_atomic_ptr eq;            /* fa_stream_eq*, NULL until an EQ call (flat); kept until freed */
     fa_atomic32 eq_restart;      /* 1 = the timeline restarted: clear the EQ's memory */
-    fa_atomic32 mpx; /* fa_stream_set_mpx: an fa_mpx_mode */
-    float mpx_l, mpx_r; /* audio thread: how much of the other channel each output takes now (0..1, gliding) */
-    fa_atomic32 voc_strength; /* fa_stream_set_vocal_removal: float bits, 0 = off */
-    fa_atomic32 voc_bass; /* the bass cutoff in Hz, float bits */
-    fa_atomic_ptr
-        vocal; /* fa_vocal*, made when the strength is first set above 0 (and the stream knows its device rate); kept until freed */
-    int voc_run; /* audio thread: the reducer is running (fed from the ring ahead of what is heard) */
-    float voc_g; /* audio thread: 0 = dry .. 1 = fully processed, glides */
-    int64_t
-        voc_next; /* audio thread: the ring read index the next block must start at, for the reducer to be in step */
+    fa_atomic32 mpx;             /* fa_stream_set_mpx: an fa_mpx_mode */
+    float mpx_l, mpx_r;          /* audio thread: how much of the other channel each output takes now (0..1, gliding) */
+    fa_atomic32 voc_strength;    /* fa_stream_set_vocal_removal: float bits, 0 = off */
+    fa_atomic32 voc_bass;        /* the bass cutoff in Hz, float bits */
+    fa_atomic_ptr vocal;         /* fa_vocal*, made once the stream knows its device rate and a strength above 0 is set; kept until freed */
+    fa_atomic32 voc_restart;     /* 1 = the timeline restarted (a seek, a turn): the reducer starts over */
+    int voc_run;                 /* audio thread: the reducer is running (fed from the ring ahead of what is heard) */
+    float voc_g;                 /* audio thread: 0 = dry .. 1 = fully processed, glides */
+    int64_t voc_next;            /* audio thread: the ring read index the next block must start at */
     fa_atomic_ptr dsps;          /* fa_dsp_list*, read by whoever decodes (under decode_lock) */
     uint32_t dsp_next_id;        /* under api_lock */
     int64_t anchors;             /* push streams: ptimes anchors written since the last flush */

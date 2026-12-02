@@ -1914,6 +1914,9 @@ public unsafe partial class AudioStream : IDisposable
 
     // ---- Karaoke: channel select and vocal removal ----------------------------
 
+    // The two vocal-removal properties are set by reading the other one first; this keeps two threads from undoing each other.
+    readonly object _vocalLock = new();
+
     /// <summary>
     /// Which channel of the file is heard, for karaoke multiplex (MPX) tracks that keep the music alone on one channel and
     /// the music plus a guide vocal on the other: <see cref="MpxMode.LeftToBoth"/> plays the file's left channel on both
@@ -1981,8 +1984,11 @@ public unsafe partial class AudioStream : IDisposable
         }
         set
         {
-            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out _, out var bass));
-            SetVocalRemoval(value, bass);
+            lock (_vocalLock)
+            {
+                AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out _, out var bass));
+                SetVocalRemoval(value, bass);
+            }
         }
     }
 
@@ -2002,8 +2008,11 @@ public unsafe partial class AudioStream : IDisposable
         }
         set
         {
-            AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out var strength, out _));
-            SetVocalRemoval(strength, value);
+            lock (_vocalLock)
+            {
+                AudioException.ThrowIfFailed(NativeMethods.fa_stream_get_vocal_removal(Handle, out var strength, out _));
+                SetVocalRemoval(strength, value);
+            }
         }
     }
 

@@ -546,17 +546,52 @@ static void test_vocal_cost(void)
     int64_t t0, t1;
     double share;
     CHECK(in && v);
-    for (i = 0; i < total * 2; i++) { seed = seed * 1664525u + 1013904223u; in[i] = ((float)(seed >> 8) / 8388608.0f - 1.0f) * 0.3f; }
+    for (i = 0; i < total * 2; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        in[i] = ((float)(seed >> 8) / 8388608.0f - 1.0f) * 0.3f;
+    }
     fa_vocal_set(v, 1.0f, 150.0f);
     t0 = fa_monotonic_ns();
     for (k = 0; k + 16 <= total; k += 16) fa_vocal_process(v, in + (size_t)k * 2, out, 16);
     t1 = fa_monotonic_ns();
     share = (double)(t1 - t0) / 1e9 / 10.0;
-    printf("  vocal removal: %.2f%% of one core at %u Hz (latency %u frames)\n", share * 100.0, rate, fa_vocal_latency(v));
+    printf("  vocal removal: %.2f%% of one core at %u Hz (latency %u frames)\n", share * 100.0, rate,
+           fa_vocal_latency(v));
     CHECK(share < 0.25);
     CHECK_EQ(fa_vocal_latency(v), fa_vocal_latency_for(rate));
     fa_vocal_free(v);
     free(in);
+}
+
+/* Turning the reducer off from half strength fades from the half-strength sound back to the
+ * plain one: the voice never drops below where it was (it must not swing toward full removal). */
+static void test_vocal_off_fades_from_the_strength_it_had(void)
+{
+    song g;
+    uint32_t skip = g_dev->rate, block = 480, k;
+    float* junk = (float*)malloc((size_t)skip * 2 * sizeof(float));
+    float bl[480], br[480];
+    fa_stream* s;
+    double level;
+    CHECK(junk && make_song(&g, 3));
+    s = open_wav(g.l, g.r, g.n, NULL);
+    CHECK(s != NULL);
+    CHECK_EQ(fa_stream_set_vocal_removal(s, 0.5f, 150.0f), FA_OK);
+    fa_stream_play(s);
+    collect(s, junk, junk + skip, skip);
+    collect(s, bl, br, block);
+    level = tone_amp(bl, block, 1000.0);
+    CHECK(level > 0.05 && level < 0.1); /* the voice at half strength: 0.15 * 0.5 */
+    CHECK_EQ(fa_stream_set_vocal_removal(s, 0.0f, 150.0f), FA_OK);
+    for (k = 0; k < 8; k++) {
+        collect(s, bl, br, block);
+        CHECK(tone_amp(bl, block, 1000.0) > 0.45 * 0.15); /* never below where it was */
+    }
+    collect(s, bl, br, block);
+    CHECK(tone_amp(bl, block, 1000.0) > 0.9 * 0.15); /* and back to the plain voice */
+    fa_stream_close(s);
+    free_song(&g);
+    free(junk);
 }
 
 /* Audio with nothing in the middle is left as it is, and what comes out is the audio of
@@ -766,6 +801,7 @@ int main(void)
     RUN(test_vocal_strength_and_bass_cutoff);
     RUN(test_vocal_on_a_voice_with_ambience);
     RUN(test_vocal_cost);
+    RUN(test_vocal_off_fades_from_the_strength_it_had);
     RUN(test_vocal_lines_up_with_the_stream);
     RUN(test_vocal_bypass_mono_and_dual_mono);
     RUN(test_vocal_toggle_seek_and_end);

@@ -2044,8 +2044,8 @@ FA_API fa_result FA_CALL fa_stream_get_mpx(fa_stream* stream, fa_mpx_mode* out_m
  * (the decoded audio already waiting in the stream's buffer), so the position and
  * the clock stay exact and there is no delay to compensate; switching it on or off
  * fades over about 40 ms. A stream needs about 50 ms of audio buffered ahead (every
- * file stream has far more; a push or live stream with a smaller buffer is processed
- * with silence for what has not arrived yet).
+ * file stream has far more); while it has less (a push or live stream with a small
+ * buffer) the audio plays unprocessed.
  *
  * Streams that are not attached keep the setting. The first call with a strength above
  * 0 on an attached stream allocates the reducer (about 150 KB); the audio callback

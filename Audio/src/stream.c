@@ -1659,6 +1659,7 @@ static void timeline_reset(struct fa_stream* s, fa_frames pos)
     s->tempo_drained = 0;
     s->jumped_back = 0;
     fa_store32(&s->eq_restart, 1);
+    fa_store32(&s->voc_restart, 1);
     s->chain_buf = NULL;
     s->rd_count = s->rd_off = 0;
     if (s->tempo) {
@@ -5167,6 +5168,15 @@ static void fx_vocal(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, i
         fx->voc_g = 0.0f;
         return;
     }
+    /* Too little audio ahead to look into (a push or live stream with a small buffer, or a ring
+     * that ran dry): the block plays as it is, and the reducer starts over, fading in, once
+     * there is enough. The end of the stream has nothing more coming, so it runs on. */
+    if (!fa_load32(&s->eof) && fa_load64(&s->ring.write) - rd < (int64_t)fx->voc_latency + blk) {
+        fx->voc_prime = 1;
+        fx->voc_g = 0.0f;
+        fx->voc_next = rd + blk;
+        return;
+    }
     if (fx->voc_prime) {
         float tmp[FA_VOCAL_PRIME_CHUNK * FA_DEVICE_CHANNELS];
         int64_t k;
@@ -5427,16 +5437,18 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
         fx.mpx_r = continues ? s->mpx_r : fx.mpx_tr;
         fx.mpx = fx.mpx_l != 0.0f || fx.mpx_r != 0.0f || fx.mpx_tl != 0.0f || fx.mpx_tr != 0.0f;
         /* The reducer runs ahead of what is heard, so it starts over whenever this mix is
-         * not the continuation of the last. */
+         * not the continuation of the last, or the timeline restarted (a seek that no
+         * callback saw) or a block of a mix found too little audio ahead. */
+        int restart = fa_load32(&s->voc_restart) && fa_exchange32(&s->voc_restart, 0);
         fx.voc_target = voc && strength > 0.0f && stereo && fa_vocal_rate(voc) == dev->rate;
         fx.voc_next = s->voc_next;
         if (voc && (fx.voc_target || (s->voc_run && continues && stereo))) {
             fx.voc = voc;
-            fx.voc_strength = strength > 0.0f ? strength : 1.0f; /* fading out: as it was */
+            fx.voc_strength = strength > 0.0f ? strength : fa_vocal_strength(voc); /* fading out: as it was */
             fx.voc_bass = fa_load_float(&s->voc_bass);
             fx.voc_latency = fa_vocal_latency(voc);
             fx.voc_g = s->voc_g;
-            if (!s->voc_run || !continues) {
+            if (!s->voc_run || !continues || restart) {
                 fx.voc_prime = 1;
                 fx.voc_g = 0.0f;
                 fx.voc_next = fa_load64(&s->ring.read);
@@ -5555,7 +5567,7 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
     s->mute_level = mute0;
     s->mpx_l = fx.mpx_l;
     s->mpx_r = fx.mpx_r;
-    s->voc_run = fx.voc && !fx.voc_stopped;
+    s->voc_run = fx.voc && !fx.voc_stopped && !fx.voc_prime; /* no block ran yet: prime again next time */
     s->voc_g = fx.voc_g;
     s->voc_next = fx.voc_next;
     s->mute_next = clock + off + done;

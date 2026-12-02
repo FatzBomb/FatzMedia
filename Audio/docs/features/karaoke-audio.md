@@ -110,7 +110,7 @@ What to expect:
 A spectral processor needs the audio from after the moment it is working on, which would normally make the output late. FatzMedia.Audio avoids that: the effect runs in the mixer, on the audio the stream has already decoded ahead (the ring buffer), so it looks about 45 ms into the future of what is being heard. The processed audio is exactly the audio of the same moment: `fa_stream_get_position`, the clock, events, markers and lyric timing are unaffected, and so is A/V sync.
 
 - Switching it on or off, a change of strength, and the first moments after a seek fade over about 40 ms, so there is never a click. A change is heard on the next callback, not after the decode-ahead buffer.
-- It needs about 50 ms of audio already buffered ahead of what is playing. File, web, disc and MIDI streams always have far more. A push or live stream with a smaller buffer (`live_ms`, `buffer_ms` below 50) is processed with silence in place of what has not arrived yet, which weakens the effect at the edges.
+- It needs about 50 ms of audio already buffered ahead of what is playing. File, web, disc and MIDI streams always have far more. While a stream has less than that buffered (a push or live stream with a small buffer, or a ring that ran dry), the audio plays as it is, unprocessed; the effect fades back in when enough is buffered again.
 - The end of the stream is handled: the last frames come out processed, lined up with the source.
 - Seeks, loops, pauses and reverse play carry on: the effect starts over after a seek (and fades in over the same 40 ms).
 - It runs per stream, after the decode-ahead buffer and before the equalizer. Recording and encoding (`fa_encoder_attach_stream`) hear the processed audio.
