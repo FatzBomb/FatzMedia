@@ -67,6 +67,12 @@ song.Mpx = guideVocal.Checked ? MpxMode.RightToBoth : MpxMode.LeftToBoth;
 - It works on the stereo the stream produces: after the channel matrix ([buses and the channel matrix](buses.md#channel-matrix)), before the equalizer. A mono file has the same signal on both sides, so every mode sounds the same.
 - A channel played on both speakers keeps its own level (no 3 dB compensation); the other channel is simply left out.
 - Not applied to decode-only reads (`fa_stream_read`).
+- `fa_stream_get_mpx(stream, &mode)` (.NET `stream.Mpx`) reads the mode back. MPX is a property of one track, so the mode of an old stream is not carried to the next one: set it for every song that needs it (a player that applies one setting to each new stream must reset it for an ordinary stereo song, or that song plays one channel only).
+
+```c
+fa_mpx_mode mode;
+fa_stream_get_mpx(song, &mode);   /* FA_MPX_OFF, FA_MPX_LEFT_TO_BOTH or FA_MPX_RIGHT_TO_BOTH */
+```
 
 ## Vocal removal
 

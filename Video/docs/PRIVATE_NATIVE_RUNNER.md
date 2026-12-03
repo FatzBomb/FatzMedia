@@ -1,9 +1,16 @@
 # Private Windows Native Smoke Runner
 
-Updated: 2026-07-18
+Updated: 2026-12-03
+
+> **The FatzMedia repository is public.** GitHub advises against self-hosted runners on a public repository:
+> a pull request from a fork can ask for the runner's labels and run its own code on that machine. Register this
+> runner only in a runner group that is limited to a private repository, or do not register one (the smoke test
+> then simply waits), and keep "Require approval for all outside collaborators" on under the repository's
+> Actions settings for fork pull requests. The workflow itself starts by hand only, with a read-only token and a
+> protected environment.
 
 This checklist provisions the dedicated runner required by
-`.github/workflows/windows-native-smoke.yml`. Do not register a general development
+`.github/workflows/video-windows-native-smoke.yml`. Do not register a general development
 workstation or a public/shared runner because the job accesses host-supplied FFmpeg
 binaries.
 
@@ -13,7 +20,7 @@ binaries.
 - GitHub self-hosted runner service installed under a restricted service account.
 - Default labels `self-hosted`, `Windows`, and `X64`.
 - Custom label `fatzbomb-native`.
-- Access limited to the FatzMedia.Video repository or a restricted runner group.
+- Access limited to a restricted runner group (see the note at the top: the repository is public).
 - Network access to GitHub and NuGet.org.
 - Enough temporary space for self-contained publish output and four local packages.
 

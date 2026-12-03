@@ -1,6 +1,6 @@
 # Engineering Issues
 
-Updated: 2026-11-18
+Updated: 2026-12-03
 
 BASS is gone (037A slice 6, 2026-11-11). Entries below that mention BASS, ManagedBass or the BASS engines describe the
 code as it was when the entry was written. The BASS-to-FatzAudio mapping lives in `Audio/docs/migration/bass.md`.
@@ -2020,6 +2020,6 @@ were updated, and this engineering register was added.
 
 ## Current Validation Baseline
 
-CI is the record (Windows and Linux jobs in `.github/workflows/ci.yml`); counts are not kept here
+CI is the record (Windows and Linux jobs in `.github/workflows/video-ci.yml`); counts are not kept here
 because they go stale. Release builds are warning-free, and every test project, the format check
 and the `check-*.ps1` gates must pass.

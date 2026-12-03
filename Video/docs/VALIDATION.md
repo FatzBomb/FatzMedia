@@ -1,6 +1,6 @@
 # Validation Checklist
 
-Updated: 2026-08-22
+Updated: 2026-12-03
 
 This checklist is for validating `FatzMedia.Video` after cleanup, renderer, timing, WPF adapter, CDG, audio/clock, or reliability changes.
 
@@ -265,7 +265,7 @@ Expected:
 - Core does not reference WPF UI/bitmap types.
 - Core configuration contains no concrete renderer selection or DXGI present-mode types.
 
-The normal Windows CI gate `.github/workflows/ci.yml` runs on `push` and `pull_request`.
+The normal Windows CI gate `.github/workflows/video-ci.yml` (at the repository root) runs on `push` and `pull_request`.
 It installs the .NET 10 SDK, restores, Release-builds, runs tests, runs all three
 boundary scripts, and runs `dotnet format --verify-no-changes --no-restore`. The native
 smoke workflow stays private and manual; see the note below.
