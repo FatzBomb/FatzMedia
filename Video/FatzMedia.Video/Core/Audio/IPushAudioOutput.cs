@@ -48,6 +48,12 @@ interface IPushAudioOutput : IDisposable
     /// <returns>Whether anything was queued.</returns>
     bool Push(ReadOnlySpan<byte> interleavedFloat, double continuousStartSeconds);
 
+    /// <summary>
+    /// No more audio comes until the next <see cref="Restart"/> (a non-looping track reached its end and every
+    /// last sample is pushed): the output plays what it holds, then ends. Outputs that need no such signal ignore it.
+    /// </summary>
+    void EndOfInput() { }
+
     /// <summary>Starts or resumes playback.</summary>
     bool Play();
 

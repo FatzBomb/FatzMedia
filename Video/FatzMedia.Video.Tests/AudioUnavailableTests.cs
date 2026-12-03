@@ -32,12 +32,13 @@ public sealed class AudioUnavailableTests : IDisposable
     [InlineData("Normal", FileType.VideoSubtitle, false)]
     [InlineData("Normal", FileType.VideoArchive, false)]
     [InlineData("Normal", FileType.Image, false)]
-    [InlineData("Normal", FileType.Cdg, false)]
+    [InlineData("Normal", FileType.Cdg, true)]
+    [InlineData("Normal", FileType.CdgArchive, true)]
     [InlineData("Normal", FileType.Unsupported, false)]
     [InlineData("AudioOnly", FileType.Video, true)]
     [InlineData("AudioOnly", FileType.AudioCdg, true)]
     [InlineData("Reject", FileType.Audio, false)]
-    public void NeedsAudioEngine_OnlyForAudioAndSoundtracks(string route, FileType type, bool expected) =>
+    public void NeedsAudioEngine_ForAudioCdgAndSoundtracks(string route, FileType type, bool expected) =>
         Assert.Equal(expected, MediaPlayerModePolicy.NeedsAudioEngine(Enum.Parse<MediaModeRoute>(route), type));
 
     [Theory]

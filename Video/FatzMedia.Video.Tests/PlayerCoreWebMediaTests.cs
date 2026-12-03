@@ -150,6 +150,25 @@ public sealed class PlayerCoreWebMediaTests
     }
 
     [Fact]
+    public async Task LoadAsync_GivesUpWhenTheWebViewNeverReportsReady_AndTheNextLoadWorks()
+    {
+        var (player, _) = CreatePlayer();
+        using var owner = player;
+        player.WebLoadTimeout = TimeSpan.FromMilliseconds(150);
+        var web = new FakeWebPlayer { LoadGate = new TaskCompletionSource() };
+        player.AttachWebMediaPlayer(web);
+        var errors = new ConcurrentQueue<MediaErrorEventArgs>();
+        player.MediaError += (_, e) => errors.Enqueue(e);
+
+        Assert.False(await player.LoadAsync(Video).WaitAsync(TestEnvironment.EventuallyTimeout));
+        Assert.False(player.IsOpen);
+        Assert.Contains(errors, e => e.Code == MediaErrorCode.InternalError);
+
+        web.LoadGate = null;
+        Assert.True(await player.LoadAsync("https://youtu.be/bbbbbbbbbbb").WaitAsync(TestEnvironment.EventuallyTimeout));
+    }
+
+    [Fact]
     public async Task LoadAsync_CompletesWhenTheWebItemIsReady_AndAutoplaysOnlyWithPlayOnLoad()
     {
         var (player, _) = CreatePlayer();

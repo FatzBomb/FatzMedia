@@ -33,6 +33,9 @@ public partial class PlayerCore
     bool? _webPlayWhenReady;
     TimeSpan? _webSeekWhenReady;
 
+    /// <summary>How long <c>LoadAsync</c> waits for the web view to report an item ready before it gives up, so a view that never answers cannot hold up every later control call. Settable for tests.</summary>
+    internal TimeSpan WebLoadTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// Attaches the web player that plays web media (YouTube) loaded into this player, or detaches it with
     /// <see langword="null"/>. Without one, loading a web address raises <see cref="MediaErrorCode.WebMediaUnavailable"/>.
@@ -134,7 +137,20 @@ public partial class PlayerCore
 
         try
         {
-            await loading!.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await loading!.WaitAsync(WebLoadTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // The web view never reported the item ready: end it and free the control queue.
+            // Only if it is still this load: a newer one has replaced it otherwise. The view is paused so a load that
+            // finishes late does not start playing an item the player no longer has.
+            if (generation == Volatile.Read(ref _webGeneration))
+            {
+                DeactivateWeb(pause: true);
+                RaiseWebError(MediaErrorCode.InternalError, $"The web player did not report {source.DisplayName} ready within {WebLoadTimeout.TotalSeconds:0} seconds.", source.DisplayName);
+            }
+
+            return false;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

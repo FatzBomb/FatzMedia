@@ -104,12 +104,14 @@ static class MediaPlayerModePolicy
 
     /// <summary>
     /// Whether opening a file of <paramref name="type"/> through <paramref name="route"/> needs the
-    /// audio engine. Video plays its picture on the playback clock without one; images and CD+G
-    /// graphics never need it; audio files, MP3+G and soundtracks (Audio mode) do.
+    /// audio engine. Video plays its picture on the playback clock without one and images never need it;
+    /// audio files, MP3+G, standalone CD+G (the audio engine draws it: without one the picture stays empty)
+    /// and soundtracks (Audio mode) do.
     /// </summary>
     public static bool NeedsAudioEngine(MediaModeRoute route, FileType type) =>
         route == MediaModeRoute.AudioOnly
-        || (route == MediaModeRoute.Normal && type is FileType.Audio or FileType.AudioArchive or FileType.AudioCdg or FileType.AudioCdgArchive);
+        || (route == MediaModeRoute.Normal
+            && type is FileType.Audio or FileType.AudioArchive or FileType.AudioCdg or FileType.AudioCdgArchive or FileType.Cdg or FileType.CdgArchive);
 
     /// <summary>Describes a file kind for a rejection diagnostic.</summary>
     public static string Describe(FileType type) => type switch
