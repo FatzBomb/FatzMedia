@@ -147,7 +147,7 @@ jobs:
         shell: bash
         env:
           FA_TEST_REQUIRE_LAME: '1'
-        run: ctest --test-dir build -C Release -j "$JOBS" --output-on-failure
+        run: ctest --test-dir build -C Release -j "$JOBS" --output-on-failure --no-tests=error
       - name: HTTPS test server log
         if: failure() && runner.os != 'macOS'
         shell: bash
@@ -251,7 +251,7 @@ jobs:
         continue-on-error: true
         run: STRIP=aarch64-linux-gnu-strip tools/lib-size.sh "Linux arm64" build-linux-arm64/bin/libfatzaudio.so
       - name: Smoke tests under qemu
-        run: ctest --test-dir build-linux-arm64 -j "$(nproc)" -R '^(core|tags|loudness)$' --output-on-failure
+        run: ctest --test-dir build-linux-arm64 -j "$(nproc)" -R '^(core|tags|loudness)$' --output-on-failure --no-tests=error
       - name: Check the dependencies
         run: |
           so=build-linux-arm64/bin/libfatzaudio.so
@@ -347,7 +347,7 @@ jobs:
         with:
           name: nuget
           path: Audio/nupkg/*.nupkg
-          retention-days: 14
+          retention-days: 7
       - name: Publish to GitHub Packages
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release || inputs.prerelease != '')
         # No --skip-duplicate: publishing a stable version twice fails, so bump FA_VERSION_* first.
@@ -374,7 +374,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel "$(nproc)"
       - name: Test
-        run: ctest --test-dir build -j "$(nproc)" --output-on-failure
+        run: ctest --test-dir build -j "$(nproc)" --output-on-failure --no-tests=error
       # Short fuzz pass over the small readers (ZIP, HLS, tags); the decoder readers are too slow
       # for a smoke run, rerun tests/fuzz/run.sh in full after a big decoder change.
       - name: Fuzz smoke (ZIP, HLS, tags)
@@ -390,6 +390,31 @@ jobs:
           name: fuzz-crashes
           path: Audio/fuzz-out/
           if-no-files-found: ignore
+
+  # ThreadSanitizer on the tests that run real threads (the audio callback against the API, the event and
+  # decode workers, the web client). The core is lock-free, which is where a race checker earns its keep.
+  # Slow (about 3x): runs on pushes to main and by hand, not on pull requests. tests/tsan.supp lists the one
+  # documented, intentional plain read (the app's cancel flag).
+  threadsanitizer:
+    runs-on: ubuntu-22.04
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hendrikmuhs/ccache-action@v1.2.14
+        with:
+          key: threadsanitizer
+          max-size: 500M
+      - name: Install Linux audio headers and FFmpeg (runtime codecs and the helper test)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libavformat-dev libavcodec-dev
+      - name: Configure (TSan)
+        run: cmake -S . -B build-tsan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1" -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer -g -O1"
+      - name: Build
+        run: cmake --build build-tsan --parallel "$(nproc)"
+      - name: Test (the threaded tests)
+        env:
+          TSAN_OPTIONS: suppressions=${{ github.workspace }}/Audio/tests/tsan.supp halt_on_error=0 exitcode=66
+        run: ctest --test-dir build-tsan -R '^(core|mixer|crossfade|handoff|sync|net|mic|sound|karaoke|tempo)$' -j "$(nproc)" --output-on-failure --no-tests=error
 
   # Library only, every Android ABI: checks the .so needs nothing but libc, libm
   # and libdl and exports only fa_*.

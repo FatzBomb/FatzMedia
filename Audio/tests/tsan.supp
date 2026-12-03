@@ -1,0 +1,7 @@
+# ThreadSanitizer suppressions (build.yml, job "threadsanitizer": TSAN_OPTIONS=suppressions=tests/tsan.supp).
+#
+# The cancel flag of fa_open_options.cancel is documented as a plain `volatile int32_t` that the app sets to
+# non-zero from another thread (there is no atomic type in a C API for every language). The library only ever
+# reads it, as a plain volatile load, which is all the contract promises; ThreadSanitizer reports that as a race
+# against the app's plain write, however it is written. Nothing else is suppressed.
+race:open_cancelled_locked
