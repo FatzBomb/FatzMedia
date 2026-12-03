@@ -36,6 +36,13 @@ version number (`FA_VERSION_*` in `include/fatzaudio/fatzaudio.h`; `fa_version()
 - Windows HTTPS: after a pooled connection the server had closed, the one retry could pick another stale connection and fail; the retry now starts from an empty connection pool.
 - Windows HTTPS: a request on a pooled connection the server had just closed could still fail at once (about one in 450 in a stress run): WinHTTP sometimes reports that dead connection as "operation cancelled", which was not retried. It is now; a real cancel is still told by the request's cancel flag.
 - macOS and iOS: render-ahead fell behind on a busy CPU (most lyric frames flagged `behind` during a tempo ramp in the iOS simulator). A worker rendering ahead dropped to QoS utility, which the scheduler can keep waiting 75-150 ms while default-QoS threads of any process are busy; it now stays in its QoS class at a lower relative priority, so decoding still wins.
+- Vocal removal: a loop set while playing, a beat jump or a slip return no longer plays about 28 ms of the old audio before the
+  jump (the reducer reads ahead of what is heard and now starts over at the join, so the voice can come through for about
+  40 ms while it fades back in). Found by an audit; the new test is in `tests/test_karaoke.c`.
+- Vocal removal with a small decode-ahead (`buffer_ms` or the tempo `latency_ms` under about 80 ms): it no longer comes and goes
+  (a 70 ms buffer toggled 35 times in 1.8 s). When the buffer runs short the reducer now fades back to the plain audio instead of
+  switching at once, and waits half a second of a full buffer before it returns. The header now says what the minimum is.
+- Vocal reducer: the smoothed mask is set to zero instead of decaying through denormal numbers after a song goes silent.
 
 ### Changed
 
@@ -45,6 +52,9 @@ version number (`FA_VERSION_*` in `include/fatzaudio/fatzaudio.h`; `fa_version()
 
 ### Added
 
+- .NET `AudioEngine.UnhandledCallbackException` (`CallbackExceptionEventArgs`): an exception thrown by an app's event handler,
+  DSP processor, download handler or live-stream callback was caught (it must not reach the native engine) and then forgotten.
+  It is now also raised on this static event. ([events](docs/features/events.md#when-your-handler-throws-net))
 - Karaoke audio ([guide](docs/features/karaoke-audio.md)): `fa_stream_set_mpx` (.NET `AudioStream.Mpx`, `MpxMode`) plays the left or the right
   channel of a multiplex karaoke track (music on one channel, music plus a guide vocal on the other) on both speakers, switched live at mix
   time with a 5 ms glide and no re-buffering; and `fa_stream_set_vocal_removal` / `fa_stream_get_vocal_removal` (.NET `VocalRemoval`,

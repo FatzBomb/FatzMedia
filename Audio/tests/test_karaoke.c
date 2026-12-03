@@ -776,6 +776,58 @@ static void test_vocal_toggle_seek_and_end(void)
     free(d);
 }
 
+/* A loop set "now" (or a beat jump or slip return) cuts the decode-ahead and refills it from the loop start,
+ * 15 ms ahead of the mix. The reducer reads 43 ms ahead, so it has to start over at the join: otherwise the
+ * old continuation plays for the difference. The source is a ramp, so each output frame names its source frame. */
+static void test_vocal_loop_starts_on_time(void)
+{
+    uint32_t rate = g_dev->rate, n = rate * 4, i, skip = rate, len = 6000;
+    float* l = (float*)malloc((size_t)n * sizeof(float));
+    float* r = (float*)malloc((size_t)n * sizeof(float));
+    float* ol = (float*)malloc((size_t)len * sizeof(float));
+    float* orr = (float*)malloc((size_t)len * sizeof(float));
+    float* sk = (float*)malloc((size_t)skip * sizeof(float));
+    float* sk2 = (float*)malloc((size_t)skip * sizeof(float));
+    fa_stream* s;
+    fa_frames in = 10000, out = skip;
+    long settled = -1;
+    int vocal;
+    CHECK(l && r && ol && orr && sk && sk2);
+    if (!(l && r && ol && orr && sk && sk2)) return;
+    for (i = 0; i < n; i++) {
+        l[i] = q16((float)((double)i / n * 0.9 - 0.45));
+        r[i] = -l[i]; /* side only: the reducer passes it through unchanged */
+    }
+    for (vocal = 0; vocal <= 1; vocal++) {
+        s = open_wav(l, r, n, NULL);
+        CHECK(s != NULL);
+        if (!s) break;
+        if (vocal) CHECK_EQ(fa_stream_set_vocal_removal(s, 1.0f, 150.0f), FA_OK);
+        CHECK_EQ(fa_stream_play(s), FA_OK);
+        collect(s, sk, sk2, skip);
+        CHECK_EQ(fa_stream_set_loop_region(s, in, out), FA_OK);
+        collect(s, ol, orr, len);
+        settled = -1;
+        for (i = 0; i < len; i++) {
+            double idx = ((double)ol[i] + 0.45) / 0.9 * n;
+            if (fabs(idx - ((double)in + i)) < 40.0) {
+                settled = (long)i;
+                break;
+            }
+        }
+        /* the loop audio starts 15 ms after the call with the reducer off; with it on, it must not be later */
+        CHECK(settled >= 0);
+        CHECK(settled <= (long)(rate * 15 / 1000) + 8);
+        fa_stream_close(s);
+    }
+    free(l);
+    free(r);
+    free(ol);
+    free(orr);
+    free(sk);
+    free(sk2);
+}
+
 int main(void)
 {
     fa_engine_config cfg;
@@ -805,6 +857,7 @@ int main(void)
     RUN(test_vocal_lines_up_with_the_stream);
     RUN(test_vocal_bypass_mono_and_dual_mono);
     RUN(test_vocal_toggle_seek_and_end);
+    RUN(test_vocal_loop_starts_on_time);
 
     fa_engine_destroy(g_engine);
     if (g_failures) {
