@@ -349,7 +349,7 @@ This policy is engineering guidance, not legal advice.
 
 ## CI Gates
 
-The normal Windows CI gate `.github/workflows/ci.yml` runs on `push` and `pull_request`
+The normal Windows CI gate `.github/workflows/video-ci.yml` (at the repository root) runs on `push` and `pull_request`
 and covers restore, Release build, tests, the architecture boundary scripts, and a
 `dotnet format --verify-no-changes` check. It never stages or loads native binaries.
 

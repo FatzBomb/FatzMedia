@@ -117,8 +117,8 @@ Engineering audit follow-ups are tracked in `ENGINEERING_ISSUES.md`.
 These are worthwhile directions, not problem-gated work. An idea becomes active when it
 is explicitly selected and moved into `active/` with bounded acceptance criteria.
 
-- `future/048A_IDEA_FatzMediaVideoRename.md` - rename the engine to `FatzMedia.Video` in the
-  FatzMedia family (owner 2026-11-03); its own stage, after the 037A decision.
+- `complete/048A_COMPLETED_FatzMediaVideoRename.md` - rename the engine to `FatzMedia.Video` in the
+  FatzMedia family (owner 2026-11-03): done; the engine lives in `Video/` of the FatzMedia repository.
 - `future/049A_IDEA_PresentTimeFeedback.md` - **planned** (owner 2026-11-03): correct the
   present-time estimate with Direct3D11 present statistics, after 037A slice 3.
 - `future/050A_IDEA_TagsAndFileInformation.md` - **planned** (owner 2026-11-05): `player.Tags` and

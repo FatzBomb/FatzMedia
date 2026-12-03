@@ -1,4 +1,6 @@
-# Stage 048A (idea) - Rename to FatzMedia.Video
+# Stage 048A (completed) - Rename to FatzMedia.Video
+
+Done: the engine is `FatzMedia.Video` and lives in the `Video/` folder of the FatzMedia repository, next to `FatzMedia.Audio`. The plan below is kept as written.
 
 Owner decision 2026-11-03: the product family becomes FatzMedia, published by FatzBomb
 Entertainment. This engine (today FatzBomb.MediaControl) becomes `FatzMedia.Video`, next to
