@@ -403,6 +403,8 @@ sealed class PlayerPanel : UserControl, IPlayerSlot
         AddCheck(checks, "Silent drag", () => _viewModel.SilentDrag, value => _viewModel.SilentDrag = value, nameof(PlayerViewModel.SilentDrag));
         panel.Controls.Add(checks);
 
+        AddKaraokeAudio(panel);
+
         var eq = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true };
         var enabled = new CheckBox { Text = "EQ", AutoSize = true };
         var flat = SmallButton("Flat");
@@ -430,6 +432,26 @@ sealed class PlayerPanel : UserControl, IPlayerSlot
 
         panel.Controls.Add(bands);
         return panel;
+    }
+
+    /// <summary>Balance, MPX channel select and vocal removal (FatzMedia.Audio's karaoke audio).</summary>
+    void AddKaraokeAudio(Control panel)
+    {
+        AddSlider(panel, "BALANCE", () => _viewModel.Balance, value => _viewModel.Balance = value, nameof(PlayerViewModel.Balance), -1, 1, 100, "+0.00;-0.00;0.00", string.Empty);
+        var centre = SmallButton("Centre");
+        _binder.Command(centre, _viewModel.CenterBalanceCommand);
+        var mpx = new ComboBox { Width = 120, Margin = new Padding(3, 5, 3, 3) };
+        _binder.Choice(mpx, _viewModel.MpxChoices, () => _viewModel.Mpx, value => _viewModel.Mpx = value, nameof(PlayerViewModel.Mpx));
+        panel.Controls.AddRange([centre, Caption("MPX"), mpx]);
+        AddSlider(panel, "VOCAL REMOVAL", () => _viewModel.VocalRemoval, value => _viewModel.VocalRemoval = value, nameof(PlayerViewModel.VocalRemoval), 0, 1, 100, "0%", string.Empty);
+        var bass = new NumericUpDown { Width = 64, Minimum = 0, Maximum = (decimal)AudioKaraokeSettings.MaximumVocalBassHz, Increment = 10, Margin = new Padding(3, 5, 3, 3) };
+        _binder.OnChanged(() =>
+        {
+            if (bass.Value != (decimal)_viewModel.VocalBassHz)
+                bass.Value = (decimal)_viewModel.VocalBassHz;
+        }, nameof(PlayerViewModel.VocalBassHz));
+        bass.ValueChanged += (_, _) => _viewModel.VocalBassHz = (double)bass.Value;
+        panel.Controls.AddRange([Caption("KEEP BASS BELOW"), bass, Caption("Hz")]);
     }
 
     FlowLayoutPanel BuildAVTab()

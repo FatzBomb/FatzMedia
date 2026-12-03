@@ -140,6 +140,11 @@ void SetGuideVocal(AudioStream song, bool vocalOn, bool isMpx, bool musicOnLeft)
 }
 ```
 
+## Try it
+
+- The console sample `bindings/dotnet/samples/PlayFile` takes `--balance`, `--mpx off|left|right`, `--vocal 0..1` and `--bass hz`.
+- The FatzMedia.Video test players (WPF, Avalonia and WinForms) have the same three controls in their Audio flyout: a balance slider with a Centre button, an MPX drop-down, a vocal removal slider and a bass cutoff box (`player.Karaoke`, [Karaoke audio in FatzMedia.Video](../../../Video/docs/site/articles/audio/karaoke.md)).
+
 ## See also
 
 - [Volume, pan and ramps](ramps.md), [Buses and the channel matrix](buses.md), [Equalizer](equalizer.md)

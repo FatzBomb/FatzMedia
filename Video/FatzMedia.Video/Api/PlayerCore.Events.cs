@@ -44,6 +44,9 @@ public partial class PlayerCore
 
     public event EventHandler<MediaValueChangedEventArgs<AudioEqualizerSettings>>? EqualizerChanged;
 
+    /// <inheritdoc />
+    public event EventHandler<MediaValueChangedEventArgs<AudioKaraokeSettings>>? KaraokeChanged;
+
     public event EventHandler<SubtitleTracksChangedEventArgs>? SubtitleTracksChanged;
 
     /// <remarks>
@@ -167,6 +170,9 @@ public partial class PlayerCore
     void OnEffectsEqualizerChanged(object? sender, MediaValueChangedEventArgs<AudioEqualizerSettings> e) =>
         HostEventDispatcher.Raise(this, EqualizerChanged, e, nameof(EqualizerChanged));
 
+    void OnEffectsKaraokeChanged(object? sender, MediaValueChangedEventArgs<AudioKaraokeSettings> e) =>
+        HostEventDispatcher.Raise(this, KaraokeChanged, e, nameof(KaraokeChanged));
+
     void OnControlsLoopMediaChanged(object? sender, MediaValueChangedEventArgs<bool> e) =>
         HostEventDispatcher.Raise(this, LoopMediaChanged, e, nameof(LoopMediaChanged));
 
@@ -250,6 +256,7 @@ public partial class PlayerCore
         Effects.TempoChanged += OnEffectsTempoChanged;
         Effects.NormalizeChanged += OnEffectsNormalizeChanged;
         Effects.EqualizerChanged += OnEffectsEqualizerChanged;
+        Effects.KaraokeChanged += OnEffectsKaraokeChanged;
         if (_mediaEngine is ISubtitleTrackSource subtitleTracks)
             subtitleTracks.SubtitleTracksChanged += OnEngineSubtitleTracksChanged;
     }
@@ -267,6 +274,7 @@ public partial class PlayerCore
         Effects.TempoChanged -= OnEffectsTempoChanged;
         Effects.NormalizeChanged -= OnEffectsNormalizeChanged;
         Effects.EqualizerChanged -= OnEffectsEqualizerChanged;
+        Effects.KaraokeChanged -= OnEffectsKaraokeChanged;
         if (_mediaEngine is ISubtitleTrackSource subtitleTracks)
             subtitleTracks.SubtitleTracksChanged -= OnEngineSubtitleTracksChanged;
     }

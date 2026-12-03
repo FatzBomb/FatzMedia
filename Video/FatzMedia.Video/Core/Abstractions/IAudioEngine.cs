@@ -163,6 +163,15 @@ interface IAudioFilterHost
     bool SetEqualizer(AudioEqualizerSettings settings);
 }
 
+/// <summary>Audio engines that apply balance, MPX channel select and vocal removal.</summary>
+interface IAudioKaraokeHost
+{
+    AudioKaraokeSettings Karaoke { get; }
+
+    /// <summary>Stores the settings and applies them live to the open stream.</summary>
+    bool SetKaraoke(AudioKaraokeSettings settings);
+}
+
 interface IAudioTrimWindowProvider
 {
     MediaAnalysisResult? ActiveTrimWindow { get; }

@@ -27,6 +27,26 @@ static class FatzAudioMappings
             : [];
     }
 
+    /// <summary>Our MPX mode as FatzAudio's.</summary>
+    public static Fa.MpxMode ToMpx(AudioMpxMode mode) => mode switch
+    {
+        AudioMpxMode.LeftToBoth => Fa.MpxMode.LeftToBoth,
+        AudioMpxMode.RightToBoth => Fa.MpxMode.RightToBoth,
+        _ => Fa.MpxMode.Off,
+    };
+
+    /// <summary>
+    /// Puts the MPX channel select and vocal removal on a stream (the balance is the player's bus, set by the engine).
+    /// FatzAudio's reducer is off at strength 0 and bit-exact then.
+    /// </summary>
+    public static void ApplyKaraoke(Fa.AudioStream stream, AudioKaraokeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(settings);
+        stream.Mpx = ToMpx(settings.Mpx);
+        stream.SetVocalRemoval((float)settings.VocalRemoval, (float)settings.VocalBassHz);
+    }
+
     /// <summary>Q of a peaking band <paramref name="octaves"/> wide (RBJ cookbook): sqrt(2^N) / (2^N - 1).</summary>
     public static double BandwidthToQ(double octaves)
     {

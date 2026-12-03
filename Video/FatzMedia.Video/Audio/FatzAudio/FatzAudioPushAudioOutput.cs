@@ -50,6 +50,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
     int _pitch;
     int _tempo;
     AudioEqualizerSettings _equalizer = AudioEqualizerSettings.Disabled;
+    AudioKaraokeSettings _karaoke = AudioKaraokeSettings.Default;
     int _fadeSession;
     double? _nextContinuousStart;
     // Guarded by _gate: a failed packet push was reported for this stream.
@@ -121,6 +122,15 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         {
             lock (_gate)
                 return _equalizer;
+        }
+    }
+
+    public AudioKaraokeSettings Karaoke
+    {
+        get
+        {
+            lock (_gate)
+                return _karaoke;
         }
     }
 
@@ -214,6 +224,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
                 _stream.Pitch = Math.Clamp(_pitch, -60, 60);
                 _stream.Tempo = FatzAudioMappings.ToTempo(_tempo);
                 _stream.SetEqualizer(FatzAudioMappings.ToEqualizerBands(_equalizer));
+                FatzAudioMappings.ApplyKaraoke(_stream, _karaoke);
                 _bus.Volume = (float)_volume;
                 StartTimelineLocked(0);
             }
@@ -371,6 +382,25 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         {
             _equalizer = settings;
             return _stream is null || TryLocked(stream => stream.SetEqualizer(FatzAudioMappings.ToEqualizerBands(settings)), "Equalizer");
+        }
+    }
+
+    public bool SetKaraoke(AudioKaraokeSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        lock (_gate)
+        {
+            _karaoke = settings;
+            try
+            {
+                _bus.Pan = (float)settings.Balance;
+            }
+            catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+            {
+                DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"Balance could not be set: {ex.Message}", innerException: ex);
+            }
+
+            return _stream is null || TryLocked(stream => FatzAudioMappings.ApplyKaraoke(stream, settings), "Karaoke audio");
         }
     }
 

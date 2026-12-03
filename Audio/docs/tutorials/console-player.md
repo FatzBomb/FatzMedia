@@ -1,6 +1,6 @@
 # Tutorial: a console player
 
-You will play any file from the command line, show the position, and exit when the song ends. The finished program is the repository's sample, `bindings/dotnet/samples/PlayFile`.
+You will play any file from the command line, show the position, and exit when the song ends. The finished program is the repository's sample, `bindings/dotnet/samples/PlayFile`, which also has options for the [karaoke audio](../features/karaoke-audio.md) controls (balance, MPX channel select, vocal removal).
 
 ## 1. Create the project
 

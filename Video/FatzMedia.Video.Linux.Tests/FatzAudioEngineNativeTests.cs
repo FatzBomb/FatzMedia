@@ -172,6 +172,37 @@ public sealed class FatzAudioEngineNativeTests : IDisposable
     }
 
     [Fact]
+    public void Karaoke_ReachesTheOpenStream_AndLaterStreams()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        var wav = FatzAudioTestMedia.WriteWav(_root, "karaoke.wav", new FatzAudioTestMedia.Section(4, Hz: 440));
+        using var engine = CreateEngine();
+        IAudioKaraokeHost host = engine;
+        Assert.True(engine.Open(wav));
+        Assert.Equal(Fa.MpxMode.Off, engine.CurrentStream!.Mpx);
+        Assert.Equal(0, engine.CurrentStream.VocalRemoval);
+
+        var settings = new AudioKaraokeSettings { Balance = 0.5, Mpx = AudioMpxMode.RightToBoth, VocalRemoval = 0.6, VocalBassHz = 120 };
+        Assert.True(host.SetKaraoke(settings));
+        Assert.Equal(settings, host.Karaoke);
+        Assert.Equal(Fa.MpxMode.RightToBoth, engine.CurrentStream.Mpx);
+        Assert.Equal(0.6f, engine.CurrentStream.VocalRemoval, 3);
+        Assert.Equal(120f, engine.CurrentStream.VocalRemovalBassHz, 3);
+
+        // The settings belong to the engine: the next file opens with them.
+        engine.Close();
+        Assert.True(engine.Open(wav));
+        Assert.Equal(Fa.MpxMode.RightToBoth, engine.CurrentStream!.Mpx);
+        Assert.Equal(0.6f, engine.CurrentStream.VocalRemoval, 3);
+
+        Assert.True(host.SetKaraoke(AudioKaraokeSettings.Default));
+        Assert.Equal(Fa.MpxMode.Off, engine.CurrentStream.Mpx);
+        Assert.Equal(0, engine.CurrentStream.VocalRemoval);
+    }
+
+    [Fact]
     public async Task Fades_RampTheStreamVolume_AndAStaleSessionIsRejected()
     {
         if (!FatzAudioNativeGroup.CanRun)

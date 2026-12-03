@@ -176,6 +176,13 @@ public partial class PlayerCore : IPlayerSession
         set => Effects.Equalizer = value;
     }
 
+    /// <inheritdoc />
+    public AudioKaraokeSettings Karaoke
+    {
+        get => Effects.Karaoke;
+        set => Effects.Karaoke = value;
+    }
+
     /// <summary>
     /// Gets or sets the scaled CD+G picture (<see cref="CdgScalingOptions"/>; it starts as
     /// <see cref="MediaPlayerConfiguration.CdgScaling"/>). A change shows on the next frame, the song playing or paused:

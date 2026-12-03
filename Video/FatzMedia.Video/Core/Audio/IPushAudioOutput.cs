@@ -83,6 +83,11 @@ interface IPushAudioOutput : IDisposable
 
     bool SetEqualizer(AudioEqualizerSettings settings);
 
+    AudioKaraokeSettings Karaoke { get; }
+
+    /// <summary>Stores balance, MPX and vocal removal and applies them live to the open stream.</summary>
+    bool SetKaraoke(AudioKaraokeSettings settings);
+
     int BeginFadeSession();
 
     bool SetFadeGain(int session, double gain, TimeSpan ramp);

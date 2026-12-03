@@ -86,6 +86,7 @@ public sealed class MediaEffects
         ApplyVolume(engine);
         engine.SetPitch(Pitch);
         (engine as IAudioFilterHost)?.SetEqualizer(Equalizer);
+        (engine as IAudioKaraokeHost)?.SetKaraoke(Karaoke);
         engine.SetTempo(_tempo - 100);
     }
 
@@ -230,6 +231,34 @@ public sealed class MediaEffects
     } = AudioEqualizerSettings.Disabled;
 
     public event EventHandler<MediaValueChangedEventArgs<AudioEqualizerSettings>>? EqualizerChanged;
+
+    /// <summary>
+    /// Gets or sets balance, MPX channel select and vocal removal. Applied live to the open audio
+    /// stream and to every later stream; the defaults leave the audio exactly as it is.
+    /// </summary>
+    public AudioKaraokeSettings Karaoke
+    {
+        get;
+        set
+        {
+            value ??= AudioKaraokeSettings.Default;
+            if (field.Equals(value))
+                return;
+
+            var previous = field;
+            field = value;
+            if (HasAudio)
+                (Audio as IAudioKaraokeHost)?.SetKaraoke(value);
+
+            HostEventDispatcher.Raise(
+                this,
+                KaraokeChanged,
+                new MediaValueChangedEventArgs<AudioKaraokeSettings>(previous, value),
+                nameof(KaraokeChanged));
+        }
+    } = AudioKaraokeSettings.Default;
+
+    public event EventHandler<MediaValueChangedEventArgs<AudioKaraokeSettings>>? KaraokeChanged;
 
     public event EventHandler<MediaValueChangedEventArgs<double>>? VolumeChanged;
 

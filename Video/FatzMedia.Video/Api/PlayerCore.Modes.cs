@@ -210,6 +210,7 @@ public partial class PlayerCore
         Effects.Tempo,
         Effects.Normalize,
         Effects.Equalizer,
+        Effects.Karaoke,
         _mediaEngine.AudioVideoOffsetSeconds,
         _mediaEngine.CdgOffsetSeconds,
         _mediaEngine.SubtitleOffsetSeconds,
@@ -234,6 +235,7 @@ public partial class PlayerCore
         Effects.Tempo = state.Tempo;
         Effects.Normalize = state.Normalize;
         Effects.Equalizer = state.Equalizer;
+        Effects.Karaoke = state.Karaoke;
         _mediaEngine.ShowMidiLyrics = state.ShowMidiLyrics;
         _presentationCoordinator.VideoDisplayMode = state.VideoDisplayMode;
         _presentationCoordinator.BaseVisualTransform = state.BaseVisualTransform;
@@ -332,6 +334,7 @@ public partial class PlayerCore
         int Tempo,
         bool Normalize,
         AudioEqualizerSettings Equalizer,
+        AudioKaraokeSettings Karaoke,
         double AudioVideoOffsetSeconds,
         double CdgOffsetSeconds,
         double SubtitleOffsetSeconds,
