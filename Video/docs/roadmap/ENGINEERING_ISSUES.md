@@ -73,14 +73,16 @@ an unresolved audio engine, the DSP callback state freed after a failed removal,
 engine release from inside a download handler, the Linux default native directory, and two doc/CI gaps. Still open,
 each read in the code but not reproduced (they need a smoke run or a design call):
 - `NetworkReadAhead`: `_pendingSeek` cleared before the native seek ends, so a consumer can see a stale EOF in a network loop.
-- `PlayerCore` async web load holds the control queue while waiting for the web view with no timeout.
+- ~~`PlayerCore` async web load holds the control queue while waiting for the web view with no timeout.~~ Fixed 2026-12-03: `LoadAsync` gives up after `WebLoadTimeout` (30 s), ends the item, raises `MediaError` and frees the queue (unit test; pending owner smoke with a real web view).
 - `ReadAheadBuffer`: an inferred end-of-stream marker can stay ahead of audio packets that arrive later.
 - Avalonia `RenderThreadGpuImport` leaks an imported image or semaphore when a later import throws.
-- `VideoAudioEngine`: the FFmpeg soundtrack path does not drain the decoder or call `FeedAudioStream.End()` at a
-  non-looping EOF, so the last samples held by the tempo processor or decoder are not played.
+- ~~`VideoAudioEngine`: the FFmpeg soundtrack path does not drain the decoder or call `FeedAudioStream.End()` at a
+  non-looping EOF, so the last samples held by the tempo processor or decoder are not played.~~ Fixed 2026-12-03: at a
+  non-looping EOF the engine drains the decoder and the resampler, then `IPushAudioOutput.EndOfInput()` ends the
+  FatzAudio stream (pending owner smoke: a short clip with sound to its last frame, then a seek back and replay).
 - `VideoAudioEngine` rebases audio and picture to separate timeline origins, dropping an intentional offset between them.
 - `FatzAudioPushAudioOutput` applies a loudness scan of FatzAudio's default track to the track FFmpeg selected.
-- `CdgPipeline` reports success for a standalone CD+G file when the audio engine is unavailable (placeholder draws nothing).
+- ~~`CdgPipeline` reports success for a standalone CD+G file when the audio engine is unavailable (placeholder draws nothing).~~ Fixed 2026-12-03: `NeedsAudioEngine` now counts standalone CD+G, so the load is rejected with `NativeLibraryMissing` like other audio loads.
 - Avalonia `FirstFrameReady` is raised before the shared-GPU import is drawn.
 - Native bootstrap: Linux keeps references of libraries loaded before a later one fails; Windows marks all seven FFmpeg
   DLLs loaded after one `av_guess_format` probe.

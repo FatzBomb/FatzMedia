@@ -47,6 +47,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
     internal bool IsPacketMode { get; private set; }
     string? _tempPath;
     long _pushedAudioFrameCount;
+    bool _audioEndSignalled; // the output was told this track's audio is complete (until a seek or stop)
     double _lastPushedAudioEndSeconds;
     long _positionSnapshotBits;
     long _positionSnapshotTimestamp;
@@ -439,8 +440,17 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
                 }
 
                 // A newer seek gave up the read (network); the seek repositions the cursor next.
-                if (result == ffmpeg.AVERROR_EXIT || !LoopPlayback || Duration <= 0)
+                if (result == ffmpeg.AVERROR_EXIT)
                     return false;
+
+                if (!LoopPlayback || Duration <= 0)
+                {
+                    // The real end of a non-looping track: the decoder and resampler still hold the last
+                    // samples, and the output has to be told that no more comes so it plays them and ends.
+                    if (result == ffmpeg.AVERROR_EOF)
+                        SignalEndOfAudioCore();
+                    return false;
+                }
             }
 
             // End of stream. Gapless loop: seek the FFmpeg decoder back to 0 and keep pushing
@@ -456,6 +466,51 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
         }
     }
 
+    // Under _sync, once, at the end of a non-looping track (until a seek or stop starts the track again): plays out
+    // what the decoder and the resampler hold, then ends the output's stream. Without this the last samples (the
+    // decoder's delay, the resampler's tail) were never heard and the output waited for more audio.
+    void SignalEndOfAudioCore()
+    {
+        if (_audioEndSignalled || !_output.IsCreated)
+            return;
+
+        _audioEndSignalled = true;
+        if (!IsPacketMode && _codecContext != null)
+        {
+            // A null packet puts the decoder in draining mode; it gives its remaining frames, then none.
+            if (ffmpeg.avcodec_send_packet(_codecContext, null) >= 0)
+            {
+                while (ffmpeg.avcodec_receive_frame(_codecContext, _frame) == 0)
+                    PushAudioFrame();
+            }
+
+            PushResamplerTail();
+        }
+
+        _output.EndOfInput();
+    }
+
+    // The samples the resampler keeps back (its filter delay), pushed after the last frame.
+    void PushResamplerTail()
+    {
+        // A seek target not reached yet means the remaining audio was all before it: nothing of it is to be heard.
+        if (_resampler == null || _audioBuffer == null || _discardAudioBeforeSeconds != null)
+            return;
+
+        var output = _audioBuffer;
+        var samples = ffmpeg.swr_convert(_resampler, &output, _audioBufferSize / (_channels * sizeof(float)), null, 0);
+        if (samples <= 0)
+            return;
+
+        var duration = _sampleRate > 0 ? samples / (double)_sampleRate : 0;
+        var pcm = new ReadOnlySpan<byte>(output, samples * _channels * sizeof(float));
+        if (!_output.Push(pcm, _lastPushedAudioEndSeconds))
+            return;
+
+        _pushedAudioFrameCount++;
+        _lastPushedAudioEndSeconds += duration;
+    }
+
     // Seeks the FFmpeg decoder back to 0, then records the continuous-timeline mark at which this
     // lap's pushed audio ends. The output stream and its position are untouched, so
     // playback continues without interruption; PushAudioFrame's existing monotonic guard (see
@@ -464,6 +519,11 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
     // so AdvanceCompletedLoops never sees a boundary that will never be reached.
     bool WrapDecoderForLoop()
     {
+        // Loop was switched on after the output was told the track ended: it takes a restart (the pipeline's
+        // loop restart seeks), not a silent rewind into a stream that has ended.
+        if (_audioEndSignalled)
+            return false;
+
         if (!SeekDecoder(0))
             return false;
 
@@ -667,6 +727,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
         _discardAudioBeforeSeconds = null;
         _positionBaseSeconds = 0;
         _pushedAudioFrameCount = 0;
+        _audioEndSignalled = false;
         _lastPushedAudioEndSeconds = 0;
         _audioPushThrottled = false;
         _pendingLoopBoundaries.Clear();
@@ -883,6 +944,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
 
     void ResetAudioBufferTracking()
     {
+        _audioEndSignalled = false;
         _lastPushedAudioEndSeconds = _positionBaseSeconds;
         _audioPushThrottled = false;
 
@@ -968,6 +1030,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
                 ffmpeg.avcodec_flush_buffers(_codecContext);   // none in packet mode: the output decodes
 
             _discardAudioBeforeSeconds = seconds;
+            _audioEndSignalled = false;
         }
 
         return true;
