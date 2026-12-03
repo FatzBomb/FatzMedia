@@ -2043,9 +2043,14 @@ FA_API fa_result FA_CALL fa_stream_get_mpx(fa_stream* stream, fa_mpx_mode* out_m
  * decode-only reads are not affected. It works ahead of the audio that is heard
  * (the decoded audio already waiting in the stream's buffer), so the position and
  * the clock stay exact and there is no delay to compensate; switching it on or off
- * fades over about 40 ms. A stream needs about 50 ms of audio buffered ahead (every
- * file stream has far more); while it has less (a push or live stream with a small
- * buffer) the audio plays unprocessed.
+ * fades over about 40 ms. A stream needs about 45 ms of decoded audio
+ * ahead of the playing position for the reducer to run; the buffer must hold at least
+ * 80 ms (fa_open_options.buffer_ms, and the tempo latency_ms once tempo or key change is
+ * in use) to leave room for that. The defaults (500 ms and 150 ms) do. With less, or
+ * on a push or live stream with a small buffer, the audio plays unprocessed; when the
+ * buffer runs short while the reducer is running, it fades back to the plain audio and
+ * waits half a second of a full buffer before it returns, so the voice cannot flutter.
+ * The call succeeds either way.
  *
  * Streams that are not attached keep the setting. The first call with a strength above
  * 0 on an attached stream allocates the reducer (about 150 KB); the audio callback
