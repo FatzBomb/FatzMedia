@@ -912,7 +912,9 @@ again:
         unlock_foreign(od);
         /* A stream on no deck has no lock but its own: another mixer loading it at once
          * (holding only its own lock) can attach it between our attach and here. Whoever
-         * attaches last owns it, so look under the stream's lock and load it again then. */
+         * attaches last owns it, so look under the stream's lock and load it again then. The
+         * stream is on that mixer's deck now, so the repeat holds both locks (see above) and
+         * the two loads cannot keep taking it from each other. */
         fa_mutex_lock(&stream->api_lock);
         if (fa_load_ptr(&stream->bus) == deck->bus) {
             fa_exchange_ptr(&deck->stream, stream);
