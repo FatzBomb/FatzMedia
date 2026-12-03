@@ -5,3 +5,8 @@
 # reads it, as a plain volatile load, which is all the contract promises; ThreadSanitizer reports that as a race
 # against the app's plain write, however it is written. Nothing else is suppressed.
 race:open_cancelled_locked
+
+# The test web server (tests/test_net.c) reads a shared buffer on its own thread, and the test then patches that
+# buffer for the next request. The two are ordered by the network round trip, which ThreadSanitizer cannot see
+# (it does not treat a socket send and receive as synchronisation). Test code only, not the library.
+race:frag_index

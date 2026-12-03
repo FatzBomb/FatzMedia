@@ -100,7 +100,8 @@ static int window_write(fa_net* n, const uint8_t* data, size_t size)
         int64_t cap;
         if (!seekable_locked(n) && !n->hls && n->icy_br) n->ahead_limit = radio_ahead_locked(n);
         cap = seekable_locked(n) ? FA_NET_WINDOW : n->ahead_limit + FA_NET_PIECE;
-        if (seekable_locked(n) && n->length + FA_NET_PIECE < cap) {
+        /* Written as a subtraction: a server can claim a length of INT64_MAX, and `length + piece` would overflow. */
+        if (seekable_locked(n) && n->length < cap - FA_NET_PIECE) {
             /* A file smaller than the window gets room for all of it plus one piece
              * (a short jingle needn't hold 4 MiB); nothing is ever read ahead too far. */
             cap = n->length + FA_NET_PIECE;

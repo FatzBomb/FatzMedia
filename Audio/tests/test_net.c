@@ -940,6 +940,14 @@ static int handle_request(sock_t s, int id)
     else if (strcmp(path, "/xing.mp3") == 0) serve_bytes(s, req, g_mp3x, g_mp3x_n, "audio/mpeg", 1, 0);
     else if (strcmp(path, "/noranges.wav") == 0) serve_bytes(s, req, g_wav, g_wav_n, "audio/wav", 0, 0);
     else if (strcmp(path, "/chunked.wav") == 0) serve_chunked(s, g_wav, g_wav_n);
+    else if (strcmp(path, "/hugelength.wav") == 0) {
+        /* A server that claims the largest possible length (the weekly fuzz run found this reaching a signed
+         * overflow in the download window), then sends some of the file and hangs up. */
+        char head[256];
+        snprintf(head, sizeof(head), "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nAccept-Ranges: bytes\r\n"
+                 "Content-Length: 9223372036854775807\r\nConnection: close\r\n\r\n");
+        if (!send_str(s, head)) send_all(s, g_wav, g_wav_n < 100000 ? g_wav_n : 100000);
+    }
     else if (strcmp(path, "/endless.cdg") == 0) serve_endless_cdg(s);
     else if (strcmp(path, "/drop.wav") == 0) {
         /* The first connection breaks off after 100000 bytes. */
@@ -1898,6 +1906,16 @@ static void test_no_ranges_and_chunked(void)
     for (i = 0; i < n; i++) if (got[i * 2] != wav_left(i)) { CHECK_EQ(i, -1); }
     free(got);
     fa_stream_close(s);
+}
+
+/* A length of INT64_MAX must not overflow while the download window is sized (undefined behaviour, found by
+ * fuzzing; the sanitizer job runs this with the check on). Whether the open then works does not matter. */
+static void test_huge_length_claim(void)
+{
+    fa_result r;
+    fa_stream* s = open_url("/hugelength.wav", FA_OPEN_DECODE_ONLY, &r);
+    (void)r;
+    if (s) fa_stream_close(s);
 }
 
 /* A lone .cdg over the web is silence with nothing to show: refused from its first
@@ -4054,6 +4072,7 @@ int main(void)
     RUN(test_no_ranges_and_chunked);
     RUN(test_redirect_and_errors);
     RUN(test_lone_cdg_refused);
+    RUN(test_huge_length_claim);
     RUN(test_reconnect_resumes);
     RUN(test_icy_radio_decode_only);
     RUN(test_ogg_radio_titles);
