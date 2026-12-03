@@ -246,9 +246,10 @@ public sealed class DjAutoMix
         {
             h?.Invoke(_mixer, new DeckEventArgs(_mixer.Decks[(int)index]));
         }
-        catch
+        catch (Exception ex)
         {
             // a handler's exception must not stop the event thread
+            AudioEngine.ReportCallbackException(_mixer, ex);
         }
         return true;
     }

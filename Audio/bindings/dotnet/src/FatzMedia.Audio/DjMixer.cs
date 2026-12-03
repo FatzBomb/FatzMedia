@@ -654,9 +654,10 @@ public sealed partial class DjMixer : IDisposable
             if (NativeUser.From<EventState>(user) is { } st && st.Mixer.TryGetTarget(out var mixer))
                 mixer.Raise(ev->Type, ev->Index, ev->Mic);
         }
-        catch
+        catch (Exception ex)
         {
             // never throw across the native boundary
+            AudioEngine.ReportCallbackException(null, ex);
         }
     }
 
@@ -670,9 +671,10 @@ public sealed partial class DjMixer : IDisposable
             {
                 CueLost?.Invoke(this, EventArgs.Empty);
             }
-            catch
+            catch (Exception ex)
             {
                 // a handler's exception must not stop the event thread
+                AudioEngine.ReportCallbackException(this, ex);
             }
             return;
         }
@@ -684,9 +686,10 @@ public sealed partial class DjMixer : IDisposable
         {
             InputLost?.Invoke(this, new MicEventArgs(mic));
         }
-        catch
+        catch (Exception ex)
         {
             // a handler's exception must not stop the event thread
+            AudioEngine.ReportCallbackException(this, ex);
         }
     }
 

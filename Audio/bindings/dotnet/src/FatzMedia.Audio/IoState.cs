@@ -51,8 +51,9 @@ sealed unsafe class IoState
             var count = (int)Math.Min(bytes, int.MaxValue);
             lock (s._lock) return s._stream.Read(new Span<byte>(buffer, count));
         }
-        catch
+        catch (Exception ex)
         {
+            AudioEngine.ReportCallbackException(null, ex);
             return (long)ErrorCode.Io;
         }
     }

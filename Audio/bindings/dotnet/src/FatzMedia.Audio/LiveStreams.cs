@@ -122,8 +122,9 @@ sealed unsafe class CallbackState
                 : s._raw!(new Span<byte>(buffer, checked((int)(frames * s._unit))));
             return n < 0 ? AudioEngine.EndOfStream : Math.Min(n, frames);
         }
-        catch
+        catch (Exception ex)
         {
+            AudioEngine.ReportCallbackException(null, ex);
             return AudioEngine.EndOfStream;   // never throw across the native boundary: the stream ends
         }
     }

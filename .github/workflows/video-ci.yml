@@ -73,6 +73,15 @@ jobs:
       - name: Test
         run: dotnet test FatzMedia.Video.sln -c Release --no-build --no-restore
 
+      # A broken package (missing file, bad metadata, a project that stopped packing) fails here, not at the first publish.
+      - name: Pack check (every packable project makes a package)
+        shell: pwsh
+        run: |
+          dotnet pack FatzMedia.Video.sln -c Release --no-build --no-restore -o "$env:RUNNER_TEMP/pack-check"
+          $packages = @(Get-ChildItem "$env:RUNNER_TEMP/pack-check" -Filter *.nupkg | Where-Object { $_.Name -notlike '*.symbols.nupkg' })
+          Write-Host "$($packages.Count) packages: $($packages.Name -join ', ')"
+          if ($packages.Count -ne 13) { throw "Expected 13 packages (one per packable project), got $($packages.Count). Update this number when a package is added or removed." }
+
       - name: Core boundary check
         shell: pwsh
         run: ./scripts/check-core-boundary.ps1

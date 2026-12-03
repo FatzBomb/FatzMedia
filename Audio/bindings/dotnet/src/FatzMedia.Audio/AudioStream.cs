@@ -374,10 +374,12 @@ public unsafe partial class AudioStream : IDisposable
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     internal static unsafe void OnDownload(void* user, void* data, nuint size)
     {
+        object? owner = null;
         try
         {
             if (NativeUser.From<DownloadState>(user) is { } st)
             {
+                owner = st.Stream;
                 var outer = _inDownloadOf;
                 var outerState = _inDownloadState;
                 _inDownloadOf = st.Stream;
@@ -390,9 +392,10 @@ public unsafe partial class AudioStream : IDisposable
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
             // never throw across the native boundary
+            AudioEngine.ReportCallbackException(owner, ex);
         }
     }
 
@@ -2319,9 +2322,10 @@ public unsafe partial class AudioStream : IDisposable
             if (NativeUser.From<DspProcessor>(user) is { } p)
                 p(new Span<float>(frames, checked((int)(count * channels))), (int)channels, (int)sampleRate);
         }
-        catch
+        catch (Exception ex)
         {
             // never throw across the native boundary
+            AudioEngine.ReportCallbackException(null, ex);
         }
     }
 
@@ -2490,9 +2494,10 @@ public unsafe partial class AudioStream : IDisposable
             if (NativeUser.From<EventState>(user) is { } st && st.Stream.TryGetTarget(out var stream))
                 stream.Raise(ev->Type, ev->Frame, ev->Value);
         }
-        catch
+        catch (Exception ex)
         {
             // never throw across the native boundary
+            AudioEngine.ReportCallbackException(null, ex);
         }
     }
 
@@ -2549,9 +2554,10 @@ public unsafe partial class AudioStream : IDisposable
                     break;
             }
         }
-        catch
+        catch (Exception ex)
         {
             // handler exceptions must not reach the native engine thread
+            AudioEngine.ReportCallbackException(this, ex);
         }
     }
 

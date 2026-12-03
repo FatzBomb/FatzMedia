@@ -117,3 +117,14 @@ song.ClearPositionEvents();   // drops the ones not reached yet
 - Events for a stream arrive in the order they happened, whether the audio thread raised them (a ramp finishing) or an API call did (a ramp replaced before it started).
 - `ENDED`, `RAMP_DONE` and `STARTED` aren't lost, so a `RampAsync` or `CrossfadeTo` always completes. `MARKER`, `POSITION`, `MIDI_TEXT`, `TRACKER_ROW`, `TRACKER_INSTRUMENT` and `TRACKER_SYNC` are best effort: they can be dropped in the rare case that the device's event queue (1024 events) fills before the engine empties it. A slow callback only delays later events: the decode workers keep moving events off the audio thread's queue every few milliseconds while your callback runs.
 - Closing a device delivers what it had queued. A callback may also call `fa_engine_destroy` after closing the engine's streams; the teardown finishes once the callback returns.
+
+## When your handler throws (.NET)
+
+An exception must never reach the native engine, so the .NET binding catches whatever your event handlers, `Dsp` processors, download handlers and live-stream callbacks throw, and carries on. So that this is not silent, every such exception is also raised on the static `AudioEngine.UnhandledCallbackException` event. `e.Exception` is what was thrown and `e.Source` the stream or mixer that called you (`null` where it is not known: DSP processors, live-stream and I/O callbacks).
+
+```csharp
+AudioEngine.UnhandledCallbackException += (_, e) =>
+    logger.LogError(e.Exception, "FatzMedia.Audio callback failed ({Source})", e.Source);
+```
+
+The event can be raised on an engine thread; an exception thrown by its own handlers is ignored.

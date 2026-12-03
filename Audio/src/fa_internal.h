@@ -1678,6 +1678,7 @@ struct fa_stream {
     int voc_run;                 /* audio thread: the reducer is running (fed from the ring ahead of what is heard) */
     float voc_g;                 /* audio thread: 0 = dry .. 1 = fully processed, glides */
     int64_t voc_next;            /* audio thread: the ring read index the next block must start at */
+    int64_t voc_hold;            /* audio thread: frames the buffer must stay full first */
     fa_atomic_ptr dsps;          /* fa_dsp_list*, read by whoever decodes (under decode_lock) */
     uint32_t dsp_next_id;        /* under api_lock */
     int64_t anchors;             /* push streams: ptimes anchors written since the last flush */

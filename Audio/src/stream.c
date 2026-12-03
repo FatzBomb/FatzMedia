@@ -3111,6 +3111,9 @@ static fa_result join_at_locked(struct fa_stream* s, fa_tmap* m, int64_t j, doub
     fa_store64(&s->ring.write, j);
     fa_tmap_truncate(m, j);
     fa_tmap_add(m, j, mirror(s, lin), sr / dr * speed_now(s, (int64_t)((double)j * sr / dr + 0.5), s->tempo && fa_tempo_engaged(s->tempo)));
+    /* The vocal reducer has read ahead of what is heard (up to its latency), so it holds audio from before the cut:
+     * it starts over at the join, or that audio would play for the difference. */
+    fa_store32(&s->voc_restart, 1);
     if (fa_load32(&s->slip_active)) {   /* a slip counts the frames run up to the join */
         s->slip_run += ran - s->slip_mark;
         s->slip_mark = run_at(s, j);
@@ -5120,6 +5123,7 @@ static int steady_gain(struct fa_stream* s, const mix_markers* mk, struct fa_bus
  * of them the ring is mixed in place. */
 #define FA_VOCAL_PRIME_CHUNK 256
 #define FA_VOCAL_FADE_S 0.04f /* switching the reducer on or off, and a restart: about one FFT frame */
+#define FA_VOCAL_HOLD_S 0.5f /* after running short of audio ahead: how long the buffer must stay full first */
 
 typedef struct mix_fx {
     int on; /* any of them is in use: blocks go through fx_block */
@@ -5131,6 +5135,7 @@ typedef struct mix_fx {
     float voc_g;
     float voc_strength, voc_bass;
     int64_t voc_next;
+    int64_t voc_hold; /* frames the buffer still has to stay full before the reducer starts again (0 = no wait) */
     uint32_t voc_latency, rate;
     int mpx; /* the channel select is in use or still gliding */
     float mpx_l, mpx_r; /* how much of the other channel the left and right output take now */
@@ -5158,7 +5163,8 @@ static void fx_vocal(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, i
 {
     float feed[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS], wet[FA_RAMP_BLOCK * FA_DEVICE_CHANNELS];
     float g0 = fx->voc_g, g1, step = (float)blk / ((float)fx->rate * FA_VOCAL_FADE_S);
-    int64_t i;
+    int64_t i, hold = (int64_t)((float)fx->rate * FA_VOCAL_HOLD_S);
+    int fade = 0; /* 1: running short of audio ahead, fading back to the plain audio */
     if (rd != fx->voc_next) {
         fx->voc_prime = 1;
         g0 = 0.0f;
@@ -5166,13 +5172,27 @@ static void fx_vocal(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, i
     if (g0 <= 0.0f && !fx->voc_target) {
         fx->voc_stopped = 1;
         fx->voc_g = 0.0f;
+        fx->voc_hold = 0; /* switched off: a later switch on starts without a wait */
         return;
     }
     /* Too little audio ahead to look into (a push or live stream with a small buffer, or a ring
-     * that ran dry): the block plays as it is, and the reducer starts over, fading in, once
-     * there is enough. The end of the stream has nothing more coming, so it runs on. */
+     * that ran dry). While the reducer is running, it fades back to the plain audio: its output for
+     * the next few milliseconds comes from audio it was already fed, so a block of silence in its
+     * input does no harm to what is heard meanwhile. Once off, it stays off until the buffer has been
+     * full enough for FA_VOCAL_HOLD_S, so a buffer that dips now and then cannot make the voice come
+     * and go. The end of the stream has nothing more coming, so it runs on. */
     if (!fa_load32(&s->eof) && fa_load64(&s->ring.write) - rd < (int64_t)fx->voc_latency + blk) {
-        fx->voc_prime = 1;
+        if (fx->voc_prime || g0 <= 0.0f) {
+            if (fx->voc_hold > 0 || !fx->voc_prime) fx->voc_hold = hold; /* it had been running: wait */
+            fx->voc_prime = 1;
+            fx->voc_g = 0.0f;
+            fx->voc_next = rd + blk;
+            return;
+        }
+        fade = 1;
+        if (fx->voc_target) fx->voc_hold = hold; /* only a reducer that is wanted has to wait for the buffer */
+    } else if (fx->voc_prime && fx->voc_hold > 0) {
+        fx->voc_hold -= blk;
         fx->voc_g = 0.0f;
         fx->voc_next = rd + blk;
         return;
@@ -5193,13 +5213,14 @@ static void fx_vocal(struct fa_stream* s, mix_fx* fx, float* buf, int64_t blk, i
     fa_vocal_set(fx->voc, fx->voc_strength, fx->voc_bass);
     ring_peek(s, rd + (int64_t)fx->voc_latency, blk, feed);
     fa_vocal_process(fx->voc, feed, wet, blk);
-    g1 = fx->voc_target ? (g0 + step < 1.0f ? g0 + step : 1.0f) : (g0 - step > 0.0f ? g0 - step : 0.0f);
+    g1 = fx->voc_target && !fade ? (g0 + step < 1.0f ? g0 + step : 1.0f) : (g0 - step > 0.0f ? g0 - step : 0.0f);
     for (i = 0; i < blk * FA_DEVICE_CHANNELS; i++) {
         float g = g0 + (g1 - g0) * (float)(i / FA_DEVICE_CHANNELS + 1) / (float)blk;
         buf[i] = g >= 1.0f ? wet[i] : buf[i] + (wet[i] - buf[i]) * g;
     }
     fx->voc_g = g1;
     fx->voc_next = rd + blk;
+    if (fade && g1 <= 0.0f) fx->voc_prime = 1; /* off: starts over, fading in, when the wait is over */
 }
 
 /* Which channel plays where: output = own channel + (other - own) x weight, with the
@@ -5442,6 +5463,7 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
         int restart = fa_load32(&s->voc_restart) && fa_exchange32(&s->voc_restart, 0);
         fx.voc_target = voc && strength > 0.0f && stereo && fa_vocal_rate(voc) == dev->rate;
         fx.voc_next = s->voc_next;
+        fx.voc_hold = s->voc_hold;
         if (voc && (fx.voc_target || (s->voc_run && continues && stereo))) {
             fx.voc = voc;
             fx.voc_strength = strength > 0.0f ? strength : fa_vocal_strength(voc); /* fading out: as it was */
@@ -5452,6 +5474,7 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
                 fx.voc_prime = 1;
                 fx.voc_g = 0.0f;
                 fx.voc_next = fa_load64(&s->ring.read);
+                if (restart || !continues) fx.voc_hold = 0; /* a seek or a break: judge the buffer afresh */
             }
         }
         fx.on = fx.eq || fx.mpx || fx.voc;
@@ -5570,6 +5593,7 @@ static void stream_mix(struct fa_stream* s, fa_device* dev, float* out, uint32_t
     s->voc_run = fx.voc && !fx.voc_stopped && !fx.voc_prime; /* no block ran yet: prime again next time */
     s->voc_g = fx.voc_g;
     s->voc_next = fx.voc_next;
+    s->voc_hold = fx.voc ? fx.voc_hold : 0;
     s->mute_next = clock + off + done;
     *mixed_off = off;
     *mixed_n = done;
