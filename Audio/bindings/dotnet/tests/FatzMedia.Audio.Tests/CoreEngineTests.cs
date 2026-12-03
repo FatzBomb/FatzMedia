@@ -183,6 +183,32 @@ public class PlaybackTests
     }
 
     [Fact]
+    public async Task Handler_ThatThrows_IsReportedNotSwallowed()
+    {
+        using var engine = CreateHeadless();
+        using var output = engine.OpenOutput();
+        using var s = engine.OpenMemory(TestAudio.SineWav(seconds: 0.1));
+        var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnError(object? sender, CallbackExceptionEventArgs e)
+        {
+            if (ReferenceEquals(e.Source, s)) reported.TrySetResult(e.Exception);
+        }
+        AudioEngine.UnhandledCallbackException += OnError;
+        try
+        {
+            s.Ended += (_, _) => throw new InvalidOperationException("handler failed");
+            s.PlayOn(output);
+            var ex = await reported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.IsType<InvalidOperationException>(ex);
+            Assert.Equal("handler failed", ex.Message);
+        }
+        finally
+        {
+            AudioEngine.UnhandledCallbackException -= OnError;
+        }
+    }
+
+    [Fact]
     public async Task Loop_TurnedOnWhilePlaying_RaisesLooped()
     {
         using var engine = CreateHeadless();

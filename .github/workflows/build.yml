@@ -63,6 +63,10 @@ jobs:
       - name: Count the CPUs
         shell: bash
         run: echo "JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)" >> "$GITHUB_ENV"
+      # docs/reference/c-api.md is generated from the headers and never edited by hand: fail when it is stale.
+      - name: C reference is up to date
+        if: runner.os == 'Linux'
+        run: python3 tools/gen-c-reference.py --check
       - name: Install Linux audio headers and FFmpeg (runtime codecs and the helper test)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libavformat-dev libavcodec-dev libmp3lame0

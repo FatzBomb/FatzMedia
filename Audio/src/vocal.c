@@ -249,6 +249,7 @@ static void run_frame(fa_vocal* v)
         float a = v->raw[k > 0 ? k - 1 : 0], b = v->raw[k], c = v->raw[k + 1 < bins ? k + 1 : bins - 1];
         float m = 0.25f * a + 0.5f * b + 0.25f * c;
         v->mask[k] += VOC_TIME_SMOOTH * (m - v->mask[k]);
+        if (v->mask[k] < 1e-20f) v->mask[k] = 0.0f; /* no denormal tail after silence */
     }
     for (k = 0; k < bins; k++) {
         float g = strength * v->mask[k] * v->keep[k] * v->mono_w;
