@@ -293,6 +293,24 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
+    public void EndOfInput()
+    {
+        lock (_gate)
+        {
+            if (_stream is not Fa.FeedAudioStream stream)
+                return;
+
+            try
+            {
+                stream.End();
+            }
+            catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+            {
+                DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"End of input failed: {ex.Message}", innerException: ex);
+            }
+        }
+    }
+
     public bool Play() => Try(static stream => stream.Play(), "Play");
 
     public bool Resume() => Play();
