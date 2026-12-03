@@ -859,6 +859,8 @@ FA_API fa_result FA_CALL fa_deck_load(fa_deck* deck, fa_stream* stream, uint32_t
     /* A stream on a deck of another mixer leaves it under that mixer's lock too, held
      * with ours, so it stays there if the load fails; looked up again under the locks
      * in case it moved meanwhile. */
+again:
+    od_had = 0;
     for (;;) {
         struct fa_deck* now;
         od = stream ? foreign_deck(stream, m) : NULL;
@@ -908,8 +910,23 @@ FA_API fa_result FA_CALL fa_deck_load(fa_deck* deck, fa_stream* stream, uint32_t
         }
         if (od_had) fa_deck_sync_loaded(od);   /* the other mixer's deck is empty now */
         unlock_foreign(od);
+        /* A stream on no deck has no lock but its own: another mixer loading it at once
+         * (holding only its own lock) can attach it between our attach and here. Whoever
+         * attaches last owns it, so look under the stream's lock and load it again then. The
+         * stream is on that mixer's deck now, so the repeat holds both locks (see above) and
+         * the two loads cannot keep taking it from each other. */
+        fa_mutex_lock(&stream->api_lock);
+        if (fa_load_ptr(&stream->bus) == deck->bus) {
+            fa_exchange_ptr(&deck->stream, stream);
+            fa_mutex_unlock(&stream->api_lock);
+        } else {
+            fa_mutex_unlock(&stream->api_lock);
+            fa_mutex_unlock(&m->lock);
+            goto again;
+        }
+    } else {
+        fa_exchange_ptr(&deck->stream, stream);
     }
-    fa_exchange_ptr(&deck->stream, stream);
     if (stream) fa_stream_beat_grid_now(stream, NULL, NULL, 0, NULL);   /* a module's grid starts rendering now */
     deck->cue_point = FA_FRAMES_UNSET;
     fa_deck_sync_loaded(deck);
