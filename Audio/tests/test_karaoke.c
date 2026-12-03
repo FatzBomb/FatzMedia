@@ -557,7 +557,19 @@ static void test_vocal_cost(void)
     share = (double)(t1 - t0) / 1e9 / 10.0;
     printf("  vocal removal: %.2f%% of one core at %u Hz (latency %u frames)\n", share * 100.0, rate,
            fa_vocal_latency(v));
+    /* Under AddressSanitizer everything runs several times slower (a shared CI runner measured 27% there, against
+     * about 0.5% normally), so the limit only catches a gross slowdown of the normal build. */
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    CHECK(share < 1.0);
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+    CHECK(share < 1.0);
+#else
     CHECK(share < 0.25);
+#endif
+#else
+    CHECK(share < 0.25);
+#endif
     CHECK_EQ(fa_vocal_latency(v), fa_vocal_latency_for(rate));
     fa_vocal_free(v);
     free(in);

@@ -164,10 +164,13 @@ public class SoundTests
         using var output = engine.OpenOutput();
         using var sound = engine.CreateSound(Tone(4800), 48000, 1, new SoundOptions { MaxVoices = 2 });
         var played = new System.Collections.Concurrent.BlockingCollection<AudioStream>();
-        var until = DateTime.UtcNow + TimeSpan.FromSeconds(1);
         var player = Task.Run(() =>
         {
-            while (DateTime.UtcNow < until) played.Add(sound.Play(output));
+            // The second counts from when this thread starts (a busy CI runner can start it late), and at least
+            // one voice is always played.
+            var until = DateTime.UtcNow + TimeSpan.FromSeconds(1);
+            do played.Add(sound.Play(output));
+            while (DateTime.UtcNow < until);
             played.CompleteAdding();
         });
         var disposed = 0;
