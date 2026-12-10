@@ -28,7 +28,7 @@ Smoke results that changed the plan:
   unload freeze (171 ms worst). CD+G before the first preset is already transparent everywhere.
 
 Batches:
-1. **Core and player bugs: implemented, pending manual smoke** (`updates/ENG-039/Batch1.md`). Software renderer forces software
+1. **Core and player bugs: implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch1.md`). Software renderer forces software
    decoding (ENG-037); sync `Load` with PlayOnLoad starts in queue order; diagnostic owner on sync
    control calls, Reset/Dispose, PrepareNext/Analyze, fades and the BASS metadata callback
    (ENG-025); FFmpeg audio fallback cancellable, refuses >4 GB before decoding, writes large
@@ -39,10 +39,10 @@ Batches:
    disposed; one normalization rule and a bounded gain cache; Avalonia test player close during
    a rebuild and `--second-screen` on rebuilds; test-player handler exceptions, drag-seek
    failures and the startup delay; karaoke `Source = null` releases the player.
-2. **Windows/GPU bugs: implemented, pending manual smoke** (`updates/ENG-039/Batch2.md`): device loss probed and recovered on every renderer, video reopened after recovery, no UI wait on a stuck renderer call, DWM packing, resize flash, export log noise, retained background, WPF overlay. Deferred: the per-player audio device monitor.
+2. **Windows/GPU bugs: implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch2.md`): device loss probed and recovered on every renderer, video reopened after recovery, no UI wait on a stuck renderer call, DWM packing, resize flash, export log noise, retained background, WPF overlay. Deferred: the per-player audio device monitor.
 3. **Dead code and public API: implemented** (`updates/ENG-039/Batch3.md`): `PlayerCore.Controls`/`MediaControls`/`MediaFile` internal; `.Video/.Audio/.Cdg/.Subtitle`, `RunOnRenderThread`, the host-render-event mode and `SharpArchiveAdapter.IsArchive` removed; `ShowSecondaryOutput` family, `ICdgEngine.LoadPaired` and `MidiLyricExtractor` `[Obsolete]`; unused internals deleted.
-4. Refactors (player controller, decode seam, duplicates): 4a **implemented, pending manual smoke** (`updates/ENG-039/Batch4a.md`): the three test players share `PlayerSetController`. 4b **implemented, pending manual smoke** (`updates/ENG-039/Batch4b.md`): decode-device seam, one decoder-replace helper, one session teardown, and the ENG-037 run-time software fallback. 4c **implemented, pending manual smoke** (`updates/ENG-039/Batch4c.md`): adapter, renderer and audio duplicates moved into shared helpers.
-5. **Performance: implemented, pending manual smoke** (`updates/ENG-039/Batch5.md`): KAR raster
+4. Refactors (player controller, decode seam, duplicates): 4a **implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch4a.md`): the three test players share `PlayerSetController`. 4b **implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch4b.md`): decode-device seam, one decoder-replace helper, one session teardown, and the ENG-037 run-time software fallback. 4c **implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch4c.md`): adapter, renderer and audio duplicates moved into shared helpers.
+5. **Performance: implemented, smoke passed (owner, 2026-12-10)** (`updates/ENG-039/Batch5.md`): KAR raster
    caching and pooled subtitle buffers, embedded subtitles scanned after the open
    (`SubtitleTracksChanged`), D3D11 shader and video-processor view caches, local demux discard,
    allocation-free seek checks and display-locked passes, no-BASS bootstrap cached, archive audio
@@ -90,7 +90,7 @@ each read in the code but not reproduced (they need a smoke run or a design call
   when FatzAudio fails to start; ~~`stage-natives.ps1` does not check the DLL architecture~~ (fixed 2026-12-10: it refuses a DLL that is not Windows x64); the Linux native tests run
   on every Linux machine although `NATIVE_DEPENDENCIES.md` says they skip without the library.
 
-### ENG-065 - A chosen output device does not get the sound back when it is plugged in again (fixed, pending owner smoke)
+### ENG-065 - A chosen output device does not get the sound back when it is plugged in again (fixed, smoke passed (owner, 2026-12-10))
 
 Fixed 2026-11-11: FatzMedia.Audio gained `fa_device_move` (.NET `OutputDevice.MoveTo`); the FatzAudio engine's
 `ChosenDeviceReturn` moves to the default as soon as the device list shows the chosen device gone (the 6.5 s
@@ -106,7 +106,7 @@ and move back when it returns, or a call to retarget a device) plus the engine's
 about 6.5 s of silence passed between the removal (14:34:12.7) and "moved the output to the new default device"
 (14:34:19.2); and each FatzAudio move is logged twice at Info. Look at both with the fix.
 
-### ENG-066 - Avalonia video froze while the UI thread was busy (fixed, pending owner smoke)
+### ENG-066 - Avalonia video froze while the UI thread was busy (fixed, smoke passed (owner, 2026-12-10))
 
 Reported: 2026-11-23 (a brief freeze when drop-downs open or windows load in TriviaBomb Avalonia). Reproduced
 with `FatzMedia.Video.Sample.Player.Avalonia --ui-stall=500,3000` and an external screen-capture counter
@@ -157,7 +157,7 @@ is drawn, so a hidden surface (auto-hide before the first frame) keeps the rende
 child window (own HWND and swap chain) was considered and not built: no Avalonia content above the video, no fade, round
 corner or clip, and extra window management for second screens.
 
-### ENG-064 - Look notes from the 037A hand tests (opt-in scaled CD+G, full-screen switch) (fixed, pending owner smoke)
+### ENG-064 - Look notes from the 037A hand tests (opt-in scaled CD+G, full-screen switch) (fixed, smoke passed (owner, 2026-12-10))
 
 Fixed 2026-11-11: the full-screen switch turns off the window's maximize and restore animation (`WindowFullScreen` in
 the WPF adapter, used by `SecondaryPresentationWindow` and the WPF test player), so the picture goes straight to
@@ -447,7 +447,7 @@ the code for the guide; only the first (text on Software and Vulkan) is fixed. T
 the current behaviour.
 
 **Behaviour a buyer will hit:**
-- ~~**Text only on Direct3D11.**~~ Resolved 2026-11-01, pending Windows smoke: the Software
+- ~~**Text only on Direct3D11.**~~ Resolved 2026-11-01, smoke passed (owner, 2026-12-10): the Software
   and Vulkan renderers draw subtitles, MIDI/KAR lyrics, countdowns and title cards with
   `SkiaSubtitleRasterizer` (new package `FatzMedia.Video.Text`, SkiaSharp
   3.119.4); Vulkan gained a subtitle overlay pipeline. Linux verified with lavapipe and the
@@ -462,7 +462,7 @@ the current behaviour.
   fill the cache). Owner decision 2026-11-02: silence detection belongs in the audio engine;
   requested from FatzAudio (request 9 in `docs/fatzaudio/2026-11-01_MediaControl_Request_SurfaceTiming.md`),
   and the FatzAudio engine (037A slice 2) trims on the first play with it. Implemented
-  2026-11-03 for the FatzAudio engine (`--audio=fatz`), pending the owner's smoke
+  2026-11-03 for the FatzAudio engine (`--audio=fatz`), smoke passed (owner, 2026-12-10)
   (`updates/037A_2`); the BASS path keeps today's behaviour.
 - **A found sidecar background beats an explicit one** (`ResolveCoreBackground` returns
   `sidecar ?? explicit`); `ignoreSidecar` only affects backgrounds, not `.cdg` or subtitle pairing.
@@ -597,7 +597,7 @@ encoding gap, so this stays ours under 037A.
 ### ENG-034 - Network video follow-ups (039A)
 
 Reported: 2026-10-24 (039A slice 1). Deferred findings from network video; none blocks the slice.
-- **HTTPS certificates are not verified.** Resolved 2026-10-25, pending Windows smoke.
+- **HTTPS certificates are not verified.** Resolved 2026-10-25, smoke passed (owner, 2026-12-10).
   Finding: FFmpeg 9 already defaults `tls_verify` to on (FFmpeg 8 defaulted it off), but its HLS
   and DASH demuxers open segments with a fixed option subset, so a host's `tls_verify`/`ca_file`
   never reached segments. The engine now sets `tls_verify=1` explicitly on every https open and,
@@ -618,7 +618,7 @@ Reported: 2026-10-24 (039A slice 1). Deferred findings from network video; none 
   (`NetworkAudioPolicy`; FFmpeg decode into the BASS output), now attached in Full mode too:
   `NetworkTlsPolicy`, retries, cancellation, the read-ahead's buffering, ICY and Ogg titles timed
   to playback. Plain http stays on BASS. See `docs/roadmap/updates/039A_3/StageUpdate.md`.
-- **Multi-variant HLS downloaded every variant.** Resolved 2026-10-25, pending Windows smoke.
+- **Multi-variant HLS downloaded every variant.** Resolved 2026-10-25, smoke passed (owner, 2026-12-10).
   Owner's smoke (`https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8`, up to 1080p): long waits
   after a seek and occasional stutter. Confirmed cause: FFmpeg's HLS (and DASH) demuxer fetches
   segments for every variant whose streams are not discarded, and the picture cursor
@@ -664,12 +664,12 @@ Reported: 2026-10-24 (039A slice 1). Deferred findings from network video; none 
   the media data and the server does not support byte ranges, so it cannot be streamed; serve it
   from a server with range support, or remux it with -movflags +faststart". Faststart MP4s, MKV
   and TS stream fine from such servers.
-- **Audio-only HLS does not play.** Resolved 2026-10-26 (039A.3), pending Windows smoke: an
+- **Audio-only HLS does not play.** Resolved 2026-10-26 (039A.3), smoke passed (owner, 2026-12-10): an
   `.m3u8` that connects with no playable video plays as audio through the soundtrack engine in
   Full mode (one more connect), and the Audio hint on an `.m3u8` opens through FFmpeg instead of
   BASS. Audio mode already played it.
 - **Network soundtrack buffering (Audio mode) is coarse.** Resolved 2026-10-25 (039A slice 2),
-  pending Windows smoke: the soundtrack's own cursor has a read-ahead too, and its buffering comes
+  smoke passed (owner, 2026-12-10): the soundtrack's own cursor has a read-ahead too, and its buffering comes
   from it (starved for 0.5 s starts, the resume threshold ends) like network video's.
 - **Read-ahead follow-ups (039A slice 2).**
   - A forward seek is served from the buffer only when the sound has not already taken the
@@ -724,12 +724,12 @@ Read-ahead code review (2026-10-25):
 
 Owner smoke (2026-10-25):
 - An MP4 with its index (`moov`) at the end, served without byte ranges (for example
-  `python -m http.server`), cannot play. Resolved 2026-10-26 (039A.3), pending Windows smoke:
+  `python -m http.server`), cannot play. Resolved 2026-10-26 (039A.3), smoke passed (owner, 2026-12-10):
   see "A moov-at-end MP4 needs a range-capable server" above.
 
 Reconnect follow-up (2026-10-26):
 - Buffering is an event only: the clock is not held while the picture waits. Resolved
-  2026-10-26 (039A.3), pending Windows smoke: picture-only network video (no sound, Background
+  2026-10-26 (039A.3), smoke passed (owner, 2026-12-10): picture-only network video (no sound, Background
   mode) holds the playback clock while the picture has no frame and its queue has been empty for
   250 ms, and releases it at the resume threshold (`NetworkClockHold`, `HoldableClock`; every
   transport change ends a hold). With sound BASS waits by itself (check on Windows).
@@ -746,7 +746,7 @@ Reconnect follow-up (2026-10-26):
   Left: a reconnect would have to reopen the source and re-download it from byte 0.
 - The reconnect window is checked between attempts, so a reconnect seek blocked in a connect can
   overrun `ReconnectFor` by up to the connect timeout (15 s by default). Resolved 2026-10-26,
-  pending Windows smoke: each reconnect seek, and every read while a reconnect is in progress, is
+  smoke passed (owner, 2026-12-10): each reconnect seek, and every read while a reconnect is in progress, is
   bounded by what is left of the window (measured: ends 3.2 s after the drop with a 2 s window and
   a hung server, before at least 15 s).
 
@@ -812,7 +812,7 @@ details in `complete/045A_COMPLETED_GpuDecodingEveryPath.md` (Not in this stage)
   adoption), Core drops the frame on every path. A paused first frame stays black. Since ENG-039
   batch 1 the software renderer offers no decode device, so its players decode in software
   whatever the configuration asks (the default `Auto` on Windows was black). The run-time case
-  (a failed adoption, WARP) is implemented, pending manual smoke (ENG-039 batch 4b, G3x): a
+  (a failed adoption, WARP) is implemented, smoke passed (owner, 2026-12-10) (ENG-039 batch 4b, G3x): a
   per-decoder `NativeVideoFrameResource.DecodeFallback` token that the coordinator requests and
   `VideoPipeline` acts on, swapping to software on its recovery worker for the rest of that
   media. Not covered: the CD+G background video decoder (`PipelineMediaEngine`) sets no token,
@@ -894,7 +894,7 @@ on every pixel and palette entry except:
   pack was a Memory Preset of the same colour (then it is skipped and reports unchanged). The
   previous-preset colour is part of the replay checkpoint, restored on seek, and cleared on
   reset/load. Verified by tests.
-- **Pack timing truncates a double** - **Fixed 2026-10-23, pending manual smoke.**
+- **Pack timing truncates a double** - **Fixed 2026-10-23, smoke passed (owner, 2026-12-10).**
   `CdgEngine.PacketCountAt` counts floor(position x 300) packs in integer nanoseconds (same
   meaning of position as before: pack n applies at (n + 1) / 300 s), so exact boundaries no
   longer land one pack off. `RenderPipeline` uses the same helper. FatzAudio's ceil rule would
@@ -1024,7 +1024,7 @@ the test fails again, its message decides between the two outcomes above; reopen
 
 ### ENG-036 - Adapter diagnostics reached every player in the process
 
-Resolved: 2026-10-26, pending Windows smoke (steps below).
+Resolved: 2026-10-26, smoke passed (owner, 2026-12-10) (steps below).
 
 Reported: 2026-10-26 (044A, Avalonia test player with `--players=2`; on Windows P1's log showed
 P2's `Surface #3 'second-screen-2'` lines). The Avalonia `MediaSurface` raised its path lines with
@@ -1056,7 +1056,7 @@ the "cleared" lines only to P1's log. Process-wide lines (native loading) still 
 
 ### ENG-035 - Network seeks blocked the host's UI thread
 
-Resolved: 2026-10-25, pending Windows smoke (steps below).
+Resolved: 2026-10-25, smoke passed (owner, 2026-12-10) (steps below).
 
 Reported: 2026-10-25, owner's Windows smoke of PR #13 (head 89209e8): Avalonia test player,
 `--url=https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8` (multi-variant HLS up to 1080p),
@@ -1150,7 +1150,7 @@ Windows smoke (Avalonia test player, BASS and FFmpeg 9 in `native/`):
 
 ### ENG-027 - Hardware decoding does not reserve extra pool surfaces
 
-Resolved: 2026-10-24, pending manual smoke on Windows.
+Resolved: 2026-10-24, smoke passed (owner, 2026-12-10).
 
 Reported: 2026-10-18 (audit; Suspected, needs Windows). Real, and the hold was larger than
 reported. FFmpeg's d3d11va (and dxva2) pool is a fixed texture array: `ff_dxva2_common_frame_params`
@@ -1227,7 +1227,7 @@ Manual smoke (Windows, hardware decoding on, Log open at Info):
 
 ### ENG-022 - Subtitle content flag is never revoked
 
-Resolved: 2026-10-24, pending manual smoke.
+Resolved: 2026-10-24, smoke passed (owner, 2026-12-10).
 
 Reported: 2026-10-18 (audit). Still real: `SubtitlePipeline` only ever added
 `MediaContent.Subtitle`, so turning subtitles off, or loading embedded tracks without selecting
@@ -1247,7 +1247,7 @@ CPU idles after off); play a MIDI with lyrics hidden (no loop, `HasSubtitle` fal
 
 ### ENG-023 - Software-path compositions are built and presented unordered
 
-Resolved: 2026-10-24, pending manual smoke.
+Resolved: 2026-10-24, smoke passed (owner, 2026-12-10).
 
 Reported: 2026-10-18 (audit; Likely). Still real: `BuildAndPresentSoftwareComposition` built
 under `_lock` and presented outside it, so the video-frame thread and the render loop could
@@ -1265,7 +1265,7 @@ were run to check the gate causes no stall.
 
 ### ENG-033 - BASS required at startup
 
-Resolved: 2026-10-24, pending manual smoke.
+Resolved: 2026-10-24, smoke passed (owner, 2026-12-10).
 
 Reported: 2026-10-24 (owner). FatzAudio (037A) is planned to replace BASS, so end users should
 not need the BASS DLLs. A player could not start at all without them: on Linux the engine
@@ -1330,7 +1330,7 @@ Manual smoke (Windows):
 
 ### ENG-024 - Player API threading contract gaps
 
-Resolved: 2026-10-24, pending manual smoke (steps below).
+Resolved: 2026-10-24, smoke passed (owner, 2026-12-10) (steps below).
 
 Reported: 2026-10-18 (audit).
 - `Reset` silently reverts runtime settings (volume, pitch, tempo, EQ, loop...) to defaults and
@@ -1449,7 +1449,7 @@ Manual smoke (Windows and Linux players):
 
 ### ENG-025 - Process-global state shared across players
 
-Resolved: 2026-10-23, pending manual smoke (two players open, device loss on one).
+Resolved: 2026-10-23, smoke passed (owner, 2026-12-10) (two players open, device loss on one).
 
 Reported: 2026-10-18 (audit).
 - `DiagnosticRouter` is a static event; every player (and coordinator) subscribes, so one
@@ -1489,7 +1489,7 @@ Known limits (code review 2026-10-23, not fixed):
 
 ### ENG-032 - Playback never resumes after another application takes the audio device
 
-Resolved: 2026-10-23, pending manual smoke.
+Resolved: 2026-10-23, smoke passed (owner, 2026-12-10).
 
 Reported: 2026-10-23 (owner). Two players in the Avalonia test player (Windows, BASS audio).
 Another application on the PC (an audio engine running speaker tests, probably opening the
@@ -1788,7 +1788,7 @@ Not covered (unchanged behaviour): Direct3D11 in `WpfComposited` mode with a sec
 The D3D11 backend set's no-mixed-target policy makes the managed sink the only target, and the
 bridge accepts a managed frame sink only for the primary, so the secondary stays blank there,
 as it did with the HWND payload. Use `NativeHwndOverlay` for a secondary window with Direct3D11.
-Fixed by 027A slice 5 (2026-10-24, pending owner smoke): Direct3D11 now gives a secondary frame
+Fixed by 027A slice 5 (2026-10-24, smoke passed (owner, 2026-12-10)): Direct3D11 now gives a secondary frame
 sink its own offscreen target beside the managed primary.
 
 Review (local) decisions: with a primary attached, a software present succeeds only when the

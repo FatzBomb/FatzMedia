@@ -5,20 +5,22 @@
 Stages with a slice pending the owner's smoke or planned slices still to do. A stage moves to
 `complete/` once its slices have passed; its deferred follow-ups become future ideas.
 
+Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manual or Windows smoke before that date has passed. The 064A slice 1 (Lottie) and the ENG-067 fixes of 2026-12 are still to be smoked.
+
 - `active/026B_ACTIVE_CrossPlatformPlatformServices.md` - Linux baseline implemented
   (`updates/026B_1`); native FFmpeg + Core decode validated on Linux; Linux smoke with BASS
   passed 2026-11-05 in the sandbox (no `AudioDeviceChanged` on Linux: the sound server reroutes;
   ENG-040); Windows sidecar check (step 6) pending; macOS deferred.
 - `active/026A_ACTIVE_CrossPlatformRendererBackends.md` - Vulkan slices 1-2 implemented,
-  pending manual smoke (`updates/026A_1`, `updates/026A_2`: SPIR-V wash + CDG overlay);
+  smoke passed (owner, 2026-12-10) (`updates/026A_1`, `updates/026A_2`: SPIR-V wash + CDG overlay);
   validated on lavapipe; swapchains/subtitles/transforms/OpenGL/Metal later.
 - `active/027A_ACTIVE_UiAdapterImplementations.md` - Avalonia and WinForms slices
   implemented (`updates/027A_1`, `updates/027A_3`). Slice 2, the Avalonia GPU-shared
-  surface, is implemented and pending manual smoke (`updates/027A_2`): Direct3D11 keyed-mutex
+  surface, is implemented and smoke passed (owner, 2026-12-10) (`updates/027A_2`): Direct3D11 keyed-mutex
   shared textures and Vulkan opaque-fd images go into Avalonia's compositor, with a frame-sink
   fallback. Slice 5, Avalonia second-screen output (one player on two screens; renderers
   accept secondary frame-sink and shared-image surfaces; Audio mode clears the surface), is
-  implemented and pending manual smoke (`updates/027A_5`). WinUI 3 is deferred.
+  implemented and smoke passed (owner, 2026-12-10) (`updates/027A_5`). WinUI 3 is deferred.
 - `active/041A_ACTIVE_EngineInternalFollowUps.md` - small engine follow-ups left by completed
   stages 010A, 015A, 017A, 019A and 022A; slice 1 extracts the video loop-boundary rules
   (`VideoLoopBoundary`), slice 2 the adaptive presentation-lead rules
@@ -27,16 +29,16 @@ Stages with a slice pending the owner's smoke or planned slices still to do. A s
   The 010A/019A, 017A and 022A items are not started.
 - `active/042A_ACTIVE_HdrFollowUps.md` - HDR follow-ups from 038A. Slice 1 (HLG tone mapping:
   inverse OETF, BT.2100 OOTF at 1000 nits, BT.2390 curve; CPU tables and the Direct3D11 shader)
-  is implemented, pending manual smoke (`updates/042A_1`). Slice 2 (HDR output on HDR displays,
+  is implemented, smoke passed (owner, 2026-12-10) (`updates/042A_1`). Slice 2 (HDR output on HDR displays,
   Direct3D11, opt-in `Direct3D11PresentationOptions.HdrOutput`: FP16 scRGB swap chain for the
   primary window, SDR layers at the system SDR white level, SDR fallback) is implemented,
-  pending manual smoke (`updates/042A_2`); the WPF Player turns it on with `--hdr-output`. Owner
+  smoke passed (owner, 2026-12-10) (`updates/042A_2`); the WPF Player turns it on with `--hdr-output`. Owner
   2026-11-06: no HDR display now or planned, so slice 2's HDR-display check cannot run here; its SDR
   fallback passed (backlog test 4). Treat HDR output as untested on real HDR hardware.
   Secondary windows, offscreen surfaces and the Avalonia GPU-shared surface stay SDR.
 - `active/043A_ACTIVE_PlayerModes.md` - player modes (Full, Background, Audio); slice 1 (mode at
   creation, light loading, `AutoBackground`, `TransparentBackground`, `FromColor`) and slice 2
-  (`SetModeAsync`, switching on the fly, `ModeChanged`) implemented, pending manual smoke
+  (`SetModeAsync`, switching on the fly, `ModeChanged`) implemented, smoke passed (owner, 2026-12-10)
   (`updates/043A_1`, `updates/043A_2`).
 
 - `active/060A_ACTIVE_WebMediaPlayer.md` - YouTube in a system web view, built into Video (owner
@@ -45,12 +47,12 @@ Stages with a slice pending the owner's smoke or planned slices still to do. A s
   with the WPF `WebMediaView`, PR 33), slice 2 (the WinForms `WebMediaControl`, PR 34), slice 3 (the Avalonia
   adapter `FatzMedia.Video.WebView2.Avalonia`, `Avalonia.Controls.WebView` 12.1.2, PR 35), slice 4 (`Player.Load(url)`
   through `PlayerCore.AttachWebMediaPlayer`, PR 36) and a follow-up (controls issued before an item is ready,
-  autoplay policy, Avalonia profile folder, PR 37). Verified on Windows by a launcher self-test; manual smoke pending
+  autoplay policy, Avalonia profile folder, PR 37). Verified on Windows by a launcher self-test; owner smoke passed (2026-12-10)
   (`updates/060A_1` to `060A_4`). Still open: Avalonia sign-in persistence, macOS and Linux, the Premium no-ads
   re-check. Slice 5 (a YouTube link box in the three test players, `PlayerViewModel` web link commands) is
-  implemented, pending manual smoke (`updates/060A_5`). Slice 6 (full screen, second-screen placement and double-click
+  implemented, smoke passed (owner, 2026-12-10) (`updates/060A_5`). Slice 6 (full screen, second-screen placement and double-click
   for a YouTube item in the WPF, WinForms and Avalonia controls and test players, read-only input hook, PRs 41 to 45)
-  is implemented, pending manual smoke (`updates/060A_6`). Premium no-ads is **unverifiable here**. User guide: `site/articles/playback/web-media.md`. Design: `WEB_PLAYER_DESIGN.md`.
+  is implemented, smoke passed (owner, 2026-12-10) (`updates/060A_6`). Premium no-ads is **unverifiable here**. User guide: `site/articles/playback/web-media.md`. Design: `WEB_PLAYER_DESIGN.md`.
 
 - `active/064A_ACTIVE_MotionGraphics.md` - motion graphics (owner 2026-12-10): Lottie animations in their own package,
   `FatzMedia.Motion.Avalonia` (no engine references; `SkiaSharp.Skottie`, MIT, no new native library), drawn on
@@ -74,7 +76,7 @@ Engineering audit follow-ups are tracked in `ENGINEERING_ISSUES.md`.
 - `complete/051A_COMPLETED_FirstFrameReadySignal.md` — `MediaSurface.FirstFrameReady` on WPF, Avalonia and WinForms (once per load, UI thread; WPF composited in the bitmap-writing operation) and the A/B swap pattern (TriviaBomb); WPF `CompositedUiThreadTime` (047A's before numbers); the WPF player's `--ab-demo`; the test players' 500 ms startup delay removed; owner smoke passed 2026-11-06/07 (`updates/051A_1`, `scripts/smoke-051A.ps1`)
 - `complete/045A_COMPLETED_GpuDecodingEveryPath.md` — GPU decoding on every presentation path (full compatibility): D3D11VA on the Avalonia surface, Vulkan Video on the Vulkan renderer's device (Linux and Windows) and the Avalonia shared GPU image for Vulkan frames on Windows; owner smoke passed 2026-10-26/27 on Windows (`updates/045A_1` to `045A_3`); Linux drivers unverified (ENG-038)
 - `complete/046A_COMPLETED_AdapterParity.md` — adapter and player parity (no feature solo for one player): shared Core auto-hide, presentation path and lightweight player controller; `SecondaryPresentationWindow`, `KaraokeSurface` and `BackgroundSurface` in WPF, Avalonia and WinForms; WinForms frame sink and overlay; Player.Shared chrome, stats, screen rule and renderer request; GPU-first `--renderer=auto`; the player-count and renderer toolbar in every player; owner smoke passed 2026-10-26/27 (`updates/046A_1` to `046A_3`)
-- `complete/039A_COMPLETED_NetworkVideoPlayback.md` — network video through FFmpeg (HTTP/HTTPS progressive, HLS VOD and live, certificate checks), a forward read-ahead with one download for picture and sound, and reconnect after a dropped network; owner smoke passed 2026-10-25/26; follow-ups in ENG-034 (completed 2026-10-26). Follow-up update `updates/039A_3` (https and HLS audio through FFmpeg so certificates are verified, ENG-034 triage: clock held for picture-only outages, bounded reconnects, moov-at-end message): implemented, pending manual smoke
+- `complete/039A_COMPLETED_NetworkVideoPlayback.md` — network video through FFmpeg (HTTP/HTTPS progressive, HLS VOD and live, certificate checks), a forward read-ahead with one download for picture and sound, and reconnect after a dropped network; owner smoke passed 2026-10-25/26; follow-ups in ENG-034 (completed 2026-10-26). Follow-up update `updates/039A_3` (https and HLS audio through FFmpeg so certificates are verified, ENG-034 triage: clock held for picture-only outages, bounded reconnects, moov-at-end message): implemented, smoke passed (owner, 2026-12-10)
 - `complete/038A_COMPLETED_HdrVideoToneMapping.md` — HDR10 to SDR tone mapping (BT.2390, SDR white 203 nits) on the CPU for every renderer and in a Direct3D11 shader for hardware-decoded video, with CPU fallback; owner smoke passed 2026-10-18; HLG and HDR output in 042A (completed 2026-10-18)
 - `complete/010A_COMPLETED_SoftwareVideoUploadCopyPath.md` — copy map, repeatable software-video benchmark, per-composition snapshot copy removed; owner smoke passed 2026-10-17; follow-ups in 041A (completed 2026-10-18)
 - `complete/014A_COMPLETED_StreamingNetworkPlayback.md` — source capability matrix and HTTP/HTTPS audio with retries; owner smoke passed 2026-10-17; network video deferred to 039A (completed 2026-10-18)
