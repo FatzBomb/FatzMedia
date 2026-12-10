@@ -176,7 +176,9 @@ public static class MotionText
     // A text layer's text: t.d.k[*].s (one text document per keyframe; most files have one).
     static IEnumerable<JsonObject> TextDocuments(JsonObject layer)
     {
-        if (layer["t"]?["d"]?["k"] is not JsonArray keyframes)
+        // Pattern checks, not ?[] indexing: indexing a JSON value that is not an object throws.
+        if (layer["t"] is not JsonObject textData || textData["d"] is not JsonObject documentData
+            || documentData["k"] is not JsonArray keyframes)
             yield break;
         foreach (var keyframe in keyframes.OfType<JsonObject>())
         {
@@ -185,13 +187,32 @@ public static class MotionText
         }
     }
 
+    // One pass over the original text: a value that itself contains "{key}" is put in as it is, not swapped again.
     static string ReplacePlaceholders(string text, IReadOnlyDictionary<string, string> swaps)
     {
         if (!text.Contains('{', StringComparison.Ordinal))
             return text;
-        foreach (var (key, value) in swaps)
-            text = text.Replace("{" + key + "}", ToLottieText(value), StringComparison.Ordinal);
-        return text;
+
+        var result = new System.Text.StringBuilder(text.Length);
+        var index = 0;
+        while (index < text.Length)
+        {
+            var start = text.IndexOf('{', index);
+            var end = start < 0 ? -1 : text.IndexOf('}', start + 1);
+            if (end < 0)
+                break;
+            // The nearest '{' before the '}' opens the placeholder.
+            start = text.LastIndexOf('{', end - 1, end - start);
+            result.Append(text, index, start - index);
+            if (swaps.TryGetValue(text[(start + 1)..end], out var value))
+                result.Append(ToLottieText(value));
+            else
+                result.Append(text, start, end - start + 1);
+            index = end + 1;
+        }
+
+        result.Append(text, index, text.Length - index);
+        return result.ToString();
     }
 
     // Lottie breaks lines with a carriage return.

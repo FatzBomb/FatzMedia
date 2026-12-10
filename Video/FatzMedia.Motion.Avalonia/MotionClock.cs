@@ -16,14 +16,15 @@ static class MotionClock
         if (duration <= TimeSpan.Zero)
             return TimeSpan.Zero;
 
-        var advanced = elapsed > TimeSpan.Zero && rate > 0 && double.IsFinite(rate) ? elapsed * rate : TimeSpan.Zero;
-        var raw = start + advanced;
-        if (raw < TimeSpan.Zero)
+        // In ticks as a double: a large rate times a long play must not overflow TimeSpan (an exception on the render thread).
+        var advanced = elapsed > TimeSpan.Zero && rate > 0 && double.IsFinite(rate) ? Math.Round(elapsed.Ticks * rate) : 0;
+        var raw = start.Ticks + advanced;
+        if (raw < 0)
             return TimeSpan.Zero;
         if (loop)
-            return TimeSpan.FromTicks(raw.Ticks % duration.Ticks);
-        if (raw < duration)
-            return raw;
+            return TimeSpan.FromTicks((long)(raw % duration.Ticks));
+        if (raw < duration.Ticks)
+            return TimeSpan.FromTicks((long)raw);
 
         ended = true;
         return duration;

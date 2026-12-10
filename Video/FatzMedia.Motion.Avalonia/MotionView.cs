@@ -48,13 +48,12 @@ public class MotionView : Control
     public static readonly StyledProperty<double> PlaybackRateProperty =
         AvaloniaProperty.Register<MotionView, double>(nameof(PlaybackRate), defaultValue: 1.0, validate: rate => rate >= 0 && double.IsFinite(rate));
 
-    MotionAnimation? _animation;
     CompositionCustomVisual? _visual;
-    bool _playing;
     TimeSpan _position;
     long _playStarted;
     int _generation;
     int _loadGeneration;
+    int _loadInFlight;
     bool _settingSource;
     bool _attached;
 
@@ -115,17 +114,17 @@ public class MotionView : Control
     }
 
     /// <summary>Gets the loaded animation (its length and design size), or null.</summary>
-    public MotionAnimation? Animation => _animation;
+    public MotionAnimation? Animation { get; private set; }
 
     /// <summary>Gets the length of one play, or zero when nothing is loaded.</summary>
-    public TimeSpan Duration => _animation?.Duration ?? TimeSpan.Zero;
+    public TimeSpan Duration => Animation?.Duration ?? TimeSpan.Zero;
 
     /// <summary>Gets whether time is running.</summary>
-    public bool IsPlaying => _playing;
+    public bool IsPlaying { get; private set; }
 
     /// <summary>Gets the current play position (estimated on the UI thread; the render thread keeps the exact time).</summary>
     public TimeSpan Position =>
-        _playing ? MotionClock.Position(_position, Stopwatch.GetElapsedTime(_playStarted), PlaybackRate, IsLooping, Duration, out _) : _position;
+        IsPlaying ? MotionClock.Position(_position, Stopwatch.GetElapsedTime(_playStarted), PlaybackRate, IsLooping, Duration, out _) : _position;
 
     /// <summary>
     /// Loads an animation file with this play's words, and starts it when <see cref="AutoPlay"/> is on. Also sets
@@ -156,11 +155,11 @@ public class MotionView : Control
     /// <summary>Starts or continues playing; at the end of a finished play it starts again from the beginning.</summary>
     public void Play()
     {
-        if (_animation is null || _playing)
+        if (Animation is null || IsPlaying)
             return;
         if (!IsLooping && _position >= Duration)
             _position = TimeSpan.Zero;
-        _playing = true;
+        IsPlaying = true;
         _playStarted = Stopwatch.GetTimestamp();
         Send(newGeneration: true);
     }
@@ -168,17 +167,17 @@ public class MotionView : Control
     /// <summary>Stops time where it is; <see cref="Play"/> continues from there.</summary>
     public void Pause()
     {
-        if (!_playing)
+        if (!IsPlaying)
             return;
         _position = Position;
-        _playing = false;
+        IsPlaying = false;
         Send(newGeneration: true);
     }
 
     /// <summary>Stops and goes back to the first picture.</summary>
     public void Stop()
     {
-        _playing = false;
+        IsPlaying = false;
         _position = TimeSpan.Zero;
         Send(newGeneration: true);
     }
@@ -194,7 +193,7 @@ public class MotionView : Control
     public void Seek(TimeSpan position)
     {
         _position = position < TimeSpan.Zero ? TimeSpan.Zero : position > Duration ? Duration : position;
-        if (_playing)
+        if (IsPlaying)
             _playStarted = Stopwatch.GetTimestamp();
         Send(newGeneration: true);
     }
@@ -219,7 +218,7 @@ public class MotionView : Control
         else if (change.Property == IsLoopingProperty || change.Property == PlaybackRateProperty)
         {
             // Keep the picture where it is and carry on under the new rule.
-            if (_playing)
+            if (IsPlaying)
             {
                 _position = change.Property == PlaybackRateProperty
                     ? MotionClock.Position(_position, Stopwatch.GetElapsedTime(_playStarted), (double)change.OldValue!, IsLooping, Duration, out _)
@@ -231,6 +230,13 @@ public class MotionView : Control
         }
         else if (change.Property == StretchProperty)
         {
+            // The render thread restarts its clock from each state it receives: send the position reached so far.
+            if (IsPlaying)
+            {
+                _position = Position;
+                _playStarted = Stopwatch.GetTimestamp();
+            }
+
             Send(newGeneration: false);
         }
     }
@@ -248,11 +254,12 @@ public class MotionView : Control
         _visual.Size = new Vector(Bounds.Width, Bounds.Height);
         ElementComposition.SetElementChildVisual(this, _visual);
         // An animation loaded before the view was shown starts its play now, when it can be seen.
-        if (_playing)
+        if (IsPlaying)
             _playStarted = Stopwatch.GetTimestamp();
         Send(newGeneration: true);
 
-        if (_animation is null && Source is not null)
+        // Not when a load for this Source is still running (LoadAsync before the view was shown): it shows when done.
+        if (Animation is null && Source is not null && (_loadInFlight == 0 || _loadInFlight != _loadGeneration))
             _ = ReloadAsync();
     }
 
@@ -271,17 +278,16 @@ public class MotionView : Control
     protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
         base.OnSizeChanged(e);
-        if (_visual is not null)
-            _visual.Size = new Vector(e.NewSize.Width, e.NewSize.Height);
+        _visual?.Size = new Vector(e.NewSize.Width, e.NewSize.Height);
     }
 
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) =>
-        _animation is null ? default : MotionLayout.Measure(Stretch, availableSize, new Size(_animation.Width, _animation.Height));
+        Animation is null ? default : MotionLayout.Measure(Stretch, availableSize, new Size(Animation.Width, Animation.Height));
 
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize) =>
-        _animation is null ? finalSize : MotionLayout.Measure(Stretch, finalSize, new Size(_animation.Width, _animation.Height));
+        Animation is null ? finalSize : MotionLayout.Measure(Stretch, finalSize, new Size(Animation.Width, Animation.Height));
 
     async Task<bool> ReloadAsync()
     {
@@ -295,6 +301,7 @@ public class MotionView : Control
         }
 
         MotionAnimation animation;
+        _loadInFlight = load;
         try
         {
             animation = await MotionAnimation.LoadAsync(path, swaps);
@@ -307,6 +314,11 @@ public class MotionView : Control
             AnimationFailed?.Invoke(this, new MotionFailedEventArgs(path, ex));
             return false;
         }
+        finally
+        {
+            if (_loadInFlight == load)
+                _loadInFlight = 0;
+        }
 
         // A newer load, an unload or leaving the window came first: this one is not wanted any more.
         if (load != _loadGeneration)
@@ -317,7 +329,7 @@ public class MotionView : Control
 
         Show(animation);
         AnimationLoaded?.Invoke(this, EventArgs.Empty);
-        if (AutoPlay && ReferenceEquals(_animation, animation))
+        if (AutoPlay && ReferenceEquals(Animation, animation))
             Play();
         return true;
     }
@@ -325,9 +337,9 @@ public class MotionView : Control
     // Replaces the animation (null for none) at its first picture, paused.
     void Show(MotionAnimation? animation)
     {
-        var old = _animation;
-        _animation = animation;
-        _playing = false;
+        var old = Animation;
+        Animation = animation;
+        IsPlaying = false;
         _position = TimeSpan.Zero;
         Send(newGeneration: true);
         InvalidateMeasure();
@@ -345,16 +357,16 @@ public class MotionView : Control
     {
         if (newGeneration)
             _generation++;
-        _visual?.SendHandlerMessage(new MotionState(_animation, _playing, _position, PlaybackRate, IsLooping, Stretch, _generation));
+        _visual?.SendHandlerMessage(new MotionState(Animation, IsPlaying, _position, PlaybackRate, IsLooping, Stretch, _generation));
     }
 
     // Render thread: a play reached its end.
     void OnRenderThreadEnded(int generation) =>
         Dispatcher.UIThread.Post(() =>
         {
-            if (generation != _generation || !_playing)
+            if (generation != _generation || !IsPlaying)
                 return;
-            _playing = false;
+            IsPlaying = false;
             _position = Duration;
             Finished?.Invoke(this, EventArgs.Empty);
         });

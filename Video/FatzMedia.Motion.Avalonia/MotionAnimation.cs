@@ -74,7 +74,8 @@ public sealed class MotionAnimation : IDisposable
     }
 
     /// <summary>Loads a file on a background thread (reading a large animation can take tens of milliseconds).</summary>
-    /// <inheritdoc cref="Load" path="/param" />
+    /// <param name="path">The animation file.</param>
+    /// <param name="textSwaps">Words to put into the animation's text layers (see <see cref="MotionText"/>); null for none.</param>
     /// <param name="cancellationToken">Cancels before the load starts.</param>
     public static Task<MotionAnimation> LoadAsync(string path, IReadOnlyDictionary<string, string>? textSwaps = null, CancellationToken cancellationToken = default) =>
         Task.Run(() => Load(path, textSwaps), cancellationToken);
@@ -158,7 +159,7 @@ public sealed class MotionAnimation : IDisposable
     }
 
     // Pictures embedded as data, then (when the animation came from a file) pictures beside the file; each read once.
-    static ResourceProvider CreateResources(string? resourceFolder)
+    static CachingResourceProvider CreateResources(string? resourceFolder)
     {
         ResourceProvider provider = resourceFolder is null
             ? new DataUriResourceProvider(preDecode: true)
@@ -207,9 +208,10 @@ public sealed class MotionAnimation : IDisposable
         // manifest.json names the animations; the first one plays.
         if (zip.GetEntry("manifest.json") is { } manifestEntry
             && MotionText.Parse(ReadText(manifestEntry))["animations"] is JsonArray animations
-            && animations.FirstOrDefault()?["id"]?.GetValueKind() == JsonValueKind.String)
+            && animations.FirstOrDefault() is JsonObject first
+            && first["id"]?.GetValueKind() == JsonValueKind.String)
         {
-            var id = animations[0]!["id"]!.GetValue<string>();
+            var id = first["id"]!.GetValue<string>();
             var named = zip.GetEntry($"animations/{id}.json") ?? zip.GetEntry($"a/{id}.json");
             if (named is not null)
                 return named;
