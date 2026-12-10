@@ -496,4 +496,48 @@ public sealed class ReadAheadBufferTests
 
         Assert.False(buffer.IsEnded(Video));
     }
+
+    [Fact]
+    public void AnEndQueuedFromOtherStreamsProgress_IsTakenBackWhenTheStreamsOwnPacketFollows()
+    {
+        // Audio interleaved later than the tolerance (or longer than its estimated duration): the picture ran past
+        // its end, yet its packets still come. They must not queue behind a marker that ends the stream first.
+        var buffer = new ReadAheadBuffer<int>(_released.Add);
+        buffer.Register(Video, lead: true);
+        buffer.Register(Audio, lead: false, endSeconds: 3.0);
+        AddMedia(buffer, 0, 3);
+        while (buffer.TryTake(Audio, 1, out _) == ReadAheadTake.Packet)
+        {
+        }
+
+        AddMedia(buffer, 3, ReadAheadBuffer<int>.StreamEndToleranceSeconds + 1, withAudio: false);
+        Assert.Equal(1, buffer.StreamEndsQueued);
+
+        _ = buffer.Add(AudioId(3.5), new ReadAheadPacketInfo(Audio, 3.5, 3.5, AudioPacketSeconds, 100, true));
+
+        Assert.Equal(1, buffer.StreamEndsRevoked);
+        Assert.Equal(3.5, TakeTime(buffer, Audio));
+        Assert.False(buffer.IsEnded(Audio));
+    }
+
+    [Fact]
+    public void AnEndQueuedFromOtherStreamsProgress_StaysWhenTheNextLapsPacketFollows()
+    {
+        // A loop wrap: the audio's next lap starts back at 0 behind the end of the lap before.
+        var buffer = new ReadAheadBuffer<int>(_released.Add);
+        buffer.Register(Video, lead: true);
+        buffer.Register(Audio, lead: false, endSeconds: 3.0);
+        AddMedia(buffer, 0, 3);
+        AddMedia(buffer, 3, ReadAheadBuffer<int>.StreamEndToleranceSeconds + 1, withAudio: false);
+        Assert.Equal(1, buffer.StreamEndsQueued);
+
+        _ = buffer.Add(AudioId(0), new ReadAheadPacketInfo(Audio, 0, 0, AudioPacketSeconds, 100, true));
+
+        Assert.Equal(0, buffer.StreamEndsRevoked);
+        while (buffer.TryTake(Audio, 1, out _) == ReadAheadTake.Packet)
+        {
+        }
+
+        Assert.True(buffer.IsEnded(Audio));
+    }
 }

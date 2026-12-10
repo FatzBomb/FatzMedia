@@ -484,6 +484,9 @@ sealed unsafe class NetworkReadAhead : IDisposable
 
         Volatile.Write(ref _generation, _generation + 1);
         _pendingSeek = request;
+        // The reader takes the request (and clears it) before the native seek ends: until then the old end of the
+        // source must not read as the end of the new position, or a consumer would see a stale EOF in that gap.
+        _atEnd = false;
         NetworkSeeks++;
         _readerWake.Set();
     }

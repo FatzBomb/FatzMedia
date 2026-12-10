@@ -72,9 +72,9 @@ parser on a non-string `type`, the loopback page server's partial request line, 
 an unresolved audio engine, the DSP callback state freed after a failed removal, the download-handler swap race, an
 engine release from inside a download handler, the Linux default native directory, and two doc/CI gaps. Still open,
 each read in the code but not reproduced (they need a smoke run or a design call):
-- `NetworkReadAhead`: `_pendingSeek` cleared before the native seek ends, so a consumer can see a stale EOF in a network loop.
+- ~~`NetworkReadAhead`: `_pendingSeek` cleared before the native seek ends, so a consumer can see a stale EOF in a network loop.~~ Fixed 2026-12-10: queuing a seek clears the reader's at-end flag at once, so the old end is not the new position's end while the seek runs.
 - ~~`PlayerCore` async web load holds the control queue while waiting for the web view with no timeout.~~ Fixed 2026-12-03: `LoadAsync` gives up after `WebLoadTimeout` (30 s), ends the item, raises `MediaError` and frees the queue (unit test; pending owner smoke with a real web view).
-- `ReadAheadBuffer`: an inferred end-of-stream marker can stay ahead of audio packets that arrive later.
+- ~~`ReadAheadBuffer`: an inferred end-of-stream marker can stay ahead of audio packets that arrive later.~~ Fixed 2026-12-10: a marker queued from another stream's progress is taken back when the stream's own packet of the same lap follows (a packet whose time jumps back, the next lap, keeps it); two unit tests.
 - ~~Avalonia `RenderThreadGpuImport` leaks an imported image or semaphore when a later import throws.~~ Fixed 2026-12-10: a failed `Import` disposes what it had imported before it throws.
 - ~~`VideoAudioEngine`: the FFmpeg soundtrack path does not drain the decoder or call `FeedAudioStream.End()` at a
   non-looping EOF, so the last samples held by the tempo processor or decoder are not played.~~ Fixed 2026-12-03: at a

@@ -61,6 +61,9 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
     /// </summary>
     internal const double StreamEndToleranceSeconds = 2.0;
 
+    /// <summary>A packet this much earlier than the stream's last queued one starts a new lap, not a late packet of the same one.</summary>
+    internal const double InferredEndLapJumpSeconds = 0.5;
+
     readonly Action<T> _release = release ?? throw new ArgumentNullException(nameof(release));
     readonly List<StreamQueue> _streams = [];
     int _leadStream = -1;
@@ -82,6 +85,9 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
 
     /// <summary>Gets how many streams were ended at their own end so far (the owner wakes their consumers).</summary>
     public int StreamEndsQueued { get; private set; }
+
+    /// <summary>Gets how many such markers were taken back because the stream's own packet followed (tests and diagnostics).</summary>
+    public int StreamEndsRevoked { get; private set; }
 
     /// <summary>
     /// Keeps the packets of <paramref name="streamIndex"/>; the lead stream is the one the duration
@@ -127,12 +133,25 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
             return false;
         }
 
+        var start = info.DecodeSeconds ?? info.PresentationSeconds;
+        // A marker queued from another stream's progress (not the end of the source) was wrong if this stream's own
+        // packet of the same lap follows it (the container interleaves it later than the tolerance): the packet
+        // must not queue behind a marker that ends the stream before it. A packet of the next lap (its time jumps
+        // back) keeps the marker: it is the end of the lap before.
+        if (stream.EndQueued && stream.EndInferred && start is { } time && (stream.LastAddedStart is not { } last || time >= last - InferredEndLapJumpSeconds))
+        {
+            DropTailMarker(stream);
+            StreamEndsRevoked++;
+        }
+
+        stream.LastAddedStart = start;
         stream.Entries.Enqueue(new Entry(item, info, IsEnd: false));
         // Its consumer finds a packet next time: no longer starved, so a paused consumer that
         // starved earlier does not keep the reader going past the caps.
         stream.StarvedSince = 0;
         // A packet of the stream itself (the next lap of a loop) re-arms its own end.
         stream.EndQueued = false;
+        stream.EndInferred = false;
         stream.Bytes += info.Bytes;
         Bytes += info.Bytes;
         stream.NoteAdded(info);
@@ -149,8 +168,22 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
             if (!stream.EndQueued)
                 stream.Entries.Enqueue(new Entry(default!, default, IsEnd: true));
             stream.EndQueued = true;
+            // The source itself ended: whatever marker a stream has is final.
+            stream.EndInferred = false;
             stream.StarvedSince = 0;
         }
+    }
+
+    /// <summary>Removes the end marker at the tail of <paramref name="stream"/> (the packet being queued is the stream's own).</summary>
+    static void DropTailMarker(StreamQueue stream)
+    {
+        // The marker is the last entry: no packet of the stream was queued since it. Rotate the queue past it.
+        var count = stream.Entries.Count;
+        for (var index = 0; index < count - 1; index++)
+            stream.Entries.Enqueue(stream.Entries.Dequeue());
+
+        if (stream.Entries.TryDequeue(out var last) && !last.IsEnd)
+            stream.Entries.Enqueue(last);
     }
 
     /// <summary>
@@ -170,6 +203,7 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
 
             stream.Entries.Enqueue(new Entry(default!, default, IsEnd: true));
             stream.EndQueued = true;
+            stream.EndInferred = true;
             stream.StarvedSince = 0;
             StreamEndsQueued++;
         }
@@ -402,6 +436,12 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
         /// <summary>An end-of-stream marker was queued and no packet of the stream followed it.</summary>
         public bool EndQueued { get; set; }
 
+        /// <summary>That marker came from another stream's progress past this one's end, not from the end of the source.</summary>
+        public bool EndInferred { get; set; }
+
+        /// <summary>The start time of the last packet queued for the stream, when known.</summary>
+        public double? LastAddedStart { get; set; }
+
         /// <summary>Re-armed after its end (a loop wrap) and nothing taken since.</summary>
         public bool AwaitingNextLap { get; set; }
 
@@ -473,6 +513,8 @@ sealed class ReadAheadBuffer<T>(Action<T> release)
             Bytes = 0;
             Ended = false;
             EndQueued = false;
+            EndInferred = false;
+            LastAddedStart = null;
             AwaitingNextLap = false;
             StarvedSince = 0;
             LastTakenEnd = null;
