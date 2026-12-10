@@ -142,7 +142,8 @@ dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
 dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
 
 # ---- Not enforced
-dotnet_diagnostic.IDE0130.severity = none             # namespace vs folder (namespaces are by area, e.g. TriviaBomb.Storage)
+# Namespace vs folder: public types live in FatzMedia.Video whatever their folder, so no file needs a pragma.
+dotnet_diagnostic.IDE0130.severity = none
 dotnet_diagnostic.IDE0055.severity = suggestion       # formatting (aligned comments stay)
 dotnet_diagnostic.IDE0058.severity = none             # expression value never used
 dotnet_diagnostic.IDE0046.severity = none             # if -> conditional expression (often less readable)

@@ -54,6 +54,27 @@ if ($missing.Count -gt 0) {
         [Environment]::NewLine, $lines
 }
 
+# A DLL of another architecture (an ARM64 or 32-bit build in the x64 folder) would copy fine and fail only when a host loads it.
+function Get-PeMachine([string] $Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $reader = New-Object System.IO.BinaryReader($stream)
+        $stream.Position = 0x3C
+        $peOffset = $reader.ReadInt32()
+        $stream.Position = $peOffset + 4
+        return $reader.ReadUInt16()
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+$notX64 = @($sources | Where-Object { (Get-PeMachine $_) -ne 0x8664 })
+if ($notX64.Count -gt 0) {
+    $lines = ($notX64 | ForEach-Object { "  $_" }) -join [Environment]::NewLine
+    throw ("These files are not Windows x64 DLLs:{0}{1}" -f [Environment]::NewLine, $lines)
+}
+
 New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 $destinationFull = (Resolve-Path -LiteralPath $Destination).Path
 foreach ($dir in @($FfmpegDir, $AudioDir)) {

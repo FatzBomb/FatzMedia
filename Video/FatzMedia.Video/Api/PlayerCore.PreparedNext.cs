@@ -5,7 +5,6 @@ using FatzMedia.Video.Core.Prepared;
 using FatzMedia.Video.Core.Threading;
 using Microsoft.Extensions.DependencyInjection;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>

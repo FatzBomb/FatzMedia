@@ -1,7 +1,6 @@
 using FatzMedia.Video.Direct3D11;
 using FatzMedia.Video.Windows.Threading;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>

@@ -81,6 +81,8 @@ sealed class AvaloniaGpuImageImporter : IGpuImageImporter
         }
         catch (Exception exception)
         {
+            // Whatever was imported before the failure is released here; the caller never sees a half-built set.
+            imported.Dispose();
             throw new GpuImportException(imported.ConsumedBuffers, exception);
         }
 

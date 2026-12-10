@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 using System.Diagnostics.CodeAnalysis;
 
 namespace FatzMedia.Video;

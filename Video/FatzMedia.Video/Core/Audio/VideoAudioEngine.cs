@@ -354,6 +354,9 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
 
         _audioStream = _demuxer.GetStream(AudioStreamIndex);
         _streamStartSeconds = GetStreamStartSeconds(_audioStream);
+        // FatzAudio measures and caches loudness by path for the file's default track. FFmpeg may have chosen another
+        // one of several audio tracks, so such a file keeps the running estimate instead of a wrong track's loudness.
+        analyzeNormalization = analyzeNormalization && CountAudioStreams() <= 1;
         // A local file (analyzed) names its source so the output can recognize the song. An output that decodes
         // the codec itself takes the packets; otherwise FFmpeg decodes.
         var sourcePath = analyzeNormalization ? filePath : null;
@@ -374,6 +377,20 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
         Opened?.Invoke(this, EventArgs.Empty);
         Debug.WriteLine($"[VideoAudioEngine] Opened audio stream: {_sampleRate}Hz, {_sourceChannels}ch -> {_channels}ch, duration {Duration:F2}s");
         return true;
+    }
+
+    // Under _sync, with the demuxer open: the number of audio streams in the container.
+    int CountAudioStreams()
+    {
+        var count = 0;
+        for (var index = 0; index < (int)_demuxer.StreamCount; index++)
+        {
+            var stream = _demuxer.GetStream(index);
+            if (stream != null && stream->codecpar->codec_type == AVMediaType.AVMEDIA_TYPE_AUDIO)
+                count++;
+        }
+
+        return count;
     }
 
     public bool Open(IArchiveEntryInfo archiveEntry)

@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 using System.Collections.ObjectModel;
 
 namespace FatzMedia.Video;

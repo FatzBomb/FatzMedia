@@ -1,7 +1,6 @@
 using FatzMedia.Video.Core.Configuration;
 using FatzMedia.Video.Core.Files;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>How a player in a given mode opens a kind of media (Stage 043A).</summary>

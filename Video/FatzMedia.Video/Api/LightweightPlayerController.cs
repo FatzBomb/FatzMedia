@@ -1,6 +1,5 @@
 using FatzMedia.Video.Core.Configuration;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>

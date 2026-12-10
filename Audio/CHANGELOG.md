@@ -16,6 +16,9 @@ version number (`FA_VERSION_*` in `include/fatzaudio/fatzaudio.h`; `fa_version()
 
 ## Unreleased
 
+Stable 1.0.0 has not been released yet (the release candidate below and the `1.0.0-ci.N` build packages are not releases), so the "from 1.0 on, only a major bump breaks"
+rule has not started yet: everything listed here, breaking changes included, will be folded into 1.0.0.
+
 ### Breaking
 
 - .NET: FatzAudio is now FatzMedia.Audio, part of the FatzMedia family by FatzBomb Entertainment, in the

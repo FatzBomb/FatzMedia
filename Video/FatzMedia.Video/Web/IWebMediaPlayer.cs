@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>The playback state a web media service reports.</summary>

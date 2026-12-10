@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>Which part of the 300x216 CD+G screen a scaled picture shows.</summary>
