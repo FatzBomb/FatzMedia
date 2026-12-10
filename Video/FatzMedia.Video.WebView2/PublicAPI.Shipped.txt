@@ -1,0 +1,62 @@
+#nullable enable
+const FatzMedia.Video.WebView2.WebView2MediaPlayer.PageHost = "web.fatzmedia.test" -> string!
+FatzMedia.Video.WebView2.WebMediaControl
+FatzMedia.Video.WebView2.WebMediaControl.AutoFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaControl.AutoFullScreen.set -> void
+FatzMedia.Video.WebView2.WebMediaControl.DisposeAsync() -> System.Threading.Tasks.ValueTask
+FatzMedia.Video.WebView2.WebMediaControl.DoubleClicked -> System.EventHandler?
+FatzMedia.Video.WebView2.WebMediaControl.DoubleClickTogglesFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaControl.DoubleClickTogglesFullScreen.set -> void
+FatzMedia.Video.WebView2.WebMediaControl.EnterFullScreen(System.Drawing.Rectangle? screenBounds = null) -> void
+FatzMedia.Video.WebView2.WebMediaControl.ExitFullScreen() -> void
+FatzMedia.Video.WebView2.WebMediaControl.FullScreenChanged -> System.EventHandler?
+FatzMedia.Video.WebView2.WebMediaControl.FullScreenRequested -> System.EventHandler<bool>?
+FatzMedia.Video.WebView2.WebMediaControl.InitializeAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebMediaControl.IsFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaControl.OpenAsync(string! address, bool autoplay = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebMediaControl.Player.get -> FatzMedia.Video.IWebMediaPlayer!
+FatzMedia.Video.WebView2.WebMediaControl.UserDataFolder.get -> string!
+FatzMedia.Video.WebView2.WebMediaControl.UserDataFolder.set -> void
+FatzMedia.Video.WebView2.WebMediaControl.WebMediaControl() -> void
+FatzMedia.Video.WebView2.WebMediaView
+FatzMedia.Video.WebView2.WebMediaView.AutoFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaView.AutoFullScreen.set -> void
+FatzMedia.Video.WebView2.WebMediaView.DisposeAsync() -> System.Threading.Tasks.ValueTask
+FatzMedia.Video.WebView2.WebMediaView.DoubleClicked -> System.EventHandler?
+FatzMedia.Video.WebView2.WebMediaView.DoubleClickTogglesFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaView.DoubleClickTogglesFullScreen.set -> void
+FatzMedia.Video.WebView2.WebMediaView.EnterFullScreen(System.Drawing.Rectangle? screenBounds = null) -> void
+FatzMedia.Video.WebView2.WebMediaView.ExitFullScreen() -> void
+FatzMedia.Video.WebView2.WebMediaView.FullScreenChanged -> System.EventHandler?
+FatzMedia.Video.WebView2.WebMediaView.FullScreenRequested -> System.EventHandler<bool>?
+FatzMedia.Video.WebView2.WebMediaView.InitializeAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebMediaView.IsFullScreen.get -> bool
+FatzMedia.Video.WebView2.WebMediaView.OpenAsync(string! address, bool autoplay = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebMediaView.Player.get -> FatzMedia.Video.IWebMediaPlayer!
+FatzMedia.Video.WebView2.WebMediaView.UserDataFolder.get -> string!
+FatzMedia.Video.WebView2.WebMediaView.UserDataFolder.set -> void
+FatzMedia.Video.WebView2.WebMediaView.WebMediaView() -> void
+FatzMedia.Video.WebView2.WebView2MediaPlayer
+FatzMedia.Video.WebView2.WebView2MediaPlayer.AvailableRates.get -> System.Collections.Generic.IReadOnlyList<double>!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Current.get -> FatzMedia.Video.WebMediaReference?
+FatzMedia.Video.WebView2.WebView2MediaPlayer.DisposeAsync() -> System.Threading.Tasks.ValueTask
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Duration.get -> System.TimeSpan
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Error -> System.EventHandler<FatzMedia.Video.WebMediaErrorEventArgs!>?
+FatzMedia.Video.WebView2.WebView2MediaPlayer.IsMuted.get -> bool
+FatzMedia.Video.WebView2.WebView2MediaPlayer.LoadAsync(FatzMedia.Video.WebMediaReference! item, bool autoplay, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.PauseAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.PlayAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Position.get -> System.TimeSpan
+FatzMedia.Video.WebView2.WebView2MediaPlayer.PositionChanged -> System.EventHandler<System.TimeSpan>?
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Rate.get -> double
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SeekAsync(System.TimeSpan position) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SetMutedAsync(bool muted) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SetRateAsync(double rate) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SetVolumeAsync(double volume) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SignInAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.SignOutAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.WebView2MediaPlayer.State.get -> FatzMedia.Video.WebMediaState
+FatzMedia.Video.WebView2.WebView2MediaPlayer.StateChanged -> System.EventHandler<FatzMedia.Video.WebMediaStateChangedEventArgs!>?
+FatzMedia.Video.WebView2.WebView2MediaPlayer.Volume.get -> double
+FatzMedia.Video.WebView2.WebView2MediaPlayer.WebView2MediaPlayer(Microsoft.Web.WebView2.Core.CoreWebView2! web) -> void
+static FatzMedia.Video.WebView2.WebView2MediaPlayer.EnvironmentOptions() -> Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions!

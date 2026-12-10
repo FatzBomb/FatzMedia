@@ -1,0 +1,21 @@
+#nullable enable
+FatzMedia.Video.Software.SoftwareCompositionRenderer
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory.BackendName.get -> string!
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory.Create(FatzMedia.Video.Core.Abstractions.IMediaEngine! mediaEngine, FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Controllers.IMediaPresentationCoordinator!
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory.ProbeAvailability() -> FatzMedia.Video.Controllers.MediaPresentationAvailability!
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory.SoftwarePresentationCoordinatorFactory() -> void
+FatzMedia.Video.Software.SoftwarePresentationCoordinatorFactory.SoftwarePresentationCoordinatorFactory(FatzMedia.Video.Core.Threading.IPrecisionWaiterFactory! precisionWaiterFactory) -> void
+FatzMedia.Video.Software.SoftwareRenderOutput
+FatzMedia.Video.Software.SoftwareRenderOutput.Height.get -> int
+FatzMedia.Video.Software.SoftwareRenderOutput.IsRendered.get -> bool
+FatzMedia.Video.Software.SoftwareRenderOutput.Message.get -> string?
+FatzMedia.Video.Software.SoftwareRenderOutput.Pixels.get -> System.ReadOnlyMemory<byte>
+FatzMedia.Video.Software.SoftwareRenderOutput.Status.get -> FatzMedia.Video.Software.SoftwareRenderStatus
+FatzMedia.Video.Software.SoftwareRenderOutput.Stride.get -> int
+FatzMedia.Video.Software.SoftwareRenderOutput.Width.get -> int
+FatzMedia.Video.Software.SoftwareRenderStatus
+FatzMedia.Video.Software.SoftwareRenderStatus.InvalidFrame = 2 -> FatzMedia.Video.Software.SoftwareRenderStatus
+FatzMedia.Video.Software.SoftwareRenderStatus.Rendered = 0 -> FatzMedia.Video.Software.SoftwareRenderStatus
+FatzMedia.Video.Software.SoftwareRenderStatus.UnsupportedFrame = 1 -> FatzMedia.Video.Software.SoftwareRenderStatus
+static FatzMedia.Video.Software.SoftwareCompositionRenderer.Render(FatzMedia.Video.Core.Graphics.Composition.MediaCompositionFrame frame, int width, int height) -> FatzMedia.Video.Software.SoftwareRenderOutput!

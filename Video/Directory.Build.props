@@ -24,4 +24,17 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
+  <!-- Public API baseline: every packable FatzMedia.Video* library lists its public types and members in
+       PublicAPI.Shipped.txt / PublicAPI.Unshipped.txt, and a change that is not recorded there fails the
+       build (docs\PUBLIC_API.md). Items are evaluated after the project file, so IsPackable is known here. -->
+  <ItemGroup Condition="'$(IsPackable)' == 'true' and $(MSBuildProjectName.StartsWith('FatzMedia.Video'))">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Errors in every configuration: undeclared API (RS0016), declared but gone (RS0017), and new
+       overloads with optional parameters that would break callers later (RS0026, RS0027). -->
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;RS0026;RS0027</WarningsAsErrors>
+  </PropertyGroup>
+
 </Project>

@@ -17,6 +17,8 @@ not up front.
 ## Build
 - `dotnet build FatzMedia.Video.sln`. Release treats warnings as errors. Shared settings
   live in `Directory.Build.props` (C# 14, nullable, implicit usings).
+- A public API change in a packable library goes in its `PublicAPI.Unshipped.txt`, or the build fails
+  (RS0016/RS0017): `docs/PUBLIC_API.md`.
 - Windows projects target x64 (`net10.0-windows7.0`); Core, the Software and Vulkan renderers,
   Linux and Avalonia are `net10.0`.
 - No native binaries are tracked. To run a host, put the x64 FFmpeg DLLs in the host's

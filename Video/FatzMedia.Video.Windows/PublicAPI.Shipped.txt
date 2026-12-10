@@ -1,0 +1,21 @@
+#nullable enable
+const FatzMedia.Video.WindowsNativeLibraryPaths.AppNativeRelativePath = "native" -> string!
+const FatzMedia.Video.WindowsNativeLibraryPaths.WinX64RuntimeRelativePath = "runtimes/win-x64/native" -> string!
+FatzMedia.Video.MediaPlayerServiceProvider
+FatzMedia.Video.Windows.Threading.WindowsPrecisionWaiterFactory
+FatzMedia.Video.Windows.Threading.WindowsPrecisionWaiterFactory.Create() -> FatzMedia.Video.Core.Threading.IPrecisionWaiter!
+FatzMedia.Video.Windows.Threading.WindowsPrecisionWaiterFactory.WindowsPrecisionWaiterFactory() -> void
+FatzMedia.Video.WindowsNativeLibraryPaths
+FatzMedia.Video.WindowsPlatformFactory
+FatzMedia.Video.WindowsPlatformFactory.CreatePresentationCoordinator(FatzMedia.Video.Core.Abstractions.IMediaEngine! mediaEngine, FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Controllers.IMediaPresentationCoordinator!
+FatzMedia.Video.WindowsPlatformFactory.CreateServiceProvider(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IReadOnlyList<string!>! nativeLibraryPaths) -> System.IServiceProvider!
+FatzMedia.Video.WindowsPlatformFactory.GetVideoDecodeCapabilities() -> FatzMedia.Video.VideoDecodeCapabilities!
+FatzMedia.Video.WindowsPlatformFactory.LastNativeLoadMessage.get -> string!
+FatzMedia.Video.WindowsPlatformFactory.NativeDependencies.get -> FatzMedia.Video.NativeDependencyReport!
+FatzMedia.Video.WindowsPlatformFactory.WindowsPlatformFactory(FatzMedia.Video.Controllers.IMediaPresentationCoordinatorFactory! presentationFactory) -> void
+static FatzMedia.Video.MediaPlayerServiceProvider.Create() -> System.IServiceProvider!
+static FatzMedia.Video.MediaPlayerServiceProvider.Create(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> System.IServiceProvider!
+static FatzMedia.Video.MediaPlayerServiceProvider.Create(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, string? userLibraryPath = null) -> System.IServiceProvider!
+static FatzMedia.Video.MediaPlayerServiceProvider.Create(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IReadOnlyList<string!>! nativeLibraryPaths) -> System.IServiceProvider!
+static FatzMedia.Video.WindowsNativeLibraryPaths.DefaultRelativePaths.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static FatzMedia.Video.WindowsNativeLibraryPaths.GetDefaultSearchPaths() -> System.Collections.Generic.IReadOnlyList<string!>!

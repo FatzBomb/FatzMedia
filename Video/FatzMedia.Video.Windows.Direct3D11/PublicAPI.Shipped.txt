@@ -1,0 +1,5 @@
+#nullable enable
+FatzMedia.Video.WindowsDirect3D11PlatformFactory
+FatzMedia.Video.WindowsDirect3D11PlatformFactory.WindowsDirect3D11PlatformFactory() -> void
+FatzMedia.Video.WindowsDirect3D11PlatformFactory.WindowsDirect3D11PlatformFactory(FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions! options) -> void
+static FatzMedia.Video.WindowsDirect3D11PlatformFactory.CreatePresentationFactory(FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions! options) -> FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory!

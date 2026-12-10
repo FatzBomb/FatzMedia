@@ -1,0 +1,20 @@
+#nullable enable
+FatzMedia.Video.Linux.LinuxPlatformFactory
+FatzMedia.Video.Linux.LinuxPlatformFactory.CreatePresentationCoordinator(FatzMedia.Video.Core.Abstractions.IMediaEngine! mediaEngine, FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Controllers.IMediaPresentationCoordinator!
+FatzMedia.Video.Linux.LinuxPlatformFactory.CreateServiceProvider(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IReadOnlyList<string!>! nativeLibraryPaths) -> System.IServiceProvider!
+FatzMedia.Video.Linux.LinuxPlatformFactory.GetVideoDecodeCapabilities() -> FatzMedia.Video.VideoDecodeCapabilities!
+FatzMedia.Video.Linux.LinuxPlatformFactory.LastNativeLoadMessage.get -> string!
+FatzMedia.Video.Linux.LinuxPlatformFactory.LinuxPlatformFactory(FatzMedia.Video.Controllers.IMediaPresentationCoordinatorFactory! presentationFactory, FatzMedia.Video.Linux.LinuxPlatformOptions? options = null) -> void
+FatzMedia.Video.Linux.LinuxPlatformFactory.NativeDependencies.get -> FatzMedia.Video.NativeDependencyReport!
+FatzMedia.Video.Linux.LinuxPlatformOptions
+FatzMedia.Video.Linux.LinuxPlatformOptions.<Clone>$() -> FatzMedia.Video.Linux.LinuxPlatformOptions!
+FatzMedia.Video.Linux.LinuxPlatformOptions.DisplayRefreshRateHz.get -> double
+FatzMedia.Video.Linux.LinuxPlatformOptions.DisplayRefreshRateHz.init -> void
+FatzMedia.Video.Linux.LinuxPlatformOptions.Equals(FatzMedia.Video.Linux.LinuxPlatformOptions? other) -> bool
+FatzMedia.Video.Linux.LinuxPlatformOptions.LinuxPlatformOptions() -> void
+override FatzMedia.Video.Linux.LinuxPlatformOptions.Equals(object? obj) -> bool
+override FatzMedia.Video.Linux.LinuxPlatformOptions.GetHashCode() -> int
+override FatzMedia.Video.Linux.LinuxPlatformOptions.ToString() -> string!
+static FatzMedia.Video.Linux.LinuxPlatformOptions.Default.get -> FatzMedia.Video.Linux.LinuxPlatformOptions!
+static FatzMedia.Video.Linux.LinuxPlatformOptions.operator !=(FatzMedia.Video.Linux.LinuxPlatformOptions? left, FatzMedia.Video.Linux.LinuxPlatformOptions? right) -> bool
+static FatzMedia.Video.Linux.LinuxPlatformOptions.operator ==(FatzMedia.Video.Linux.LinuxPlatformOptions? left, FatzMedia.Video.Linux.LinuxPlatformOptions? right) -> bool

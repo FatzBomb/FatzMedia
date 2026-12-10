@@ -1,0 +1,158 @@
+#nullable enable
+const FatzMedia.Video.Wpf.BackgroundSurface.DiagnosticCategory = "Wpf.BackgroundSurface" -> string!
+const FatzMedia.Video.Wpf.KaraokeSurface.DiagnosticCategory = "Wpf.KaraokeSurface" -> string!
+const FatzMedia.Video.Wpf.MediaSurface.DefaultSecondarySurfaceId = "secondary" -> string!
+const FatzMedia.Video.Wpf.MediaSurface.DiagnosticCategory = "Wpf.MediaSurface" -> string!
+FatzMedia.Video.Wpf.BackgroundSurface
+FatzMedia.Video.Wpf.BackgroundSurface.AutoHide.get -> bool
+FatzMedia.Video.Wpf.BackgroundSurface.AutoHide.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.AutoPlay.get -> bool
+FatzMedia.Video.Wpf.BackgroundSurface.AutoPlay.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.BackgroundColor.get -> System.Windows.Media.Color
+FatzMedia.Video.Wpf.BackgroundSurface.BackgroundColor.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.BackgroundSurface() -> void
+FatzMedia.Video.Wpf.BackgroundSurface.BackgroundSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Wpf.BackgroundSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Wpf.BackgroundSurface.Dispose() -> void
+FatzMedia.Video.Wpf.BackgroundSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Wpf.BackgroundSurface.LoadAsync(FatzMedia.Video.MediaInputSource! source) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.BackgroundSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.BackgroundSurface.LoadAsync(System.Windows.Media.ImageSource! image) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.BackgroundSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.Wpf.BackgroundSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.OverlayContent.get -> object?
+FatzMedia.Video.Wpf.BackgroundSurface.OverlayContent.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.Wpf.BackgroundSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.BackgroundSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.Wpf.BackgroundSurface.PlatformFactory.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.BackgroundSurface.PresentationMode.get -> FatzMedia.Video.Wpf.WpfPresentationMode
+FatzMedia.Video.Wpf.BackgroundSurface.PresentationMode.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Wpf.BackgroundSurface.SetColor(System.Windows.Media.Color color) -> void
+FatzMedia.Video.Wpf.BackgroundSurface.Source.get -> object?
+FatzMedia.Video.Wpf.BackgroundSurface.Source.set -> void
+FatzMedia.Video.Wpf.BackgroundSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.KaraokeSurface
+FatzMedia.Video.Wpf.KaraokeSurface.AutoHide.get -> bool
+FatzMedia.Video.Wpf.KaraokeSurface.AutoHide.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.AutoPlay.get -> bool
+FatzMedia.Video.Wpf.KaraokeSurface.AutoPlay.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.CanvasColor.get -> System.Windows.Media.Color
+FatzMedia.Video.Wpf.KaraokeSurface.CanvasColor.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Wpf.KaraokeSurface.Dispose() -> void
+FatzMedia.Video.Wpf.KaraokeSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Wpf.KaraokeSurface.KaraokeSurface() -> void
+FatzMedia.Video.Wpf.KaraokeSurface.KaraokeSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Wpf.KaraokeSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.KaraokeSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.Wpf.KaraokeSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.KaraokeSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.Wpf.KaraokeSurface.PlatformFactory.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.KaraokeSurface.PresentationMode.get -> FatzMedia.Video.Wpf.WpfPresentationMode
+FatzMedia.Video.Wpf.KaraokeSurface.PresentationMode.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Wpf.KaraokeSurface.Source.get -> string?
+FatzMedia.Video.Wpf.KaraokeSurface.Source.set -> void
+FatzMedia.Video.Wpf.KaraokeSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.MediaSurface
+FatzMedia.Video.Wpf.MediaSurface.AutoHide.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.AutoHide.set -> void
+FatzMedia.Video.Wpf.MediaSurface.CompositedFramesPublished.get -> long
+FatzMedia.Video.Wpf.MediaSurface.CompositedUiThreadTime.get -> System.TimeSpan
+FatzMedia.Video.Wpf.MediaSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Wpf.MediaSurface.EffectiveSurfaceId.get -> string!
+FatzMedia.Video.Wpf.MediaSurface.FirstFrameReady -> System.EventHandler?
+FatzMedia.Video.Wpf.MediaSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.IsPresentationSuspended.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.IsPrimarySurfaceAttached.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.IsSurfaceAttached.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.MediaSurface() -> void
+FatzMedia.Video.Wpf.MediaSurface.OverlayContent.get -> object?
+FatzMedia.Video.Wpf.MediaSurface.OverlayContent.set -> void
+FatzMedia.Video.Wpf.MediaSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.Wpf.MediaSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.Wpf.MediaSurface.Player.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Wpf.MediaSurface.Player.set -> void
+FatzMedia.Video.Wpf.MediaSurface.PresentationMode.get -> FatzMedia.Video.Wpf.WpfPresentationMode
+FatzMedia.Video.Wpf.MediaSurface.PresentationMode.set -> void
+FatzMedia.Video.Wpf.MediaSurface.PresentationPath.get -> FatzMedia.Video.MediaSurfacePresentationPath
+FatzMedia.Video.Wpf.MediaSurface.PresentationPathChanged -> System.EventHandler?
+FatzMedia.Video.Wpf.MediaSurface.PresentationPathReason.get -> string?
+FatzMedia.Video.Wpf.MediaSurface.RefreshPresentationLayout() -> void
+FatzMedia.Video.Wpf.MediaSurface.Role.get -> FatzMedia.Video.MediaPresentationSurfaceRole
+FatzMedia.Video.Wpf.MediaSurface.Role.set -> void
+FatzMedia.Video.Wpf.MediaSurface.SurfaceId.get -> string?
+FatzMedia.Video.Wpf.MediaSurface.SurfaceId.set -> void
+FatzMedia.Video.Wpf.MediaSurface.VideoDisplayMode.get -> FatzMedia.Video.VideoDisplayMode
+FatzMedia.Video.Wpf.MediaSurface.VideoDisplayMode.set -> void
+FatzMedia.Video.Wpf.Player
+FatzMedia.Video.Wpf.Player.Load(string! path, System.Windows.Media.ImageSource? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Wpf.Player.Load(System.Windows.Media.ImageSource! source, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Wpf.Player.Load(System.Windows.Media.ImageSource! source, System.Windows.Media.ImageSource? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Wpf.Player.LoadAsync(string! path, System.Windows.Media.ImageSource? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.Player.LoadAsync(System.Windows.Media.ImageSource! source, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.Player.LoadAsync(System.Windows.Media.ImageSource! source, System.Windows.Media.ImageSource? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Wpf.Player.Player(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.Controllers.IMediaPresentationCoordinatorFactory! presentationFactory) -> void
+FatzMedia.Video.Wpf.Player.Player(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Wpf.PresentationScreen
+FatzMedia.Video.Wpf.PresentationScreen.Bounds.get -> System.Windows.Int32Rect
+FatzMedia.Video.Wpf.PresentationScreen.DeviceName.get -> string!
+FatzMedia.Video.Wpf.PresentationScreen.IsPrimary.get -> bool
+FatzMedia.Video.Wpf.PresentationScreen.Scaling.get -> double
+FatzMedia.Video.Wpf.PresentationScreen.WorkingArea.get -> System.Windows.Int32Rect
+FatzMedia.Video.Wpf.SecondaryPresentationWindow
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.IsFullScreen.get -> bool
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.IsFullScreen.set -> void
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.SecondaryPresentationWindow(FatzMedia.Video.IPlayerSession! session, string! surfaceId, FatzMedia.Video.MediaPresentationSurfaceRole role = FatzMedia.Video.MediaPresentationSurfaceRole.Projector, FatzMedia.Video.Wpf.WpfPresentationMode presentationMode = FatzMedia.Video.Wpf.WpfPresentationMode.NativeHwndOverlay) -> void
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.ShowOnScreen(FatzMedia.Video.Wpf.PresentationScreen? screen, bool fullScreen, System.Windows.Window? owner = null) -> void
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.Surface.get -> FatzMedia.Video.Wpf.MediaSurface!
+FatzMedia.Video.Wpf.SecondaryPresentationWindow.SurfaceId.get -> string!
+FatzMedia.Video.Wpf.WindowFullScreen
+FatzMedia.Video.Wpf.WindowFullScreen.Enter(bool topmost = false) -> void
+FatzMedia.Video.Wpf.WindowFullScreen.Exit() -> void
+FatzMedia.Video.Wpf.WindowFullScreen.IsFullScreen.get -> bool
+FatzMedia.Video.Wpf.WindowFullScreen.WindowFullScreen(System.Windows.Window! window) -> void
+FatzMedia.Video.Wpf.WpfMediaInputSources
+FatzMedia.Video.Wpf.WpfPresentationMode
+FatzMedia.Video.Wpf.WpfPresentationMode.NativeHwndOverlay = 0 -> FatzMedia.Video.Wpf.WpfPresentationMode
+FatzMedia.Video.Wpf.WpfPresentationMode.WpfComposited = 1 -> FatzMedia.Video.Wpf.WpfPresentationMode
+override FatzMedia.Video.Wpf.PresentationScreen.Equals(object? obj) -> bool
+override FatzMedia.Video.Wpf.PresentationScreen.GetHashCode() -> int
+override FatzMedia.Video.Wpf.PresentationScreen.ToString() -> string!
+static FatzMedia.Video.Wpf.Player.CreateAsync(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.Controllers.IMediaPresentationCoordinatorFactory! presentationFactory) -> System.Threading.Tasks.Task<FatzMedia.Video.Wpf.Player!>!
+static FatzMedia.Video.Wpf.Player.CreateAsync(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> System.Threading.Tasks.Task<FatzMedia.Video.Wpf.Player!>!
+static FatzMedia.Video.Wpf.PresentationScreen.All.get -> System.Collections.Generic.IReadOnlyList<FatzMedia.Video.Wpf.PresentationScreen!>!
+static FatzMedia.Video.Wpf.PresentationScreen.FromWindow(System.Windows.Window! window) -> FatzMedia.Video.Wpf.PresentationScreen?
+static FatzMedia.Video.Wpf.WpfMediaInputSources.FromImageSource(System.Windows.Media.ImageSource! source, string? displayName = null) -> FatzMedia.Video.MediaInputSource!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.AutoHideProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.AutoPlayProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.BackgroundColorProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.IsContentVisibleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.OverlayContentProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.OverlayHitTestVisibleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.PlatformFactoryProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.PresentationModeProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.BackgroundSurface.SourceProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.AutoHideProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.AutoPlayProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.CanvasColorProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.IsContentVisibleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.PlatformFactoryProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.PresentationModeProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.KaraokeSurface.SourceProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.AutoHideProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.IsContentVisibleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.OverlayContentProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.OverlayHitTestVisibleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.PlayerProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.PresentationModeProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.RoleProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.SurfaceIdProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.MediaSurface.VideoDisplayModeProperty -> System.Windows.DependencyProperty!
+static readonly FatzMedia.Video.Wpf.SecondaryPresentationWindow.DefaultSize -> System.Windows.Size

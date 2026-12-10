@@ -1,0 +1,128 @@
+#nullable enable
+const FatzMedia.Video.WinForms.BackgroundSurface.DiagnosticCategory = "WinForms.BackgroundSurface" -> string!
+const FatzMedia.Video.WinForms.KaraokeSurface.DiagnosticCategory = "WinForms.KaraokeSurface" -> string!
+const FatzMedia.Video.WinForms.MediaSurface.DefaultSecondarySurfaceId = "secondary" -> string!
+const FatzMedia.Video.WinForms.MediaSurface.DiagnosticCategory = "WinForms.MediaSurface" -> string!
+FatzMedia.Video.WinForms.BackgroundSurface
+FatzMedia.Video.WinForms.BackgroundSurface.AutoHide.get -> bool
+FatzMedia.Video.WinForms.BackgroundSurface.AutoHide.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.AutoPlay.get -> bool
+FatzMedia.Video.WinForms.BackgroundSurface.AutoPlay.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.BackgroundColor.get -> System.Drawing.Color
+FatzMedia.Video.WinForms.BackgroundSurface.BackgroundColor.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.BackgroundSurface() -> void
+FatzMedia.Video.WinForms.BackgroundSurface.BackgroundSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.WinForms.BackgroundSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.WinForms.BackgroundSurface.IsContentVisible.get -> bool
+FatzMedia.Video.WinForms.BackgroundSurface.LoadAsync(FatzMedia.Video.MediaInputSource! source) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.BackgroundSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.BackgroundSurface.LoadAsync(System.Drawing.Bitmap! bitmap) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.BackgroundSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.WinForms.BackgroundSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.OverlayContent.get -> System.Windows.Forms.Control?
+FatzMedia.Video.WinForms.BackgroundSurface.OverlayContent.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.WinForms.BackgroundSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.BackgroundSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.WinForms.BackgroundSurface.PlatformFactory.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.BackgroundSurface.PreferNativeWindow.get -> bool
+FatzMedia.Video.WinForms.BackgroundSurface.PreferNativeWindow.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.WinForms.BackgroundSurface.SetColor(System.Drawing.Color color) -> void
+FatzMedia.Video.WinForms.BackgroundSurface.Source.get -> object?
+FatzMedia.Video.WinForms.BackgroundSurface.Source.set -> void
+FatzMedia.Video.WinForms.BackgroundSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.KaraokeSurface
+FatzMedia.Video.WinForms.KaraokeSurface.AutoHide.get -> bool
+FatzMedia.Video.WinForms.KaraokeSurface.AutoHide.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.AutoPlay.get -> bool
+FatzMedia.Video.WinForms.KaraokeSurface.AutoPlay.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.CanvasColor.get -> System.Drawing.Color
+FatzMedia.Video.WinForms.KaraokeSurface.CanvasColor.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.WinForms.KaraokeSurface.IsContentVisible.get -> bool
+FatzMedia.Video.WinForms.KaraokeSurface.KaraokeSurface() -> void
+FatzMedia.Video.WinForms.KaraokeSurface.KaraokeSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.WinForms.KaraokeSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.KaraokeSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.WinForms.KaraokeSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.KaraokeSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.WinForms.KaraokeSurface.PlatformFactory.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.KaraokeSurface.PreferNativeWindow.get -> bool
+FatzMedia.Video.WinForms.KaraokeSurface.PreferNativeWindow.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.WinForms.KaraokeSurface.Source.get -> string?
+FatzMedia.Video.WinForms.KaraokeSurface.Source.set -> void
+FatzMedia.Video.WinForms.KaraokeSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.MediaSurface
+FatzMedia.Video.WinForms.MediaSurface.AutoHide.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.AutoHide.set -> void
+FatzMedia.Video.WinForms.MediaSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.WinForms.MediaSurface.EffectiveSurfaceId.get -> string!
+FatzMedia.Video.WinForms.MediaSurface.FirstFrameReady -> System.EventHandler?
+FatzMedia.Video.WinForms.MediaSurface.IsContentVisible.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.IsPresentationSuspended.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.IsPrimarySurfaceAttached.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.IsSurfaceAttached.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.MediaSurface() -> void
+FatzMedia.Video.WinForms.MediaSurface.OverlayContent.get -> System.Windows.Forms.Control?
+FatzMedia.Video.WinForms.MediaSurface.OverlayContent.set -> void
+FatzMedia.Video.WinForms.MediaSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.WinForms.MediaSurface.Player.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.WinForms.MediaSurface.Player.set -> void
+FatzMedia.Video.WinForms.MediaSurface.PreferNativeWindow.get -> bool
+FatzMedia.Video.WinForms.MediaSurface.PreferNativeWindow.set -> void
+FatzMedia.Video.WinForms.MediaSurface.PresentationPath.get -> FatzMedia.Video.MediaSurfacePresentationPath
+FatzMedia.Video.WinForms.MediaSurface.PresentationPathChanged -> System.EventHandler?
+FatzMedia.Video.WinForms.MediaSurface.PresentationPathReason.get -> string?
+FatzMedia.Video.WinForms.MediaSurface.Role.get -> FatzMedia.Video.MediaPresentationSurfaceRole
+FatzMedia.Video.WinForms.MediaSurface.Role.set -> void
+FatzMedia.Video.WinForms.MediaSurface.SurfaceId.get -> string?
+FatzMedia.Video.WinForms.MediaSurface.SurfaceId.set -> void
+FatzMedia.Video.WinForms.MediaSurface.VideoDisplayMode.get -> FatzMedia.Video.VideoDisplayMode
+FatzMedia.Video.WinForms.MediaSurface.VideoDisplayMode.set -> void
+FatzMedia.Video.WinForms.Player
+FatzMedia.Video.WinForms.Player.Load(string! path, System.Drawing.Bitmap? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.WinForms.Player.Load(System.Drawing.Bitmap! source, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.WinForms.Player.Load(System.Drawing.Bitmap! source, System.Drawing.Bitmap? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.WinForms.Player.LoadAsync(string! path, System.Drawing.Bitmap? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.Player.LoadAsync(System.Drawing.Bitmap! source, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.Player.LoadAsync(System.Drawing.Bitmap! source, System.Drawing.Bitmap? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.WinForms.Player.Player(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.WinForms.SecondaryPresentationWindow
+FatzMedia.Video.WinForms.SecondaryPresentationWindow.IsFullScreen.get -> bool
+FatzMedia.Video.WinForms.SecondaryPresentationWindow.IsFullScreen.set -> void
+FatzMedia.Video.WinForms.SecondaryPresentationWindow.SecondaryPresentationWindow(FatzMedia.Video.IPlayerSession! session, string? surfaceId = null) -> void
+FatzMedia.Video.WinForms.SecondaryPresentationWindow.ShowOnScreen(System.Windows.Forms.Screen? screen, bool fullScreen, System.Windows.Forms.IWin32Window? owner = null) -> void
+FatzMedia.Video.WinForms.SecondaryPresentationWindow.Surface.get -> FatzMedia.Video.WinForms.MediaSurface!
+FatzMedia.Video.WinForms.WinFormsMediaInputSources
+override FatzMedia.Video.WinForms.BackgroundSurface.Dispose(bool disposing) -> void
+override FatzMedia.Video.WinForms.BackgroundSurface.OnHandleCreated(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.BackgroundSurface.OnHandleDestroyed(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.Dispose(bool disposing) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.OnClientSizeChanged(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.OnHandleCreated(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.OnHandleDestroyed(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.OnLayout(System.Windows.Forms.LayoutEventArgs! levent) -> void
+override FatzMedia.Video.WinForms.KaraokeSurface.OnPaint(System.Windows.Forms.PaintEventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.Dispose(bool disposing) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnClientSizeChanged(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnDpiChangedAfterParent(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnHandleCreated(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnHandleDestroyed(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnLocationChanged(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnPaint(System.Windows.Forms.PaintEventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnParentChanged(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.MediaSurface.OnVisibleChanged(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.SecondaryPresentationWindow.OnDpiChanged(System.Windows.Forms.DpiChangedEventArgs! e) -> void
+override FatzMedia.Video.WinForms.SecondaryPresentationWindow.OnFormClosed(System.Windows.Forms.FormClosedEventArgs! e) -> void
+override FatzMedia.Video.WinForms.SecondaryPresentationWindow.OnHandleCreated(System.EventArgs! e) -> void
+override FatzMedia.Video.WinForms.SecondaryPresentationWindow.OnKeyDown(System.Windows.Forms.KeyEventArgs! e) -> void
+static FatzMedia.Video.WinForms.Player.CreateAsync(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> System.Threading.Tasks.Task<FatzMedia.Video.WinForms.Player!>!
+static FatzMedia.Video.WinForms.WinFormsMediaInputSources.FromBitmap(System.Drawing.Bitmap! bitmap, string? displayName = null) -> FatzMedia.Video.MediaInputSource!
+static readonly FatzMedia.Video.WinForms.SecondaryPresentationWindow.DefaultClientSize -> System.Drawing.Size
