@@ -1,0 +1,8 @@
+#nullable enable
+FatzMedia.Video.Text.SkiaSubtitleRasterizer
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.Dispose() -> void
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.Render(string! text, int width, int height) -> FatzMedia.Video.Core.Subtitle.SubtitleRasterResult
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.Render(string! text, int width, int height, System.Func<int, System.Memory<byte>>! rentPixels) -> FatzMedia.Video.Core.Subtitle.SubtitleRasterResult
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.RenderKaraoke(FatzMedia.Video.Core.Subtitle.KaraokeCueTiming! timing, System.TimeSpan position, int width, int height) -> FatzMedia.Video.Core.Subtitle.SubtitleRasterResult
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.RenderKaraoke(FatzMedia.Video.Core.Subtitle.KaraokeCueTiming! timing, System.TimeSpan position, int width, int height, System.Func<int, System.Memory<byte>>! rentPixels) -> FatzMedia.Video.Core.Subtitle.SubtitleRasterResult
+FatzMedia.Video.Text.SkiaSubtitleRasterizer.SkiaSubtitleRasterizer(FatzMedia.Video.Core.Configuration.SubtitleTextStyle? style = null, FatzMedia.Video.Core.Configuration.KaraokeTextStyle? karaokeStyle = null) -> void

@@ -1,0 +1,145 @@
+#nullable enable
+const FatzMedia.Video.Avalonia.BackgroundSurface.DiagnosticCategory = "Avalonia.BackgroundSurface" -> string!
+const FatzMedia.Video.Avalonia.KaraokeSurface.DiagnosticCategory = "Avalonia.KaraokeSurface" -> string!
+const FatzMedia.Video.Avalonia.MediaSurface.DefaultSecondarySurfaceId = "secondary" -> string!
+const FatzMedia.Video.Avalonia.MediaSurface.DiagnosticCategory = "Avalonia.MediaSurface" -> string!
+FatzMedia.Video.Avalonia.AvaloniaMediaInputSources
+FatzMedia.Video.Avalonia.BackgroundSurface
+FatzMedia.Video.Avalonia.BackgroundSurface.AutoHide.get -> bool
+FatzMedia.Video.Avalonia.BackgroundSurface.AutoHide.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.AutoPlay.get -> bool
+FatzMedia.Video.Avalonia.BackgroundSurface.AutoPlay.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.BackgroundColor.get -> Avalonia.Media.Color
+FatzMedia.Video.Avalonia.BackgroundSurface.BackgroundColor.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.BackgroundSurface() -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.BackgroundSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Avalonia.BackgroundSurface.Dispose() -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Avalonia.BackgroundSurface.LoadAsync(Avalonia.Media.Imaging.Bitmap! bitmap) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.BackgroundSurface.LoadAsync(FatzMedia.Video.MediaInputSource! source) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.BackgroundSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.BackgroundSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.Avalonia.BackgroundSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.OverlayContent.get -> object?
+FatzMedia.Video.Avalonia.BackgroundSurface.OverlayContent.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.Avalonia.BackgroundSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.BackgroundSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.Avalonia.BackgroundSurface.PlatformFactory.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.BackgroundSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Avalonia.BackgroundSurface.SetColor(Avalonia.Media.Color color) -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.Source.get -> object?
+FatzMedia.Video.Avalonia.BackgroundSurface.Source.set -> void
+FatzMedia.Video.Avalonia.BackgroundSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.KaraokeSurface
+FatzMedia.Video.Avalonia.KaraokeSurface.AutoHide.get -> bool
+FatzMedia.Video.Avalonia.KaraokeSurface.AutoHide.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.AutoPlay.get -> bool
+FatzMedia.Video.Avalonia.KaraokeSurface.AutoPlay.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.CanvasColor.get -> Avalonia.Media.Color
+FatzMedia.Video.Avalonia.KaraokeSurface.CanvasColor.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Avalonia.KaraokeSurface.Dispose() -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Avalonia.KaraokeSurface.KaraokeSurface() -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.KaraokeSurface(FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.LoadAsync(string! path) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.KaraokeSurface.NativeLibraryPaths.get -> System.Collections.Generic.IReadOnlyList<string!>?
+FatzMedia.Video.Avalonia.KaraokeSurface.NativeLibraryPaths.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.PauseAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.KaraokeSurface.PlatformFactory.get -> FatzMedia.Video.IPlatformFactory?
+FatzMedia.Video.Avalonia.KaraokeSurface.PlatformFactory.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.PlayAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.KaraokeSurface.Session.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Avalonia.KaraokeSurface.Source.get -> string?
+FatzMedia.Video.Avalonia.KaraokeSurface.Source.set -> void
+FatzMedia.Video.Avalonia.KaraokeSurface.StopAsync() -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.MediaSurface
+FatzMedia.Video.Avalonia.MediaSurface.AttachedPixelSize.get -> Avalonia.PixelSize
+FatzMedia.Video.Avalonia.MediaSurface.AutoHide.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.AutoHide.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.Background.get -> Avalonia.Media.IBrush?
+FatzMedia.Video.Avalonia.MediaSurface.Background.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.ContentVisibilityChanged -> System.EventHandler?
+FatzMedia.Video.Avalonia.MediaSurface.EffectiveSurfaceId.get -> string!
+FatzMedia.Video.Avalonia.MediaSurface.FirstFrameReady -> System.EventHandler?
+FatzMedia.Video.Avalonia.MediaSurface.IsContentVisible.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.IsPresentationSuspended.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.IsPrimarySurfaceAttached.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.IsSurfaceAttached.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.MediaSurface() -> void
+FatzMedia.Video.Avalonia.MediaSurface.OverlayContent.get -> object?
+FatzMedia.Video.Avalonia.MediaSurface.OverlayContent.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.OverlayHitTestVisible.get -> bool
+FatzMedia.Video.Avalonia.MediaSurface.OverlayHitTestVisible.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.Player.get -> FatzMedia.Video.IPlayerSession?
+FatzMedia.Video.Avalonia.MediaSurface.Player.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.PresentationPath.get -> FatzMedia.Video.MediaSurfacePresentationPath
+FatzMedia.Video.Avalonia.MediaSurface.PresentationPathChanged -> System.EventHandler?
+FatzMedia.Video.Avalonia.MediaSurface.PresentationPathReason.get -> string?
+FatzMedia.Video.Avalonia.MediaSurface.Role.get -> FatzMedia.Video.MediaPresentationSurfaceRole
+FatzMedia.Video.Avalonia.MediaSurface.Role.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.SurfaceId.get -> string?
+FatzMedia.Video.Avalonia.MediaSurface.SurfaceId.set -> void
+FatzMedia.Video.Avalonia.MediaSurface.VideoDisplayMode.get -> FatzMedia.Video.VideoDisplayMode
+FatzMedia.Video.Avalonia.MediaSurface.VideoDisplayMode.set -> void
+FatzMedia.Video.Avalonia.Player
+FatzMedia.Video.Avalonia.Player.Load(Avalonia.Media.Imaging.Bitmap! source, Avalonia.Media.Imaging.Bitmap? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Avalonia.Player.Load(Avalonia.Media.Imaging.Bitmap! source, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Avalonia.Player.Load(string! path, Avalonia.Media.Imaging.Bitmap? backgroundSource, bool ignoreSidecar = false) -> bool
+FatzMedia.Video.Avalonia.Player.LoadAsync(Avalonia.Media.Imaging.Bitmap! source, Avalonia.Media.Imaging.Bitmap? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.Player.LoadAsync(Avalonia.Media.Imaging.Bitmap! source, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.Player.LoadAsync(string! path, Avalonia.Media.Imaging.Bitmap? backgroundSource, bool ignoreSidecar = false) -> System.Threading.Tasks.Task<bool>!
+FatzMedia.Video.Avalonia.Player.Player(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> void
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow.IsFullScreen.get -> bool
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow.IsFullScreen.set -> void
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow.SecondaryPresentationWindow(FatzMedia.Video.IPlayerSession! session, string? surfaceId = null) -> void
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow.ShowOnScreen(Avalonia.Platform.Screen? screen, bool fullScreen, Avalonia.Controls.Window? owner = null) -> void
+FatzMedia.Video.Avalonia.SecondaryPresentationWindow.Surface.get -> FatzMedia.Video.Avalonia.MediaSurface!
+override FatzMedia.Video.Avalonia.BackgroundSurface.OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.BackgroundSurface.OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.BackgroundSurface.OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs! change) -> void
+override FatzMedia.Video.Avalonia.KaraokeSurface.ArrangeOverride(Avalonia.Size finalSize) -> Avalonia.Size
+override FatzMedia.Video.Avalonia.KaraokeSurface.OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.KaraokeSurface.OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.KaraokeSurface.OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs! change) -> void
+override FatzMedia.Video.Avalonia.MediaSurface.ArrangeOverride(Avalonia.Size finalSize) -> Avalonia.Size
+override FatzMedia.Video.Avalonia.MediaSurface.MeasureOverride(Avalonia.Size availableSize) -> Avalonia.Size
+override FatzMedia.Video.Avalonia.MediaSurface.OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.MediaSurface.OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.MediaSurface.OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs! change) -> void
+override FatzMedia.Video.Avalonia.MediaSurface.OnSizeChanged(Avalonia.Controls.SizeChangedEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.MediaSurface.Render(Avalonia.Media.DrawingContext! context) -> void
+override FatzMedia.Video.Avalonia.SecondaryPresentationWindow.OnClosed(System.EventArgs! e) -> void
+override FatzMedia.Video.Avalonia.SecondaryPresentationWindow.OnKeyDown(Avalonia.Input.KeyEventArgs! e) -> void
+override FatzMedia.Video.Avalonia.SecondaryPresentationWindow.OnPointerPressed(Avalonia.Input.PointerPressedEventArgs! e) -> void
+static FatzMedia.Video.Avalonia.AvaloniaMediaInputSources.FromBitmap(Avalonia.Media.Imaging.Bitmap! bitmap, string? displayName = null) -> FatzMedia.Video.MediaInputSource!
+static FatzMedia.Video.Avalonia.Player.CreateAsync(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration, System.Collections.Generic.IEnumerable<string!>! nativeLibraryPaths, FatzMedia.Video.IPlatformFactory! platformFactory) -> System.Threading.Tasks.Task<FatzMedia.Video.Avalonia.Player!>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.AutoHideProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.AutoPlayProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.BackgroundColorProperty -> Avalonia.StyledProperty<Avalonia.Media.Color>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.IsContentVisibleProperty -> Avalonia.DirectProperty<FatzMedia.Video.Avalonia.BackgroundSurface!, bool>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.OverlayContentProperty -> Avalonia.StyledProperty<object?>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.OverlayHitTestVisibleProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.PlatformFactoryProperty -> Avalonia.DirectProperty<FatzMedia.Video.Avalonia.BackgroundSurface!, FatzMedia.Video.IPlatformFactory?>!
+static readonly FatzMedia.Video.Avalonia.BackgroundSurface.SourceProperty -> Avalonia.StyledProperty<object?>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.AutoHideProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.AutoPlayProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.CanvasColorProperty -> Avalonia.StyledProperty<Avalonia.Media.Color>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.IsContentVisibleProperty -> Avalonia.DirectProperty<FatzMedia.Video.Avalonia.KaraokeSurface!, bool>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.PlatformFactoryProperty -> Avalonia.DirectProperty<FatzMedia.Video.Avalonia.KaraokeSurface!, FatzMedia.Video.IPlatformFactory?>!
+static readonly FatzMedia.Video.Avalonia.KaraokeSurface.SourceProperty -> Avalonia.StyledProperty<string?>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.AutoHideProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.BackgroundProperty -> Avalonia.StyledProperty<Avalonia.Media.IBrush?>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.IsContentVisibleProperty -> Avalonia.DirectProperty<FatzMedia.Video.Avalonia.MediaSurface!, bool>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.OverlayContentProperty -> Avalonia.StyledProperty<object?>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.OverlayHitTestVisibleProperty -> Avalonia.StyledProperty<bool>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.PlayerProperty -> Avalonia.StyledProperty<FatzMedia.Video.IPlayerSession?>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.RoleProperty -> Avalonia.StyledProperty<FatzMedia.Video.MediaPresentationSurfaceRole>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.SurfaceIdProperty -> Avalonia.StyledProperty<string?>!
+static readonly FatzMedia.Video.Avalonia.MediaSurface.VideoDisplayModeProperty -> Avalonia.StyledProperty<FatzMedia.Video.VideoDisplayMode>!
+static readonly FatzMedia.Video.Avalonia.SecondaryPresentationWindow.DefaultSize -> Avalonia.Size

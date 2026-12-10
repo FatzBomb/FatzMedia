@@ -1,0 +1,43 @@
+#nullable enable
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.AvailableRates.get -> System.Collections.Generic.IReadOnlyList<double>!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.AvaloniaWebMediaPlayer(Avalonia.Controls.NativeWebView! web) -> void
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Current.get -> FatzMedia.Video.WebMediaReference?
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.DisposeAsync() -> System.Threading.Tasks.ValueTask
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Duration.get -> System.TimeSpan
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Error -> System.EventHandler<FatzMedia.Video.WebMediaErrorEventArgs!>?
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.IsMuted.get -> bool
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.LoadAsync(FatzMedia.Video.WebMediaReference! item, bool autoplay, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.PauseAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.PlayAsync() -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Position.get -> System.TimeSpan
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.PositionChanged -> System.EventHandler<System.TimeSpan>?
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Rate.get -> double
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SeekAsync(System.TimeSpan position) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SetMutedAsync(bool muted) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SetRateAsync(double rate) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SetVolumeAsync(double volume) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SignInAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.SignOutAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.State.get -> FatzMedia.Video.WebMediaState
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.StateChanged -> System.EventHandler<FatzMedia.Video.WebMediaStateChangedEventArgs!>?
+FatzMedia.Video.WebView2.Avalonia.AvaloniaWebMediaPlayer.Volume.get -> double
+FatzMedia.Video.WebView2.Avalonia.LoopbackPageServer
+FatzMedia.Video.WebView2.Avalonia.LoopbackPageServer.Dispose() -> void
+FatzMedia.Video.WebView2.Avalonia.LoopbackPageServer.LoopbackPageServer(byte[]! page) -> void
+FatzMedia.Video.WebView2.Avalonia.LoopbackPageServer.PageUri(string! query) -> System.Uri!
+FatzMedia.Video.WebView2.Avalonia.LoopbackPageServer.Port.get -> int
+FatzMedia.Video.WebView2.Avalonia.WebMediaView
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.DisposeAsync() -> System.Threading.Tasks.ValueTask
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.DoubleClicked -> System.EventHandler?
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.DoubleClickTogglesFullScreen.get -> bool
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.DoubleClickTogglesFullScreen.set -> void
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.EnterFullScreen(Avalonia.PixelRect? screenBounds = null) -> void
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.ExitFullScreen() -> void
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.FullScreenChanged -> System.EventHandler?
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.IsFullScreen.get -> bool
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.OpenAsync(string! address, bool autoplay = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.Player.get -> FatzMedia.Video.IWebMediaPlayer!
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.UserDataFolder.get -> string!
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.UserDataFolder.set -> void
+FatzMedia.Video.WebView2.Avalonia.WebMediaView.WebMediaView() -> void

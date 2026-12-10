@@ -1,0 +1,29 @@
+#nullable enable
+FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection
+FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection.Auto = 0 -> FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection
+FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection.Hardware = 1 -> FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection
+FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection.Warp = 2 -> FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory.BackendName.get -> string!
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory.Create(FatzMedia.Video.Core.Abstractions.IMediaEngine! mediaEngine, FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Controllers.IMediaPresentationCoordinator!
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory.Direct3D11PresentationCoordinatorFactory(FatzMedia.Video.Core.Threading.IPrecisionWaiterFactory! precisionWaiterFactory) -> void
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory.Direct3D11PresentationCoordinatorFactory(FatzMedia.Video.Core.Threading.IPrecisionWaiterFactory! precisionWaiterFactory, FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions! options) -> void
+FatzMedia.Video.Direct3D11.Direct3D11PresentationCoordinatorFactory.ProbeAvailability() -> FatzMedia.Video.Controllers.MediaPresentationAvailability!
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.<Clone>$() -> FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions!
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.DeviceSelection.get -> FatzMedia.Video.Direct3D11.Direct3D11DeviceSelection
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.DeviceSelection.init -> void
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.Direct3D11PresentationOptions() -> void
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.Equals(FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions? other) -> bool
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.HdrOutput.get -> bool
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.HdrOutput.init -> void
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.NativeSwapChainPresentMode.get -> FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode
+FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.NativeSwapChainPresentMode.init -> void
+FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode
+FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode.Immediate = 1 -> FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode
+FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode.VSync = 0 -> FatzMedia.Video.Direct3D11.NativeSwapChainPresentMode
+override FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.Equals(object? obj) -> bool
+override FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.GetHashCode() -> int
+override FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.ToString() -> string!
+static FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.operator !=(FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions? left, FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions? right) -> bool
+static FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions.operator ==(FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions? left, FatzMedia.Video.Direct3D11.Direct3D11PresentationOptions? right) -> bool

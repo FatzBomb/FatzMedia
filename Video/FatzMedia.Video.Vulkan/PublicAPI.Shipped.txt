@@ -1,0 +1,8 @@
+#nullable enable
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.BackendName.get -> string!
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.Create(FatzMedia.Video.Core.Abstractions.IMediaEngine! mediaEngine, FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Controllers.IMediaPresentationCoordinator!
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.ProbeAvailability() -> FatzMedia.Video.Controllers.MediaPresentationAvailability!
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.VulkanPresentationCoordinatorFactory() -> void
+FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.VulkanPresentationCoordinatorFactory(FatzMedia.Video.Core.Threading.IPrecisionWaiterFactory! precisionWaiterFactory) -> void
+static FatzMedia.Video.Vulkan.VulkanPresentationCoordinatorFactory.IsSupported(out string? reason) -> bool
