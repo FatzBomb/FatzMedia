@@ -297,7 +297,7 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
     }
 
     // Failures show in MotionInfo (AnimationFailed); LoadAsync never throws for a bad file.
-    Task LoadMotionAsync(string path)
+    Task<bool> LoadMotionAsync(string path)
     {
         MotionInfo.Text = $"Loading {Path.GetFileName(path)}...";
         return Motion.LoadAsync(path, MotionText.ParsePairs(MotionSwapsBox.Text));
