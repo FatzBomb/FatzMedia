@@ -52,6 +52,12 @@ Stages with a slice pending the owner's smoke or planned slices still to do. A s
   for a YouTube item in the WPF, WinForms and Avalonia controls and test players, read-only input hook, PRs 41 to 45)
   is implemented, pending manual smoke (`updates/060A_6`). Premium no-ads is **unverifiable here**. User guide: `site/articles/playback/web-media.md`. Design: `WEB_PLAYER_DESIGN.md`.
 
+- `active/064A_ACTIVE_MotionGraphics.md` - motion graphics (owner 2026-12-10): Lottie animations in their own package,
+  `FatzMedia.Motion.Avalonia` (no engine references; `SkiaSharp.Skottie`, MIT, no new native library), drawn on
+  Avalonia's render thread with a see-through background so they layer over video, with text swapped per play.
+  Slice 1 (`MotionAnimation`, `MotionText`, `MotionView`, samples, the Avalonia test player's Motion row) is
+  implemented, pending manual smoke (`updates/064A_1`).
+
 - `active/044A_ACTIVE_TestPlayerParity.md` - the WPF, Avalonia and WinForms test players on one
   shared view model (`FatzMedia.Video.Sample.Player.Shared`), at feature parity with the WPF
   player, with a shared command line; slice 1 owner smoke passed 2026-10-26 (`updates/044A_1`).

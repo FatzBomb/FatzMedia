@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using FatzMedia.Motion.Avalonia;
 using FatzMedia.Video.Avalonia;
 using FatzMedia.Video.Sample.Player.Shared;
 using FatzMedia.Video.Sample.Player.Shared.Hosting;
@@ -82,6 +83,18 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
         Surface.DoubleTapped += OnSurfaceDoubleTapped;
         SecondScreenBox.IsCheckedChanged += OnSecondScreenChanged;
         FullScreenButton.Click += OnFullScreenClick;
+        MotionOpenButton.Click += OnMotionOpenClick;
+        // Tunnel: the text box sees Enter first otherwise.
+        MotionSwapsBox.AddHandler(KeyDownEvent, OnMotionSwapsKeyDown, RoutingStrategies.Tunnel);
+        MotionLoopButton.IsCheckedChanged += (_, _) => Motion.IsLooping = MotionLoopButton.IsChecked == true;
+        MotionReplayButton.Click += (_, _) => Motion.Replay();
+        MotionClearButton.Click += (_, _) =>
+        {
+            Motion.Unload();
+            MotionInfo.Text = string.Empty;
+        };
+        Motion.AnimationLoaded += (_, _) => MotionInfo.Text = DescribeMotion(Motion.Animation);
+        Motion.AnimationFailed += (_, e) => MotionInfo.Text = $"Could not play {Path.GetFileName(e.Source)}: {e.Error.Message}";
         // The player owns full screen and the second screen: a double-click on the YouTube video (Windows) asks for the
         // player's own full screen (as for a normal video), and the second-screen box moves the one web view.
         WebView.DoubleClickTogglesFullScreen = false;
@@ -260,6 +273,44 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
 
     void OnFullScreenClick(object? sender, RoutedEventArgs e) => FullScreenToggleRequested?.Invoke(this, EventArgs.Empty);
 
+    async void OnMotionOpenClick(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+            return;
+
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open a Lottie animation",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("Lottie animation") { Patterns = ["*.json", "*.lottie"] }, FilePickerFileTypes.All],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path)
+            await LoadMotionAsync(path);
+    }
+
+    async void OnMotionSwapsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || Motion.Source is not { } path)
+            return;
+        e.Handled = true;
+        await LoadMotionAsync(path);
+    }
+
+    // Failures show in MotionInfo (AnimationFailed); LoadAsync never throws for a bad file.
+    Task<bool> LoadMotionAsync(string path)
+    {
+        MotionInfo.Text = $"Loading {Path.GetFileName(path)}...";
+        return Motion.LoadAsync(path, MotionText.ParsePairs(MotionSwapsBox.Text));
+    }
+
+    static string DescribeMotion(MotionAnimation? animation)
+    {
+        if (animation is null)
+            return string.Empty;
+        var keys = animation.TextKeys.Count == 0 ? "no text keys" : "text keys: " + string.Join(", ", animation.TextKeys);
+        return $"{Path.GetFileName(animation.SourcePath)}: {animation.Duration.TotalSeconds:0.##} s, {animation.Width:0}x{animation.Height:0}, {keys}";
+    }
+
     void OnPanelPointerMoved(object? sender, PointerEventArgs e)
     {
         // Window coordinates: the same for every element of this panel.
@@ -271,11 +322,12 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
     }
 
     bool IsPointerOverChrome() =>
-        TopBar.IsPointerOver || SeekRow.IsPointerOver || TransportRow.IsPointerOver || FlyoutHost.IsPointerOver;
+        TopBar.IsPointerOver || MotionRow.IsPointerOver || SeekRow.IsPointerOver || TransportRow.IsPointerOver || FlyoutHost.IsPointerOver;
 
     void ShowChrome(bool visible)
     {
         TopBar.IsVisible = visible;
+        MotionRow.IsVisible = visible;
         SeekRow.IsVisible = visible;
         TransportRow.IsVisible = visible;
         FlyoutHost.IsVisible = visible;

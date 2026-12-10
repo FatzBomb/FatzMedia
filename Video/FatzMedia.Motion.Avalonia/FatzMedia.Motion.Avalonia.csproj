@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>FatzMedia.Motion.Avalonia</PackageId>
+    <AssemblyName>FatzMedia.Motion.Avalonia</AssemblyName>
+    <RootNamespace>FatzMedia.Motion.Avalonia</RootNamespace>
+    <Description>Motion graphics for Avalonia: plays Lottie animations (.json and .lottie) on Avalonia's render thread with a see-through background, so they layer over FatzMedia video or anything else. Text can be swapped per play. Independent of the media engine.</Description>
+    <PackageProjectUrl>https://github.com/FatzBomb/FatzMedia</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.4" />
+    <!-- Skia drawing: MotionView draws through Avalonia's Skia canvas (ISkiaSharpApiLeaseFeature). -->
+    <PackageReference Include="Avalonia.Skia" Version="12.1.4" />
+    <!-- The Lottie player (MIT, from the SkiaSharp team). Managed only: its native code is part of the libSkiaSharp
+         that Avalonia.Skia already brings. Keep it on the SkiaSharp version Avalonia.Skia uses (3.119.4 for Avalonia
+         12.1.4), or the managed and native halves stop matching. -->
+    <PackageReference Include="SkiaSharp.Skottie" Version="3.119.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FatzMedia.Motion.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>
