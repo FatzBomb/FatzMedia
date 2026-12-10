@@ -1,6 +1,5 @@
 using FatzMedia.Video.Core.Abstractions;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>Stable identity and content information for a loaded media source.</summary>

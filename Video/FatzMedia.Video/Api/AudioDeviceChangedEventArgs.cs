@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 using FatzMedia.Video.Core.Abstractions;
 
 namespace FatzMedia.Video;

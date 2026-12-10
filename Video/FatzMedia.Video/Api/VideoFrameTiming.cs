@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>How the video presentation loop decides when each decoded frame is shown (Stage 017A).</summary>

@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>Outcome of locating and loading one native library at startup.</summary>

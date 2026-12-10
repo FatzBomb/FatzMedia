@@ -1,4 +1,3 @@
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>What audio does during an interactive scrub (seek-bar drag).</summary>

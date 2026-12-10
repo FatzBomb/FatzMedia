@@ -1,6 +1,5 @@
 using FatzMedia.Video.Core.Abstractions;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 public sealed class MediaStateChangedEventArgs(

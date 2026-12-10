@@ -1,6 +1,6 @@
 # Engineering Issues
 
-Updated: 2026-12-03
+Updated: 2026-12-10
 
 BASS is gone (037A slice 6, 2026-11-11). Entries below that mention BASS, ManagedBass or the BASS engines describe the
 code as it was when the entry was written. The BASS-to-FatzAudio mapping lives in `Audio/docs/migration/bass.md`.
@@ -75,19 +75,19 @@ each read in the code but not reproduced (they need a smoke run or a design call
 - `NetworkReadAhead`: `_pendingSeek` cleared before the native seek ends, so a consumer can see a stale EOF in a network loop.
 - ~~`PlayerCore` async web load holds the control queue while waiting for the web view with no timeout.~~ Fixed 2026-12-03: `LoadAsync` gives up after `WebLoadTimeout` (30 s), ends the item, raises `MediaError` and frees the queue (unit test; pending owner smoke with a real web view).
 - `ReadAheadBuffer`: an inferred end-of-stream marker can stay ahead of audio packets that arrive later.
-- Avalonia `RenderThreadGpuImport` leaks an imported image or semaphore when a later import throws.
+- ~~Avalonia `RenderThreadGpuImport` leaks an imported image or semaphore when a later import throws.~~ Fixed 2026-12-10: a failed `Import` disposes what it had imported before it throws.
 - ~~`VideoAudioEngine`: the FFmpeg soundtrack path does not drain the decoder or call `FeedAudioStream.End()` at a
   non-looping EOF, so the last samples held by the tempo processor or decoder are not played.~~ Fixed 2026-12-03: at a
   non-looping EOF the engine drains the decoder and the resampler, then `IPushAudioOutput.EndOfInput()` ends the
   FatzAudio stream (pending owner smoke: a short clip with sound to its last frame, then a seek back and replay).
 - `VideoAudioEngine` rebases audio and picture to separate timeline origins, dropping an intentional offset between them.
-- `FatzAudioPushAudioOutput` applies a loudness scan of FatzAudio's default track to the track FFmpeg selected.
+- ~~`FatzAudioPushAudioOutput` applies a loudness scan of FatzAudio's default track to the track FFmpeg selected.~~ Fixed 2026-12-10: a file with more than one audio track is no longer scanned or named to FatzAudio's loudness cache by path (it keeps the running estimate), so a wrong track's loudness is never applied.
 - ~~`CdgPipeline` reports success for a standalone CD+G file when the audio engine is unavailable (placeholder draws nothing).~~ Fixed 2026-12-03: `NeedsAudioEngine` now counts standalone CD+G, so the load is rejected with `NativeLibraryMissing` like other audio loads.
 - Avalonia `FirstFrameReady` is raised before the shared-GPU import is drawn.
 - Native bootstrap: Linux keeps references of libraries loaded before a later one fails; Windows marks all seven FFmpeg
   DLLs loaded after one `av_guess_format` probe.
 - Scripts: `test-windows-native-publish.ps1` omits the FatzMedia.Audio package from its feed; `native-smoke` passes
-  when FatzAudio fails to start; `stage-natives.ps1` does not check the DLL architecture; the Linux native tests run
+  when FatzAudio fails to start; ~~`stage-natives.ps1` does not check the DLL architecture~~ (fixed 2026-12-10: it refuses a DLL that is not Windows x64); the Linux native tests run
   on every Linux machine although `NATIVE_DEPENDENCIES.md` says they skip without the library.
 
 ### ENG-065 - A chosen output device does not get the sound back when it is plugged in again (fixed, pending owner smoke)

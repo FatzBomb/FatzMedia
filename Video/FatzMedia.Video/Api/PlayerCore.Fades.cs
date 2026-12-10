@@ -1,7 +1,6 @@
 using FatzMedia.Video.Core.Abstractions;
 using FatzMedia.Video.Core.Audio.Fade;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>

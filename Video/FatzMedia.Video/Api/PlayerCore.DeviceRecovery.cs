@@ -3,7 +3,6 @@ using FatzMedia.Video.Controllers;
 using FatzMedia.Video.Core.Abstractions;
 using FatzMedia.Video.Core.Threading;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>

@@ -1,6 +1,5 @@
 using FatzMedia.Video.Core.Threading;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 public partial class PlayerCore

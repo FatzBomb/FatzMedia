@@ -9,7 +9,6 @@ using FatzMedia.Video.Core.Threading;
 using FatzMedia.Video.Pipeline;
 using Microsoft.Extensions.DependencyInjection;
 
-#pragma warning disable IDE0130
 namespace FatzMedia.Video;
 
 /// <summary>
