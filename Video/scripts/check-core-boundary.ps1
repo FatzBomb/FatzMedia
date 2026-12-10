@@ -89,6 +89,12 @@ $projectReferences = @{
     'FatzMedia.Video.WebView2.Avalonia\FatzMedia.Video.WebView2.Avalonia.csproj' = @(
         '..\FatzMedia.Video\FatzMedia.Video.csproj'
     )
+    # 064A: motion graphics (Lottie) are their own package, independent of the engine: no project references.
+    # They layer over video because both are controls in the same window.
+    'FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj' = @()
+    'FatzMedia.Motion.Avalonia.Tests\FatzMedia.Motion.Avalonia.Tests.csproj' = @(
+        '..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj'
+    )
     'FatzMedia.Video.WinForms\FatzMedia.Video.WinForms.csproj' = @(
         '..\FatzMedia.Video\FatzMedia.Video.csproj'
     )
@@ -110,7 +116,8 @@ $projectReferences = @{
         '..\FatzMedia.Video.WebView2.Avalonia\FatzMedia.Video.WebView2.Avalonia.csproj',
         '..\FatzMedia.Video.Windows\FatzMedia.Video.Windows.csproj',
         '..\FatzMedia.Video.Windows.Direct3D11\FatzMedia.Video.Windows.Direct3D11.csproj',
-        '..\FatzMedia.Video.Linux\FatzMedia.Video.Linux.csproj'
+        '..\FatzMedia.Video.Linux\FatzMedia.Video.Linux.csproj',
+        '..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj'
     )
     # Stage 046A slice 2: the software renderer, shown through the WinForms surface's frame sink.
     # Stage 046A slice 3: the Vulkan renderer (--renderer=vulkan) in the WPF and WinForms players too.
@@ -148,7 +155,8 @@ foreach ($relativeProjectPath in $projectReferences.Keys) {
 
     $expected = @($projectReferences[$relativeProjectPath] | Sort-Object)
     $actual = @(Get-ProjectIncludes -ProjectPath $projectPath)
-    if (Compare-Object -ReferenceObject $expected -DifferenceObject $actual) {
+    # Compare-Object cannot take an empty list: a project with no references is checked by count.
+    if ($expected.Count -ne $actual.Count -or ($expected.Count -gt 0 -and (Compare-Object -ReferenceObject $expected -DifferenceObject $actual))) {
         throw "Core boundary check failed: $relativeProjectPath has an unexpected project-reference direction."
     }
 }

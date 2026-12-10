@@ -22,6 +22,7 @@ CD+G and MIDI/KAR karaoke. Web media (YouTube links) plays through a web control
 | `FatzMedia.Video.WinForms` | WinForms adapter: HWND `MediaSurface` attached as a presentation surface (primary, or a second screen). |
 | `FatzMedia.Video.WebView2` | Web media (YouTube, stage 060A) in a Windows web view: `WebView2MediaPlayer`, the WPF `WebMediaView` and the WinForms `WebMediaControl`. Attach its player to a `PlayerCore` and `Load("https://youtu.be/...")` plays the link. See `docs/site/articles/playback/web-media.md`. |
 | `FatzMedia.Video.WebView2.Avalonia` | The same for Avalonia, on `NativeWebView` (`Avalonia.Controls.WebView`): `AvaloniaWebMediaPlayer` and `WebMediaView`. Verified on Windows only. |
+| `FatzMedia.Motion.Avalonia` | Motion graphics (stage 064A): Lottie animations (`.json`, `.lottie`) in an Avalonia control, drawn on the render thread with a see-through background so they layer over video; text swapped per play. Its own package: no engine references. |
 | `FatzMedia.Video.Sample.Player.Shared` | The test players' shared, UI-agnostic view model (`PlayerViewModel`) and command line; hosts supply UI thread, dialogs and engine. |
 | `FatzMedia.Video.Sample.Player` | WPF test player: exercises the Core engine through the WPF adapter. |
 | `FatzMedia.Video.Sample.Player.Avalonia` | Cross-platform (Windows + Linux) Avalonia test player: software, Vulkan or Direct3D11 renderer, 1-4 players side by side with CPU/memory/fps status lines. |

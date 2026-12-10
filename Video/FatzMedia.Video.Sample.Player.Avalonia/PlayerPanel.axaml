@@ -3,6 +3,7 @@
              xmlns:fbm="clr-namespace:FatzMedia.Video.Avalonia;assembly=FatzMedia.Video.Avalonia"
              xmlns:vm="clr-namespace:FatzMedia.Video.Sample.Player.Shared.ViewModels;assembly=FatzMedia.Video.Sample.Player.Shared"
              xmlns:web="clr-namespace:FatzMedia.Video.WebView2.Avalonia;assembly=FatzMedia.Video.WebView2.Avalonia"
+             xmlns:motion="clr-namespace:FatzMedia.Motion.Avalonia;assembly=FatzMedia.Motion.Avalonia"
              xmlns:local="clr-namespace:FatzMedia.Video.Sample.Player.Avalonia"
              x:Class="FatzMedia.Video.Sample.Player.Avalonia.PlayerPanel"
              x:DataType="vm:PlayerViewModel">
@@ -57,6 +58,16 @@
         </TextBox>
         <Button Grid.Column="3" Content="URL..." Command="{Binding OpenUrlCommand}" ToolTip.Tip="Load the URL as the current item" />
       </Grid>
+      <!-- Motion graphics (stage 064A): a Lottie animation over the picture, from FatzMedia.Motion.Avalonia. -->
+      <WrapPanel x:Name="MotionRow" ItemSpacing="6" LineSpacing="4">
+        <Button x:Name="MotionOpenButton" Classes="small" Content="Motion..." ToolTip.Tip="Open a Lottie animation (.json or .lottie) to play over the picture" />
+        <TextBox x:Name="MotionSwapsBox" Width="260" PlaceholderText="Text: Cat1=Movies; Team=Quiz Kids"
+                 ToolTip.Tip="Words for the animation's text, as key=value pairs separated by ';' (a text layer's name, or a {placeholder} in its text). Enter reloads with them." />
+        <ToggleButton x:Name="MotionLoopButton" Classes="small" Content="Loop" ToolTip.Tip="Loop the animation (off: it plays once and holds its last picture)" />
+        <Button x:Name="MotionReplayButton" Classes="small" Content="Replay" ToolTip.Tip="Play the animation again from the start" />
+        <Button x:Name="MotionClearButton" Classes="small" Content="Clear" ToolTip.Tip="Remove the animation" />
+        <TextBlock x:Name="MotionInfo" Classes="value" MaxWidth="460" TextTrimming="CharacterEllipsis" />
+      </WrapPanel>
       <!-- A load, a transport change or a mode switch is running. -->
       <Grid x:Name="BusyRow" ColumnDefinitions="Auto,*" ColumnSpacing="8">
         <Grid.IsVisible>
@@ -75,6 +86,8 @@
       <Border x:Name="SurfaceHost" Grid.Row="1" Background="Black" MinHeight="80">
         <Grid>
           <fbm:MediaSurface x:Name="Surface" Player="{Binding Player}" VideoDisplayMode="{Binding VideoDisplayMode}" />
+          <!-- Draws only the animation: the video shows through everywhere else. Clicks go to the surface. -->
+          <motion:MotionView x:Name="Motion" IsHitTestVisible="False" />
           <web:WebMediaView x:Name="WebView" IsVisible="False" />
         </Grid>
       </Border>
