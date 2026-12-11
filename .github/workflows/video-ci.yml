@@ -80,7 +80,7 @@ jobs:
           dotnet pack FatzMedia.Video.sln -c Release --no-build --no-restore -o "$env:RUNNER_TEMP/pack-check"
           $packages = @(Get-ChildItem "$env:RUNNER_TEMP/pack-check" -Filter *.nupkg | Where-Object { $_.Name -notlike '*.symbols.nupkg' })
           Write-Host "$($packages.Count) packages: $($packages.Name -join ', ')"
-          if ($packages.Count -ne 14) { throw "Expected 14 packages (one per packable project), got $($packages.Count). Update this number when a package is added or removed." }
+          if ($packages.Count -ne 15) { throw "Expected 15 packages (one per packable project), got $($packages.Count). Update this number when a package is added or removed." }
 
       - name: Core boundary check
         shell: pwsh
@@ -142,6 +142,7 @@ jobs:
           dotnet build FatzMedia.Video.Avalonia.Tests/FatzMedia.Video.Avalonia.Tests.csproj -c Release
           dotnet build FatzMedia.Video.Sample.Player.Avalonia/FatzMedia.Video.Sample.Player.Avalonia.csproj -c Release -f net10.0
           dotnet build FatzMedia.Motion.Avalonia.Tests/FatzMedia.Motion.Avalonia.Tests.csproj -c Release
+          dotnet build FatzMedia.Backdrops.Avalonia.Tests/FatzMedia.Backdrops.Avalonia.Tests.csproj -c Release
 
       - name: Portable tests
         run: dotnet test FatzMedia.Video.Portable.Tests/FatzMedia.Video.Portable.Tests.csproj -c Release --no-build
@@ -157,3 +158,6 @@ jobs:
 
       - name: Motion graphics tests (Lottie, headless)
         run: dotnet test FatzMedia.Motion.Avalonia.Tests/FatzMedia.Motion.Avalonia.Tests.csproj -c Release --no-build
+
+      - name: Backdrop tests (Skia shaders, headless)
+        run: dotnet test FatzMedia.Backdrops.Avalonia.Tests/FatzMedia.Backdrops.Avalonia.Tests.csproj -c Release --no-build
