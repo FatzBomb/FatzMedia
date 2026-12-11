@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 using Avalonia.Skia;
@@ -20,6 +22,10 @@ sealed record ReleaseRendererMessage(BackdropRenderer Renderer);
 /// </summary>
 sealed class BackdropVisualHandler : CompositionCustomVisualHandler
 {
+    /// <summary>Each frame's processor time, for an app's performance log (<see cref="BackdropView.MeterName"/>); free while nobody listens.</summary>
+    static readonly Histogram<double> FrameMilliseconds =
+        new Meter(BackdropView.MeterName).CreateHistogram<double>(BackdropView.FrameTimeInstrument, "ms", "Processor time of one backdrop frame");
+
     BackdropState? _state;
     double _time;
     TimeSpan _lastFrame;
@@ -62,6 +68,7 @@ sealed class BackdropVisualHandler : CompositionCustomVisualHandler
             return;
 
         Advance();
+        var started = Stopwatch.GetTimestamp();
         using var lease = leaseFeature.Lease();
         var canvas = lease.SkCanvas;
         var saved = canvas.Save();
@@ -82,6 +89,7 @@ sealed class BackdropVisualHandler : CompositionCustomVisualHandler
         finally
         {
             canvas.RestoreToCount(saved);
+            FrameMilliseconds.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
 

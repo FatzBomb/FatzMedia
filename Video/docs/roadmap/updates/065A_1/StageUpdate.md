@@ -14,7 +14,7 @@ Status: implemented; tested headless on Windows, pending the owner's manual smok
     feeding a uniform the shader lacks or of the wrong type, a uniform with no value, `uniform shader` children), draws a
     frame at a time (`size`, `time` wrapped at an hour, colours as rgb, numbers), or the first colour when it cannot;
     a second `Render` works out at `MaxDrawnWidth` and stretches on wider screens (the TriviaBomb curtain's way).
-  - `BackdropView`: `Source` (file, loaded on a background thread; `BackdropLoaded`, `BackdropFailed`), `Backdrop`
+  - `BackdropView`: frame times on the meter `FatzMedia.Backdrops` (`backdrop.ms`); `Source` (file, loaded on a background thread; `BackdropLoaded`, `BackdropFailed`), `Backdrop`
     (live changes), `IsPaused`, `Renderer`, `Problems`, `LoadAsync`. Draws on the render thread with its own time
     (speed scales each step), the parents' opacity applied; released on leaving the window, made again on return.
 - `check-core-boundary.ps1`: the two projects (the package with no references). CI: 15 packages; the Linux job builds

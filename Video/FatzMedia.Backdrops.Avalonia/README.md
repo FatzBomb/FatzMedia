@@ -9,6 +9,8 @@ never uses it never loads it.
 - Drawing: on Avalonia's render thread (a composition custom visual), so a backdrop keeps moving while the UI thread is
   busy. The parents' opacity is applied, so it fades with its screen. A soft backdrop can be worked out at a smaller
   width (`maxDrawnWidth`) and stretched to fit a big screen.
+- Frame times: each frame's processor time goes to the histogram `backdrop.ms` on the meter `FatzMedia.Backdrops`
+  (`System.Diagnostics.Metrics`; free while nothing listens), for an app's performance log.
 - Skia's shader language (SkSL) only, through `Avalonia.Skia`'s own libSkiaSharp: no new native library.
 
 ## Using it

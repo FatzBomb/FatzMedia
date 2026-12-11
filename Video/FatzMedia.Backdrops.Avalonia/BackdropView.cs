@@ -19,6 +19,12 @@ namespace FatzMedia.Backdrops.Avalonia;
 /// </remarks>
 public class BackdropView : Control
 {
+    /// <summary>The <see cref="System.Diagnostics.Metrics.Meter"/> every view reports its frame times to.</summary>
+    public const string MeterName = "FatzMedia.Backdrops";
+
+    /// <summary>The histogram (milliseconds of processor time per frame drawn) on <see cref="MeterName"/>.</summary>
+    public const string FrameTimeInstrument = "backdrop.ms";
+
     /// <summary>The backdrop file (<c>.backdrop</c>); null leaves <see cref="Backdrop"/> as it is.</summary>
     public static readonly StyledProperty<string?> SourceProperty =
         AvaloniaProperty.Register<BackdropView, string?>(nameof(Source));
