@@ -60,6 +60,11 @@ Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manua
   Slice 1 (`MotionAnimation`, `MotionText`, `MotionView`, samples, the Avalonia test player's Motion row) is
   implemented, pending manual smoke (`updates/064A_1`).
 
+- `active/065A_ACTIVE_DrawnBackdrops.md` - drawn backdrops (owner 2026-12-11): moving backgrounds made by a Skia shader,
+  saved as `.backdrop` files and shown where a looping background video would go, in their own package
+  `FatzMedia.Backdrops.Avalonia` (no engine references, no new package). Slice 1 (`Backdrop`, `BackdropFile`,
+  `BackdropRenderer`, `BackdropView`, tests) is implemented, pending manual smoke through TriviaBomb (`updates/065A_1`).
+
 - `active/044A_ACTIVE_TestPlayerParity.md` - the WPF, Avalonia and WinForms test players on one
   shared view model (`FatzMedia.Video.Sample.Player.Shared`), at feature parity with the WPF
   player, with a shared command line; slice 1 owner smoke passed 2026-10-26 (`updates/044A_1`).

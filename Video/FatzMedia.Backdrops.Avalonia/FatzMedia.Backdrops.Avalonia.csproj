@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>FatzMedia.Backdrops.Avalonia</PackageId>
+    <AssemblyName>FatzMedia.Backdrops.Avalonia</AssemblyName>
+    <RootNamespace>FatzMedia.Backdrops.Avalonia</RootNamespace>
+    <Description>Drawn backdrops for Avalonia: a backdrop file (.backdrop) holds a Skia shader with its colours, numbers and speed, and plays as a moving background on Avalonia's render thread, in place of a looping video. Independent of the media engine.</Description>
+    <PackageProjectUrl>https://github.com/FatzBomb/FatzMedia</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.4" />
+    <!-- Skia drawing: BackdropView draws through Avalonia's Skia canvas (ISkiaSharpApiLeaseFeature); the shaders are
+         Skia runtime effects (SkSL), part of the libSkiaSharp Avalonia.Skia already brings. -->
+    <PackageReference Include="Avalonia.Skia" Version="12.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FatzMedia.Backdrops.Avalonia.Tests" />
+  </ItemGroup>
+
+</Project>
