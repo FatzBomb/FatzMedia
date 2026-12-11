@@ -30,7 +30,7 @@ public sealed class BackdropFileTests
     [Fact]
     public void SaveThenLoad_GivesTheSameBackdrop_AndLeavesNoPartFile()
     {
-        var folder = Directory.CreateTempSubdirectory("backdrop-test-");
+        var folder = Scratch.Folder();
         try
         {
             var path = Path.Combine(folder.FullName, "curtain" + BackdropFile.Extension);
@@ -112,6 +112,16 @@ public sealed class BackdropFileTests
             zip.CreateEntry("readme.txt");
         otherZip.Position = 0;
         Assert.Contains("backdrop.json", Assert.Throws<InvalidDataException>(() => BackdropFile.Read(otherZip)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHugePart_IsRefused()
+    {
+        using var stream = new MemoryStream();
+        BackdropFile.Write(Full with { Shader = new string(' ', (1024 * 1024) + 1) }, stream);
+        stream.Position = 0;
+
+        Assert.Contains("too large", Assert.Throws<InvalidDataException>(() => BackdropFile.Read(stream)).Message, StringComparison.Ordinal);
     }
 
     [Theory]

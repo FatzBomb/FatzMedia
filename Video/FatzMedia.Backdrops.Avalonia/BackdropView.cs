@@ -121,12 +121,14 @@ public class BackdropView : Control
     {
         var visual = _visual;
         _visual = null;
-        if (visual is not null && Renderer is { } renderer)
+        var renderer = Renderer;
+        Renderer = null;
+        // Stop the render thread using the renderer first, then release it (a draw in between would rebuild its picture).
+        visual?.SendHandlerMessage(new BackdropState(null, false));
+        if (visual is not null && renderer is not null)
             visual.SendHandlerMessage(new ReleaseRendererMessage(renderer));
         else
-            Renderer?.Dispose();
-        Renderer = null;
-        visual?.SendHandlerMessage(new BackdropState(null, false));
+            renderer?.Dispose();
         ElementComposition.SetElementChildVisual(this, null);
         base.OnDetachedFromVisualTree(e);
     }

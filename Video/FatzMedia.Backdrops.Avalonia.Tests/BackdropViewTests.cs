@@ -44,7 +44,7 @@ public sealed class BackdropViewTests
     [AvaloniaFact]
     public void AFile_LoadsAndShows()
     {
-        var folder = Directory.CreateTempSubdirectory("backdrop-view-");
+        var folder = Scratch.Folder();
         try
         {
             var path = Path.Combine(folder.FullName, "blue.backdrop");
@@ -79,7 +79,7 @@ public sealed class BackdropViewTests
         BackdropFailedEventArgs? failure = null;
         view.BackdropFailed += (_, e) => failure = e;
 
-        Assert.False(Wait(view.LoadAsync(Path.Combine(Path.GetTempPath(), "no-such-backdrop.backdrop"))));
+        Assert.False(Wait(view.LoadAsync(Path.Combine(AppContext.BaseDirectory, "no-such-backdrop.backdrop"))));
 
         Assert.NotNull(failure);
         Assert.IsType<FileNotFoundException>(failure.Error);

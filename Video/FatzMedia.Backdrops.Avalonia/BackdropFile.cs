@@ -37,6 +37,9 @@ public static class BackdropFile
     const string SettingsEntry = "backdrop.json";
     const string ShaderEntry = "shader.sksl";
 
+    /// <summary>The most text either part may hold: far above any real backdrop, so a damaged or hostile file cannot fill memory.</summary>
+    const int MaxPartLength = 1024 * 1024;
+
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>Whether a path names a backdrop file (by its extension), so a player can hand it to a <see cref="BackdropView"/>.</summary>
@@ -143,9 +146,17 @@ public static class BackdropFile
         ArgumentNullException.ThrowIfNull(backdrop);
         // Written beside it first, so a failed write never leaves half a file in its place.
         var temporary = path + ".saving";
-        using (var stream = File.Create(temporary))
-            Write(backdrop, stream);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            using (var stream = File.Create(temporary))
+                Write(backdrop, stream);
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
     }
 
     /// <summary>Writes a backdrop as a <c>.backdrop</c> file into a stream.</summary>
@@ -227,8 +238,14 @@ public static class BackdropFile
     static string ReadEntry(ZipArchive zip, string name)
     {
         var entry = zip.GetEntry(name) ?? throw new InvalidDataException($"This is not a backdrop file (it has no {name}).");
+        if (entry.Length > MaxPartLength)
+            throw new InvalidDataException($"This backdrop's {name} is too large to be a backdrop.");
         using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
-        return reader.ReadToEnd();
+        var buffer = new char[MaxPartLength + 1];
+        var length = reader.ReadBlock(buffer, 0, buffer.Length);
+        if (length > MaxPartLength)
+            throw new InvalidDataException($"This backdrop's {name} is too large to be a backdrop.");
+        return new string(buffer, 0, length);
     }
 
     static void WriteEntry(ZipArchive zip, string name, string text)

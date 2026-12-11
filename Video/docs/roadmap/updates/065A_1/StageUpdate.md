@@ -21,8 +21,8 @@ Status: implemented; tested headless on Windows, pending the owner's manual smok
   and runs the backdrop tests. Both solutions list the projects.
 
 ## Tests
-`FatzMedia.Backdrops.Avalonia.Tests` (36): the file (round trip through a stream and a file, the zip's two parts,
-defaults, nine kinds of damaged settings, not a zip, a zip with no settings, `IsBackdrop`, `WithColour` / `WithNumber`),
+`FatzMedia.Backdrops.Avalonia.Tests` (37): the file (round trip through a stream and a file, the zip's two parts,
+defaults, nine kinds of damaged settings, a part too large, not a zip, a zip with no settings, `IsBackdrop`, `WithColour` / `WithNumber`),
 the renderer offscreen (a colour, the size, a number and time reaching the shader, the hour wrap, still backdrops, a
 shader that does not compile, settings that do not fit, the stretch on a wide screen), and the view in a headless window
 (drawn on the render thread, a live change, a file loaded and shown, a missing file, a broken backdrop shown in its
