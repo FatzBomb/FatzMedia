@@ -3,7 +3,7 @@
 Updated: 2026-12-10
 
 BASS is gone (037A slice 6, 2026-11-11). Entries below that mention BASS, ManagedBass or the BASS engines describe the
-code as it was when the entry was written. The BASS-to-FatzAudio mapping lives in `Audio/docs/migration/bass.md`.
+code as it was when the entry was written.
 
 This register tracks verified engineering follow-ups that are not product-feature
 stages. Items remain here until fixed, deliberately accepted, or promoted into a

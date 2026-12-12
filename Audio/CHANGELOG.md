@@ -102,7 +102,7 @@ rule has not started yet: everything listed here, breaking changes included, wil
   New last field `fa_open_options.dsd_rate` (.NET `StreamOptions.DsdRate`) picks 44.1, 88.2, 176.4 or 352.8 kHz. Tags: the
   ID3v2 tag of DSF and DSDIFF files and DSDIFF `DITI`/`DIAR` (`FA_TAG_FORMAT_DSDIFF`, .NET `TagFormat.Dsdiff`). DST-compressed
   DSDIFF is recognised and returns `FA_ERROR_UNSUPPORTED_FORMAT` (tags give its details with `can_decode` 0). Raw DSD and
-  DoP output are not provided. ([DSD](docs/features/streams.md#dsd-dsf-and-dsdiff), [bassdsd](docs/migration/bass.md#bassdsd-dsd-dsf-and-dsdiff))
+  DoP output are not provided. ([DSD](docs/features/streams.md#dsd-dsf-and-dsdiff))
 - The NuGet package now carries `win-arm64`, `linux-arm64`, `osx` (universal arm64 and x86_64), `android-arm64`, `android-x64` and an iOS xcframework (added to iOS projects automatically), besides `win-x64` and `linux-x64`.
 - Pause and resume no longer click: pause fades the stream out over 1.5 ms before it pauses, and play after a pause fades it
   in over 1.5 ms (`FA_ENGINE_NO_DECLICK` turns it off). Sine tones measured 0.35 to 0.5 before, 0.01 now.
