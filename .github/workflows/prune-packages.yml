@@ -1,12 +1,14 @@
 name: prune-packages
 
 # Deletes old ci builds of the FatzMedia NuGet packages, keeping the newest 10 and every version an app pins
-# (NUGET.md, "Cleaning up old versions"). The weekly run only lists what it would delete until the repository
-# variable PRUNE_PACKAGES is set to "delete".
+# (NUGET.md, "Cleaning up old versions"). Run by hand only, for now.
 
 on:
-  schedule:
-    - cron: '17 9 * * 0' # Sundays
+  # The weekly run is switched off: these packages are public, so old versions cost nothing, and it is not yet settled
+  # how it should read the apps' pins. Turn it back on once private packages are published and that is decided. A
+  # scheduled run only lists what it would delete until the repository variable PRUNE_PACKAGES is set to "delete".
+  # schedule:
+  #   - cron: '17 9 * * 0' # Sundays
   workflow_dispatch:
     inputs:
       dry_run:
