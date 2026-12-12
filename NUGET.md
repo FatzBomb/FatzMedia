@@ -65,11 +65,14 @@ In GitHub Actions the same variable comes from a repository secret of the same n
 ## Cleaning up old versions
 
 Every merge publishes a `ci` build, so they pile up. The `prune-packages` workflow runs on Sundays and can be run
-by hand. For each package it keeps:
+by hand. It keeps:
 
-- the newest 10 `ci` builds,
+- the newest 10 `ci` builds of each package, and that version of every other package too, because the packages depend
+  on each other at the same number,
 - every version that KaMuJo or TriviaBomb pins on `main`,
 - everything that is not a `ci` build (stable and `rc` versions).
+
+One run deletes at most 400 versions, to stay within GitHub's limits; the rest go in later runs.
 
 It reads the pins when it runs. If it cannot read one, it deletes nothing. A new app that uses these packages has to
 be added to the workflow, or its pin is not protected.
