@@ -93,13 +93,15 @@ static class NativeLoader
     internal static nint LibraryHandle() => Resolve("fatzaudio", typeof(NativeLoader).Assembly, null);
 
     /// <summary>The names of the <c>fa_*</c> functions declared in <see cref="NativeMethods"/> that the library at <paramref name="handle"/> does not export.</summary>
-    internal static List<string> MissingFunctions(nint handle)
+    internal static List<string> MissingFunctions(nint handle) => MissingFunctions(name => NativeLibrary.TryGetExport(handle, name, out _));
+
+    /// <summary>The names of the declared <c>fa_*</c> functions for which <paramref name="exported"/> says no, sorted, each once.</summary>
+    internal static List<string> MissingFunctions(Func<string, bool> exported)
     {
         var missing = new List<string>();
         foreach (var m in typeof(NativeMethods).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
         {
-            if (m.Name.StartsWith("fa_", StringComparison.Ordinal) && !NativeLibrary.TryGetExport(handle, m.Name, out _)
-                && !missing.Contains(m.Name))
+            if (m.Name.StartsWith("fa_", StringComparison.Ordinal) && !exported(m.Name) && !missing.Contains(m.Name))
                 missing.Add(m.Name);
         }
         missing.Sort(StringComparer.Ordinal);

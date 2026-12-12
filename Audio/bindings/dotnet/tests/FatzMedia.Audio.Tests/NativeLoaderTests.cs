@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using FatzMedia.Audio.Native;
 using Xunit;
 
@@ -17,13 +16,20 @@ public class NativeLoaderTests
     }
 
     [Fact]
-    public void AnotherLibrary_ListsTheFunctionsItLacks()
+    public void ALibraryWithoutTheFunctions_ListsThem()
     {
-        // The test program itself has no fa_* functions: every declared one is reported, sorted, once.
-        var missing = NativeLoader.MissingFunctions(NativeLibrary.GetMainProgramHandle());
+        // Nothing exported: every declared function is reported, sorted, once.
+        var missing = NativeLoader.MissingFunctions(_ => false);
         Assert.Contains("fa_version", missing);
         Assert.Contains("fa_stream_set_mpx", missing);
         Assert.Equal(missing.OrderBy(n => n, StringComparer.Ordinal), missing);
         Assert.Equal(missing.Count, missing.Distinct().Count());
+    }
+
+    [Fact]
+    public void AnOlderLibrary_ListsOnlyTheFunctionItLacks()
+    {
+        // A library built before fa_stream_set_mpx existed: everything else is there.
+        Assert.Equal(["fa_stream_set_mpx"], NativeLoader.MissingFunctions(name => name != "fa_stream_set_mpx"));
     }
 }
