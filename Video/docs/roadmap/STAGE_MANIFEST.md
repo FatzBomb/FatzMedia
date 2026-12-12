@@ -64,6 +64,8 @@ Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manua
   saved as `.backdrop` files and shown where a looping background video would go, in their own package
   `FatzMedia.Backdrops.Avalonia` (no engine references, no new package). Slice 1 (`Backdrop`, `BackdropFile`,
   `BackdropRenderer`, `BackdropView`, tests) is implemented, pending manual smoke through TriviaBomb (`updates/065A_1`).
+  Slice 2, screen backgrounds (`FatzMedia.Backgrounds`: a video, picture, colour, backdrop or layers with colour controls,
+  as JSON; `BackgroundView` draws them), is implemented, pending manual smoke through TriviaBomb (`updates/065A_2`).
 
 - `active/044A_ACTIVE_TestPlayerParity.md` - the WPF, Avalonia and WinForms test players on one
   shared view model (`FatzMedia.Video.Sample.Player.Shared`), at feature parity with the WPF

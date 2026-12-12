@@ -19,9 +19,19 @@ kilobytes, any screen size).
 - Not in scope now: pictures inside a backdrop (TrikWorx's painted backgrounds with moving light), colour effects
   (cycle, rainbow, wave: one layer over any backdrop, when the apps' colour-effect settings are built), the engine's
   colour adjustments (hue, brightness, ...) on backdrops, a Backdrop row in the test players.
+- **Screen backgrounds** (owner 2026-12-12, slice 2): every screen of an app has its own background, which can be a
+  video, a picture, a colour, a drawn backdrop or layers of them, each with colour controls (hue, saturation,
+  brightness); a backdrop also has its own settings, changed per background (the app's Edit). The description is
+  plain data in its own package, `FatzMedia.Backgrounds` (no references, so an app's storage code keeps it in its theme
+  and game files), and `BackgroundView` in the backdrops package draws every kind but video, which the app plays with
+  its FatzMedia.Video player (the same colour controls map onto `BaseVisualTransform`).
 
 ## Slices
 - **Slice 1 (implemented, pending manual smoke):** `Backdrop`, `BackdropFile`, `BackdropRenderer` (compile once per
   shader, check settings against the shader, draw offscreen or stretched for wide screens), the `BackdropView` control,
   tests. `updates/065A_1/StageUpdate.md`.
-- Next, as the apps need them: colour effects, pictures inside a backdrop, a Backdrop row in the Avalonia test player.
+- **Slice 2 (implemented, pending manual smoke):** `FatzMedia.Backgrounds` (`Background`, `BackgroundKind`,
+  `ColourAdjust`, `BackdropSettings`, `ColourCode`, `BackgroundJson`), `BackdropChanges`, `BackgroundView`, tests.
+  `updates/065A_2/StageUpdate.md`.
+- Next, as the apps need them: colour effects, pictures inside a backdrop and a layered-scene type (TrikWorx's 250
+  scenes as the test set; owner approved 2026-12-11), video as a layer, a Backdrop row in the Avalonia test player.

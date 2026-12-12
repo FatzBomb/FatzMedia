@@ -80,7 +80,7 @@ jobs:
           dotnet pack FatzMedia.Video.sln -c Release --no-build --no-restore -o "$env:RUNNER_TEMP/pack-check"
           $packages = @(Get-ChildItem "$env:RUNNER_TEMP/pack-check" -Filter *.nupkg | Where-Object { $_.Name -notlike '*.symbols.nupkg' })
           Write-Host "$($packages.Count) packages: $($packages.Name -join ', ')"
-          if ($packages.Count -ne 15) { throw "Expected 15 packages (one per packable project), got $($packages.Count). Update this number when a package is added or removed." }
+          if ($packages.Count -ne 16) { throw "Expected 16 packages (one per packable project), got $($packages.Count). Update this number when a package is added or removed." }
 
       - name: Core boundary check
         shell: pwsh
