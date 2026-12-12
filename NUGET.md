@@ -60,7 +60,7 @@ The Audio and Video packages of one run always share the number, and the run che
    `Directory.Build.props`): `<PackageReference Include="FatzMedia.Video" Version="$(FatzMediaVersion)" />`.
    To move to a newer FatzMedia, change that one number.
 
-In GitHub Actions the same variable comes from a repository secret of the same name.
+In GitHub Actions the same variable comes from a repository secret of the same name (the run's own token gets 403 on these packages): add it under the repo's Settings > Secrets and variables > Actions. The token is a classic personal access token with only `read:packages`; make it at <https://github.com/settings/tokens/new?scopes=read:packages&description=FatzMedia%20packages>.
 
 ## Testing a FatzMedia change in an app before it is published
 
