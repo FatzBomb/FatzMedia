@@ -9,6 +9,14 @@ them, and it probes and decodes media in-process through the FFmpeg DLLs.
 BASS was removed in 037A (2026-11): audio is FatzAudio, built from `Audio\` in this repo, so neither
 hosts nor end users need BASS DLLs or a BASS licence.
 
+## Update 2026-12-12: FFmpeg now comes with the package
+
+`FatzMedia.Video.Windows` depends on `TqkLibrary.FFmpeg.Lgpl3.Native.Win.x64` 9.0.2, an LGPL v3 build, so a host that
+references it gets the seven FFmpeg DLLs in `runtimes\win-x64\native` automatically, and `fatzaudio.dll` comes with
+`FatzMedia.Audio`. What a shipping app must do for the LGPL is in [FFMPEG_LGPL.md](FFMPEG_LGPL.md). The sections
+below describe the older host-supplied model, which still applies to the Linux package and to building from source
+(the stable folder and `stage-natives.ps1`); the DLLs there must also be an LGPL build before an app ships them.
+
 ## Responsibility
 
 `FatzMedia.Video` packages do not contain FFmpeg native binaries. The host developer is responsible for

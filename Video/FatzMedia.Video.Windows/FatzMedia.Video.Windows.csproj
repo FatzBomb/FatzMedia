@@ -31,6 +31,9 @@
   <ItemGroup>
     <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <!-- The FFmpeg 9.0.2 DLLs, an LGPL v3 build (built without GPL and nonfree options; every DLL reports "LGPL version 3 or later"), so they
+         travel with the package into runtimes/win-x64/native of the app, where the loader looks (docs/FFMPEG_LGPL.md). -->
+    <PackageReference Include="TqkLibrary.FFmpeg.Lgpl3.Native.Win.x64" Version="9.0.2" />
   </ItemGroup>
 
   <ItemGroup>

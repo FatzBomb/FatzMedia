@@ -29,6 +29,11 @@ rule has not started yet: everything listed here, breaking changes included, wil
   keep their names.
 - .NET: `FatzAudioException` is now `AudioException`.
 
+### Added
+
+- .NET: a native library that is older than the binding (the same version number, built before a function the binding calls was added) is now caught at the first call, with a plain `InvalidOperationException` that names the file and the first missing function, instead of an `EntryPointNotFoundException` at some later call. The check looks up every `fa_*` function the binding declares.
+- NuGet: every `FatzMedia.Video*` package is now published with the same version as `FatzMedia.Audio` (one number, from `FA_VERSION_*`), and depends on exactly that Audio package, so a host that takes `FatzMedia.Video` gets the matching `fatzaudio` natives with it. See [NUGET.md](../NUGET.md).
+
 ### Fixed
 
 - Mixer: two mixers loading the same stream into their decks at the same moment (a stream on no deck) could leave both decks holding it, with the stream playing through only one. The last load now wins: the stream ends up on one deck and the other deck is left empty. ([DJ mixer](docs/features/dj-mixer.md))

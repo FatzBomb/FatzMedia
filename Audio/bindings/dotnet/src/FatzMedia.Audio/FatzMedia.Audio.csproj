@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The version comes from FA_VERSION_* in the C header, the one place it is set (see CHANGELOG.md); FatzMedia.Video uses it too. -->
+  <Import Project="..\..\..\..\..\FatzMedia.Version.props" />
+
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
@@ -13,9 +16,6 @@
     <AssemblyName>FatzMedia.Audio</AssemblyName>
 
     <PackageId>FatzMedia.Audio</PackageId>
-    <!-- The version comes from FA_VERSION_* in the C header, the one place it is set (see CHANGELOG.md). -->
-    <FatzAudioHeader>$(MSBuildThisFileDirectory)../../../../include/fatzaudio/fatzaudio.h</FatzAudioHeader>
-    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(FatzAudioHeader)')), '(?m)^#define FA_VERSION_MAJOR (\d+)').Groups[1].Value).$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(FatzAudioHeader)')), '(?m)^#define FA_VERSION_MINOR (\d+)').Groups[1].Value).$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(FatzAudioHeader)')), '(?m)^#define FA_VERSION_PATCH (\d+)').Groups[1].Value)</VersionPrefix>
     <PackageReleaseNotes>See CHANGELOG.md in the repository.</PackageReleaseNotes>
     <RepositoryUrl>https://github.com/FatzBomb/FatzMedia</RepositoryUrl>
     <Authors>FatzBomb Entertainment</Authors>

@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    One version for every FatzMedia package (Audio and Video, in lock step): FA_VERSION_* in
+    Audio/include/fatzaudio/fatzaudio.h, the one place it is set. CI adds -p:VersionSuffix=ci.<n> for
+    prerelease builds (1.0.0-ci.57) and leaves it empty for a stable release (1.0.0).
+    Imported by Audio's FatzMedia.Audio.csproj and by Video/Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <FatzAudioHeader>$(MSBuildThisFileDirectory)Audio/include/fatzaudio/fatzaudio.h</FatzAudioHeader>
+    <FatzAudioHeaderText>$([System.IO.File]::ReadAllText('$(FatzAudioHeader)'))</FatzAudioHeaderText>
+    <VersionPrefix>$([System.Text.RegularExpressions.Regex]::Match($(FatzAudioHeaderText), '(?m)^#define FA_VERSION_MAJOR (\d+)').Groups[1].Value).$([System.Text.RegularExpressions.Regex]::Match($(FatzAudioHeaderText), '(?m)^#define FA_VERSION_MINOR (\d+)').Groups[1].Value).$([System.Text.RegularExpressions.Regex]::Match($(FatzAudioHeaderText), '(?m)^#define FA_VERSION_PATCH (\d+)').Groups[1].Value)</VersionPrefix>
+  </PropertyGroup>
+</Project>
