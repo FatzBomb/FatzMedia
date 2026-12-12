@@ -62,6 +62,31 @@ The Audio and Video packages of one run always share the number, and the run che
 
 In GitHub Actions the same variable comes from a repository secret of the same name (the run's own token gets 403 on these packages): add it under the repo's Settings > Secrets and variables > Actions. The token is a classic personal access token with only `read:packages`; make it at <https://github.com/settings/tokens/new?scopes=read:packages&description=FatzMedia%20packages>.
 
+## Cleaning up old versions
+
+Every merge publishes a `ci` build, so they pile up. The `prune-packages` workflow runs on Sundays and can be run
+by hand. It keeps:
+
+- the newest 10 `ci` builds of each package, and that version of every other package too, because the packages depend
+  on each other at the same number,
+- every version that KaMuJo or TriviaBomb pins on `main`,
+- everything that is not a `ci` build (stable and `rc` versions).
+
+One run deletes at most 400 versions, to stay within GitHub's limits; the rest go in later runs.
+
+It reads the pins when it runs. If it cannot read one, it deletes nothing. A new app that uses these packages has to
+be added to the workflow, or its pin is not protected.
+
+**Setup, once.** The apps are private, so the workflow needs a token that can read them: a fine-grained personal
+access token for the FatzBomb organisation, limited to the KaMuJo and TriviaBomb repositories, with only
+"Contents: Read-only". Save it in this repository under Settings > Secrets and variables > Actions as the secret
+`APP_REPOS_TOKEN`, and renew it when it expires.
+
+**Weekly deleting is off until you turn it on.** The Sunday run only lists what it would delete. To let it delete, add
+the repository variable `PRUNE_PACKAGES` with the value `delete` (same page, Variables tab). A run by hand
+(Actions > prune-packages > Run workflow) only lists unless you untick "Only list what would be deleted". GitHub can
+restore a deleted version for 30 days.
+
 ## Testing a FatzMedia change in an app before it is published
 
 The apps keep a switch: build with `-p:FatzMediaFromSource=true` and the app uses the FatzMedia folder beside it
