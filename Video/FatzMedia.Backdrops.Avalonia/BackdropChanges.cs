@@ -17,7 +17,7 @@ public static class BackdropChanges
             return backdrop;
         var result = backdrop;
         if (settings.Speed is { } speed)
-            result = result with { Speed = Math.Clamp(speed, 0, 10) };
+            result = result with { Speed = Math.Clamp(speed, 0, BackdropSettings.MaximumSpeed) };
         foreach (var (uniform, code) in settings.Colours)
         {
             if (ColourCode.TryParse(code, out var c))

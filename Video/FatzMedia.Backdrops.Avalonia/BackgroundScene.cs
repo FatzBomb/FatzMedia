@@ -10,11 +10,19 @@ namespace FatzMedia.Backdrops.Avalonia;
 /// </summary>
 sealed class BackgroundScene : IDisposable
 {
-    BackgroundScene(IReadOnlyList<SceneLayer> layers, IReadOnlyList<string> problems)
+    BackgroundScene(IReadOnlyList<SceneLayer> layers, IReadOnlyList<string> problems, double opacity = 1, SKColorFilter? filter = null)
     {
         Layers = layers;
         Problems = problems;
+        Opacity = opacity;
+        Filter = filter;
     }
+
+    /// <summary>Gets how much of the whole background shows, 0 to 1 (layers fade as one picture).</summary>
+    public double Opacity { get; }
+
+    /// <summary>Gets the whole background's colour controls, put on the layers as one picture; null for none.</summary>
+    public SKColorFilter? Filter { get; }
 
     /// <summary>Gets the layers, bottom first (one for a background that is not layered; none for a video).</summary>
     public IReadOnlyList<SceneLayer> Layers { get; }
@@ -37,22 +45,21 @@ sealed class BackgroundScene : IDisposable
         {
             if (background.Kind == BackgroundKind.Layers)
             {
-                // The whole background's colour controls and opacity go on every layer.
                 foreach (var layer in background.Layers!)
-                    Add(layer, background.Adjust, background.Opacity);
+                    Add(layer);
+                // The whole background's colour controls and opacity go on the layers drawn together.
+                return new BackgroundScene(layers, problems, Math.Clamp(background.Opacity, 0, 1), ColourFilter(background.Adjust));
             }
-            else
-            {
-                Add(background, null, 1);
-            }
+
+            Add(background);
         }
 
         return new BackgroundScene(layers, problems);
 
-        void Add(Background part, ColourAdjust? outer, double outerOpacity)
+        void Add(Background part)
         {
-            var filter = Filter(part.Adjust, outer);
-            var opacity = Math.Clamp(part.Opacity * outerOpacity, 0, 1);
+            var filter = ColourFilter(part.Adjust);
+            var opacity = Math.Clamp(part.Opacity, 0, 1);
             try
             {
                 switch (part.Kind)
@@ -62,7 +69,7 @@ sealed class BackgroundScene : IDisposable
                         break;
                     case BackgroundKind.Picture:
                         var path = resolve(part.Source);
-                        var image = SKImage.FromEncodedData(path) ?? throw new InvalidDataException("it is not a picture this program can read");
+                        var image = (File.Exists(path) ? SKImage.FromEncodedData(path) : throw new FileNotFoundException("the file is not there", path)) ?? throw new InvalidDataException("it is not a picture this program can read");
                         layers.Add(new SceneLayer(opacity, filter) { Picture = image });
                         break;
                     case BackgroundKind.Backdrop:
@@ -84,25 +91,22 @@ sealed class BackgroundScene : IDisposable
         }
     }
 
+    /// <summary>A scene that shows nothing, for a background that could not be read at all.</summary>
+    /// <param name="problem">Why, in plain words.</param>
+    /// <returns>The scene.</returns>
+    public static BackgroundScene Failed(string problem) => new([], [problem]);
+
     /// <inheritdoc />
     public void Dispose()
     {
         foreach (var layer in Layers)
             layer.Dispose();
+        Filter?.Dispose();
     }
 
-    // The colour controls of a layer and of the whole background, one after the other, as one Skia filter (null: none).
-    static SKColorFilter? Filter(ColourAdjust? inner, ColourAdjust? outer)
-    {
-        var first = inner is { IsNone: false } a ? SKColorFilter.CreateColorMatrix(a.ToColorMatrix()) : null;
-        var second = outer is { IsNone: false } b ? SKColorFilter.CreateColorMatrix(b.ToColorMatrix()) : null;
-        if (first is null || second is null)
-            return first ?? second;
-        var both = SKColorFilter.CreateCompose(second, first);
-        first.Dispose();
-        second.Dispose();
-        return both;
-    }
+    // Colour controls as a Skia filter (null: none).
+    static SKColorFilter? ColourFilter(ColourAdjust? adjust) =>
+        adjust is { IsNone: false } a ? SKColorFilter.CreateColorMatrix(a.ToColorMatrix()) : null;
 }
 
 /// <summary>One layer of a <see cref="BackgroundScene"/>: a colour, a picture or a backdrop, with its opacity and colour filter.</summary>

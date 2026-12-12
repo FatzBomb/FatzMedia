@@ -82,6 +82,16 @@ sealed class BackgroundVisualHandler : CompositionCustomVisualHandler
             var matrix = canvas.TotalMatrix;
             var deviceWidth = size.X * Math.Sqrt(((double)matrix.ScaleX * matrix.ScaleX) + ((double)matrix.SkewY * matrix.SkewY));
             var area = new SKSize((float)size.X, (float)size.Y);
+            if (scene.Opacity < 1 || scene.Filter is not null)
+            {
+                using var group = new SKPaint
+                {
+                    Color = SKColors.White.WithAlpha((byte)Math.Round(scene.Opacity * 255)),
+                    ColorFilter = scene.Filter,
+                };
+                canvas.SaveLayer(group);
+            }
+
             for (var i = 0; i < scene.Layers.Count; i++)
                 scene.Layers[i].Draw(canvas, area, deviceWidth, _times[i], lease.GrContext);
         }

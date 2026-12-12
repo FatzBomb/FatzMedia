@@ -27,17 +27,18 @@ so the background has to be data its storage code can keep.
     and pictures decoded off the UI thread, drawn on the render thread (`BackgroundScene`, `BackgroundVisualHandler`):
     a colour fills, a picture fills cropped (never stretched), a backdrop draws with its settings, layers draw bottom
     first through each one's opacity, each with its colour controls (Skia colour matrix; the whole background's
-    controls go on every layer). Each backdrop layer keeps its own time across changes. A part that cannot be shown is
+    controls and opacity go on the layers drawn together, so they fade as one picture). Each backdrop layer keeps its own time across changes. A part that cannot be shown is
     left out and named in `Problems`. A video draws nothing: the app plays it. Frame times go to the same meter and
     instrument as `BackdropView` (`FatzMedia.Backdrops`, `backdrop.ms`).
 - `check-core-boundary.ps1`: `FatzMedia.Backgrounds` (no references), the backdrops package now references it. CI: 16
   packages. Both solutions list the project.
 
 ## Tests
-`FatzMedia.Backdrops.Avalonia.Tests` (66, 29 new): the JSON (only what is set, layers, ten kinds of refused input), the
+`FatzMedia.Backdrops.Avalonia.Tests` (70, 33 new): the JSON (only what is set, layers, twelve kinds of refused input), the
 colour controls (as made, grey, darker, brighter, hue turns, clamping), colour codes, backdrop settings both ways, and
 the view headless (a colour with its controls, a picture cropped, a backdrop with the background's own settings and its
-file unchanged, layers through opacity, a missing file left out and named, a video drawing nothing).
+file unchanged, layers through opacity, layers fading as one picture, a missing file left out and named, an unexpected failure
+showing nothing and named, a video drawing nothing).
 
 ## Manual smoke (Windows)
 Through TriviaBomb, once its Settings > Theme page uses backgrounds (TriviaBomb's own PR has its steps):

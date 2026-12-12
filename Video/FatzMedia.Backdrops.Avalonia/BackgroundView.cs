@@ -114,7 +114,17 @@ public class BackgroundView : Control
         }
 
         var resolve = ResolvePath ?? (name => name);
-        var scene = await Task.Run(() => BackgroundScene.Load(background, resolve)).ConfigureAwait(true);
+        BackgroundScene scene;
+        try
+        {
+            scene = await Task.Run(() => BackgroundScene.Load(background, resolve)).ConfigureAwait(true);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Anything the expected file problems did not cover (an app's ResolvePath, a picture Skia cannot take): show
+            // nothing and say why, rather than leave the last background up with no word.
+            scene = BackgroundScene.Failed($"\"{background.Source}\" cannot be shown: {e.Message}");
+        }
         // A newer background came first, or the view left the window: this one is not wanted any more.
         if (generation != _generation || _visual is null)
         {

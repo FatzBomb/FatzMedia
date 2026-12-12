@@ -92,6 +92,41 @@ public sealed class BackgroundViewTests
     }
 
     [AvaloniaFact]
+    public void Layers_FadeAsOnePicture()
+    {
+        // Black under white, the whole at half: only the white shows, at half (not the black through it).
+        var view = new BackgroundView
+        {
+            Background = Background.Layered(Background.Colour("#000000"), Background.Colour("#FFFFFF")) with { Opacity = 0.5 },
+        };
+        var window = Show(new Panel { Background = Brushes.Black, Children = { view } }, 100, 100);
+        Wait(view.Loading);
+
+        var (b, g, r, _) = Pixel(window, 50, 50);
+        Assert.InRange(r, 126, 129);
+        Assert.Equal((r, r), (g, b));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void AnUnexpectedFailure_ShowsNothing_AndSaysWhy()
+    {
+        var view = new BackgroundView
+        {
+            ResolvePath = _ => throw new InvalidOperationException("no theme folder"),
+            Background = Background.Colour("#FF0000"),
+        };
+        var window = Show(view, 100, 100);
+        Wait(view.Loading);
+        view.Background = Background.Picture("sky.png");
+        Wait(view.Loading);
+
+        Assert.Contains(view.Problems, p => p.Contains("no theme folder", StringComparison.Ordinal));
+        Assert.NotEqual((0, 0, 255, 255), Pixel(window, 50, 50));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void AMissingFile_IsLeftOut_AndSaysWhy()
     {
         var view = new BackgroundView

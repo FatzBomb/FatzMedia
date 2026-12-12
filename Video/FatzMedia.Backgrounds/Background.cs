@@ -35,7 +35,17 @@ public sealed record Background
     public required BackgroundKind Kind { get; init; }
 
     /// <summary>Gets the colour code (<c>#RRGGBB</c>) for <see cref="BackgroundKind.Colour"/>, or the file for a picture, video or backdrop; "" for layers.</summary>
+    [JsonIgnore]
     public string Source { get; init; } = "";
+
+    // The source as JSON writes it: left out when there is none (layers).
+    [JsonInclude]
+    [JsonPropertyName("source")]
+    internal string? WrittenSource
+    {
+        get => Source.Length == 0 ? null : Source;
+        init => Source = value ?? "";
+    }
 
     /// <summary>Gets the colour controls (hue, saturation, brightness); null leaves the colours as made.</summary>
     public ColourAdjust? Adjust { get; init; }
@@ -128,6 +138,22 @@ public sealed record Background
             problems.Add($"{name} has colour controls out of range (hue -180 to 180, saturation and brightness 0 to 200).");
         if (background.Backdrop is not null && background.Kind != BackgroundKind.Backdrop)
             problems.Add($"{name} has backdrop settings but is not a backdrop.");
+        if (background.Backdrop is { } settings)
+        {
+            if (settings.Speed is { } speed && speed is not (>= 0 and <= BackdropSettings.MaximumSpeed))
+                problems.Add($"{name} has a backdrop speed outside 0 to {BackdropSettings.MaximumSpeed}.");
+            foreach (var (uniform, code) in settings.Colours)
+            {
+                if (!ColourCode.TryParse(code, out _))
+                    problems.Add($"{name}'s backdrop colour \"{uniform}\" (\"{code}\") is not a colour code (#RRGGBB).");
+            }
+
+            foreach (var (uniform, number) in settings.Numbers)
+            {
+                if (!double.IsFinite(number))
+                    problems.Add($"{name}'s backdrop number \"{uniform}\" is not a number.");
+            }
+        }
 
         switch (background.Kind)
         {
@@ -159,6 +185,9 @@ public sealed record Background
 /// <summary>A drawn backdrop's own settings, changed for one background; anything left out keeps the backdrop file's value.</summary>
 public sealed record BackdropSettings
 {
+    /// <summary>The fastest a backdrop runs: ten times as made.</summary>
+    public const double MaximumSpeed = 10;
+
     /// <summary>Gets how fast it moves (1 as made, 0 still); null keeps the file's speed.</summary>
     public double? Speed { get; init; }
 

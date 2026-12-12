@@ -32,6 +32,7 @@ public sealed class BackgroundTests
         var read = BackgroundJson.Read(BackgroundJson.Write(background));
 
         Assert.Equal(background, read);
+        Assert.DoesNotContain("\"source\":\"\"", BackgroundJson.Write(background), StringComparison.Ordinal);
         Assert.Equal(["sky.png", "stars.backdrop"], read.Layers!.Select(l => l.Source));
         Assert.Equal(0.5, read.Layers![1].Opacity);
         Assert.Equal(1, read.Layers![0].Opacity);
@@ -49,6 +50,8 @@ public sealed class BackgroundTests
     [InlineData("""{"kind":"colour","source":"#000000","adjust":{"hue":400}}""", "out of range")]
     [InlineData("""{"kind":"colour","source":"#000000","opacity":2}""", "opacity outside")]
     [InlineData("""{"kind":"picture","source":"a.png","backdrop":{"speed":2}}""", "not a backdrop")]
+    [InlineData("""{"kind":"backdrop","source":"a.backdrop","backdrop":{"speed":11}}""", "speed outside")]
+    [InlineData("""{"kind":"backdrop","source":"a.backdrop","backdrop":{"colours":{"mid":"red"}}}""", "not a colour code")]
     [InlineData("not json", "not a background")]
     public void Read_RefusesWhatIsNotAWholeBackground_SayingWhy(string json, string why)
     {
