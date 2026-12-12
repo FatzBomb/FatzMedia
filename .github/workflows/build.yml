@@ -410,7 +410,8 @@ jobs:
             name=$(basename "$f" .nupkg)
             case "$name" in *".$audio") ;; *) echo "$name does not have version $audio"; exit 1;; esac
           done
-          unzip -p nupkg/FatzMedia.Video.$audio.nupkg '*.nuspec' | grep -q "<dependency id=\"FatzMedia.Audio\" version=\"$audio\"" \
+          unzip -p nupkg/FatzMedia.Video.$audio.nupkg '*.nuspec' > video.nuspec
+          grep -q "<dependency id=\"FatzMedia.Audio\" version=\"$audio\"" video.nuspec \
             || { echo "FatzMedia.Video does not depend on FatzMedia.Audio $audio"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
