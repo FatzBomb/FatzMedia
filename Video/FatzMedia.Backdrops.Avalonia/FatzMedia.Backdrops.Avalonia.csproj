@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The background description (BackgroundView draws it): plain data, no UI. -->
+    <ProjectReference Include="..\FatzMedia.Backgrounds\FatzMedia.Backgrounds.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
   </ItemGroup>

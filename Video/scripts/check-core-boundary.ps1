@@ -95,9 +95,13 @@ $projectReferences = @{
     'FatzMedia.Motion.Avalonia.Tests\FatzMedia.Motion.Avalonia.Tests.csproj' = @(
         '..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj'
     )
-    # 065A: drawn backdrops (.backdrop files, Skia shaders) are their own package, independent of the engine: no
-    # project references. An app shows one where a looping background video would go.
-    'FatzMedia.Backdrops.Avalonia\FatzMedia.Backdrops.Avalonia.csproj' = @()
+    # 065A: drawn backdrops (.backdrop files, Skia shaders) are their own package, independent of the engine. An app
+    # shows one where a looping background video would go. Slice 2: a screen's background as data (FatzMedia.Backgrounds,
+    # no references at all, so an app's storage code can use it), drawn by the backdrops package's BackgroundView.
+    'FatzMedia.Backgrounds\FatzMedia.Backgrounds.csproj' = @()
+    'FatzMedia.Backdrops.Avalonia\FatzMedia.Backdrops.Avalonia.csproj' = @(
+        '..\FatzMedia.Backgrounds\FatzMedia.Backgrounds.csproj'
+    )
     'FatzMedia.Backdrops.Avalonia.Tests\FatzMedia.Backdrops.Avalonia.Tests.csproj' = @(
         '..\FatzMedia.Backdrops.Avalonia\FatzMedia.Backdrops.Avalonia.csproj'
     )

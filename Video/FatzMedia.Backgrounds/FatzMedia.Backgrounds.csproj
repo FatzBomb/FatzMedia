@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <PackageId>FatzMedia.Backgrounds</PackageId>
+    <AssemblyName>FatzMedia.Backgrounds</AssemblyName>
+    <RootNamespace>FatzMedia.Backgrounds</RootNamespace>
+    <Description>Screen backgrounds described as data: a video, picture, colour, drawn backdrop or layers of them, with hue, saturation and brightness controls, saved as JSON. No UI and no media engine: apps store the description and draw it with FatzMedia.Backdrops.Avalonia and FatzMedia.Video.</Description>
+    <PackageProjectUrl>https://github.com/FatzBomb/FatzMedia</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageRequireLicenseAcceptance>true</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+</Project>
