@@ -1,6 +1,5 @@
-/* Shared by fa_bench and bass_bench: a clock, peak memory, raw PCM output and the
- * one-line JSON result both tools print, so tools/bass-compare/run.py can treat
- * the two libraries exactly the same way. */
+/* Used by fa_archive_bench: a clock, peak memory, raw PCM output and the
+ * one-line JSON result the tool prints. */
 #ifndef BENCH_COMMON_H
 #define BENCH_COMMON_H
 
@@ -27,7 +26,7 @@ static inline double bench_current_kb(void)
     if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return -1;
     return (double)pmc.WorkingSetSize / 1024.0;
 }
-/* The process's peak working set since it started (fa_bench's loudness scan). */
+/* The process's peak working set since it started (a loudness scan). */
 static inline double bench_process_peak_kb(void)
 {
     PROCESS_MEMORY_COUNTERS pmc;
@@ -135,7 +134,7 @@ static inline void bench_sleep_ms(double ms)
 }
 
 /* The play commands print the time of every call they make on bench_now_ms's
- * clock, which loop_rec stamps its recording with too. */
+ * clock. */
 static inline void bench_print_times(const char* key, const double* t, int n)
 {
     int i;

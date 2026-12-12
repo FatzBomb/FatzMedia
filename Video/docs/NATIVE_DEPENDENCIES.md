@@ -6,8 +6,7 @@ The repository tracks no native DLLs or executables. The Gyan GPL-enabled `ffmpe
 and `ffprobe.exe` fixtures were removed on 2026-10-17 (owner decision): the app never runs
 them, and it probes and decodes media in-process through the FFmpeg DLLs.
 
-BASS was removed in 037A (2026-11): audio is FatzAudio, built from `Audio\` in this repo, so neither
-hosts nor end users need BASS DLLs or a BASS licence.
+Audio is FatzAudio, built from `Audio\` in this repo, so hosts need no other audio library or licence.
 
 ## Update 2026-12-12: FFmpeg now comes with the package
 

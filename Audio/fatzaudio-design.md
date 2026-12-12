@@ -2,7 +2,7 @@
 
 > **Historical.** This is the early design draft from October 2026, before the library was built. Several decisions here changed: FFmpeg is never used inside FatzAudio (apps hand over packets or frames, see [FFmpeg hand-off](docs/features/ffmpeg.md)), WMA decodes through Media Foundation on Windows only, and the open decisions below were settled. For what exists and how it behaves, read the [documentation](docs/README.md) and the [CHANGELOG](CHANGELOG.md); this page is only background on why the library is shaped as it is.
 
-Goal: one native library per platform (Windows, macOS, iOS, Android, Linux), one source tree, one C API, each capability implemented once. It must match or beat the legacy BASS stack (bass.dll 2.4.18 + 9 add-ons, see `docs/archive/bass-dll-analysis.md`) on measured behaviour.
+Goal: one native library per platform (Windows, macOS, iOS, Android, Linux), one source tree, one C API, each capability implemented once. It must match or beat the legacy stack it replaces on measured behaviour.
 
 ## 1. Requirements (from Keith, 2026-10-17)
 
@@ -139,7 +139,7 @@ HTTP/HTTPS with range seeking, prebuffer, stall/resume events, auto-reconnect; I
 - FatzAudio uses a **frequency-domain stretcher with phase locking and transient handling**: Signalsmith Stretch (MIT) as the first candidate, Bungee (MPL-2.0) as the second. Both are modern and permissively licensed, so they can be compiled into the single binary. Rubber Band would be excellent but is GPL/commercial, so it's out.
 - Pitch shift = stretch + **high-quality resample** (windowed-sinc polyphase, e.g. r8brain-free, MIT). The same resampler is used everywhere sample rates differ, so rate changes and device-rate conversion are clean too.
 - Formant preservation option for vocals (karaoke key change without the "chipmunk" sound).
-- Quality is measured, not assumed: the comparison suite renders the same material at ratios 0.5–2.0 and ±12 semitones through BASS (bass_fx), SoundTouch and FatzAudio, scores it with an objective metric (ViSQOL, Apache-2.0) and produces files for blind listening.
+- Quality is measured, not assumed: the comparison suite renders the same material at ratios 0.5–2.0 and ±12 semitones through SoundTouch, Rubber Band and FatzAudio, scores it with an objective metric (ViSQOL, Apache-2.0) and produces files for blind listening.
 
 ### R13 Threads and buffering
 

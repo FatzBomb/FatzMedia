@@ -2,7 +2,7 @@
 
 What the player can open is decided by the audio engine and the native libraries your application deploys. Audio containers, trackers and MIDI come from FatzAudio, video and images come from FFmpeg, and FFmpeg also decodes audio formats FatzAudio cannot open. This article lists the formats by kind, says which library each one needs, and shows how to ask a running player what it accepts.
 
-The library ships no FFmpeg binaries. You deploy FFmpeg yourself; see [Native dependencies](../getting-started/native-dependencies.md) for versions, folders and licensing. FatzAudio's library is built with the repository and copied for you. BASS was removed in 037A.
+The library ships no FFmpeg binaries. You deploy FFmpeg yourself; see [Native dependencies](../getting-started/native-dependencies.md) for versions, folders and licensing. FatzAudio's library is built with the repository and copied for you.
 
 > [!NOTE]
 > The tables describe what the player registers when the libraries load. They are not a guarantee that every file with such an extension plays: the codec inside the container also has to be supported by the library.

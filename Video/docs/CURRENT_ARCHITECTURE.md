@@ -368,7 +368,7 @@ Tests are deterministic via `TimeProvider` injection with a `ManualTimeProvider`
 ## Audio Output Devices (Stages 006A-006C, 037A)
 
 - **Latency:** the FatzAudio clock already includes the device buffer, so positions need no
-  latency correction (the BASS-era latency provider and USB/Bluetooth heuristic are gone).
+  latency correction.
 - **Events:** the FatzAudio engine watches the device list once a second while anyone listens and
   takes FatzAudio's notice that it moved the output (`FatzAudioDeviceEvents`); each change is
   reported once. `PlayerServiceProvider` registers `AudioEngineDeviceMonitor` over the engine's
@@ -799,8 +799,7 @@ play, stop, end and loop follow it natively from the first play. The internal
 `IAudioTrimWindowProvider` exposes the active window (`MediaAnalysisResult? ActiveTrimWindow`) to
 `AudioPipeline`, which maps source/effective coordinates: effective duration, effective position
 (`SourceToEffective`), effective→source seek (`EffectiveToSource`), and progress/end publication in
-effective space; a zero playable duration makes `Play` return `false`. The BASS-era scan and its
-`MediaAnalysisCache` were removed with BASS (037A slice 6). The pinned contract lives at
+effective space; a zero playable duration makes `Play` return `false`. The pinned contract lives at
 `roadmap/complete/030B_COMPLETED_SilenceTrimmingAnalysisCache.md`.
 
 ## Prepared-Next Slot (Stage 031A, implemented — pending manual smoke)
@@ -814,7 +813,7 @@ Core owns a depth-one prepared-next slot; hosts own playlists and queues.
 Transitioning → Empty; Ready → Stale when the prepared file's path/length/last-write
 identity changes) guards every completion with a generation so cleared or replaced
 items never resurrect. Analysis goes through the internal `IMediaFileAnalyzer`; no engine
-implements it since BASS was removed (FatzAudio measures loudness itself and caches it), so
+implements it (FatzAudio measures loudness itself and caches it), so
 `AnalyzeAsync` returns no analysis and items reach Ready without one.
 Transitions run on the control queue (load, then play); automatic transitions are
 queued behind the host `MediaEnded` delivery and Core end completion and are skipped
@@ -1007,8 +1006,7 @@ switches and restored by Reset like the equalizer. The test players' Audio flyou
 ## Audio Engine (Stage 037A)
 
 The audio engine is FatzAudio: `FatzMedia.Audio` (the .NET binding in `Audio\` of this repo, by project
-reference from Core) behind `IAudioEngine` and Core's internal seams. BASS was removed in slice 6
-(`roadmap/updates/037A_6/StageUpdate.md`); the code lives in `FatzMedia.Video/Audio/FatzAudio`
+reference from Core) behind `IAudioEngine` and Core's internal seams. The code lives in `FatzMedia.Video/Audio/FatzAudio`
 (namespace `FatzMedia.Video.Audio`).
 
 - **Selection:** `MediaPlayerConfiguration.AudioEngineFactory` (public `IAudioEngineFactory`). `null`, the

@@ -3,7 +3,7 @@
 The player's audio engine is FatzAudio. It plays audio files and archive entries, MIDI and KAR
 (with lyrics), tracker modules, CD+G audio, the soundtracks of videos and network audio. There is
 nothing to choose or switch on: `MediaPlayerConfiguration.AudioEngineFactory` at `null` (the
-default) uses it. BASS was removed in 037A.
+default) uses it.
 
 ## Setting it explicitly
 

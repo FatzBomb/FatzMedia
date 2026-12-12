@@ -11,7 +11,7 @@
 - name: Cookbook
   href: cookbook.md
 - name: Migration
-  href: migration/bass.md
+  href: migration/soundtouch.md
 - name: Reference
   items:
     - name: C API

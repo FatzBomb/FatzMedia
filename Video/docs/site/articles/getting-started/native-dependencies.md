@@ -1,6 +1,6 @@
 # Native dependencies
 
-FatzMedia.Video needs one native library that you supply: FFmpeg, for video decoding and demuxing. It is not included in the packages. You download it, license it, ship it with your application and tell the engine where to find it. Audio needs nothing from you: the audio engine, FatzAudio, comes with the build. BASS was removed in 037A, so there is no BASS licence and there are no BASS libraries to ship. This page lists the files, the folders the engine searches, and your licensing responsibilities.
+FatzMedia.Video needs one native library that you supply: FFmpeg, for video decoding and demuxing. It is not included in the packages. You download it, license it, ship it with your application and tell the engine where to find it. Audio needs nothing from you: the audio engine, FatzAudio, comes with the build. This page lists the files, the folders the engine searches, and your licensing responsibilities.
 
 ## What you need
 

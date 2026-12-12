@@ -88,4 +88,4 @@ synth.SendMidi(MidiEvent.NoteOn(0, 60, 100));
 
 ## Porting an existing app
 
-The [migration guide](migration/bass.md) maps every call, flag and error code of the library most apps port from. The patterns that change most: you hold the engine, calls return the error, formats are detected from the content, and one `OpenFile` opens every format.
+The patterns that change most when an app moves over from another audio library: you hold the engine, calls return the error, formats are detected from the content, and one `OpenFile` opens every format. For tempo and pitch from SoundTouch, see [Migrating from SoundTouch](migration/soundtouch.md).

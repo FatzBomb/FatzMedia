@@ -49,7 +49,7 @@ Check also that the surface has a non-zero size: a collapsed or zero-sized contr
 
 ## Native libraries not found
 
-The library ships no FFmpeg binaries; your application deploys them. FFmpeg is required for playback of video and for audio formats FatzAudio cannot open itself. FatzAudio's library is built with the repository and copied for you. BASS was removed in 037A, so an old `bass.dll` in your folder does nothing.
+The library ships no FFmpeg binaries; your application deploys them. FFmpeg is required for playback of video and for audio formats FatzAudio cannot open itself. FatzAudio's library is built with the repository and copied for you.
 
 Look at `player.NativeDependencies.Describe()`. Each line names a file and its status, for example:
 

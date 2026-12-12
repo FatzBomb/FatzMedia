@@ -21,4 +21,4 @@ Loaded at run time and never bundled: LAME (LGPL, MP3 encoding only) and FFmpeg 
 
 ## Clean-room
 
-FatzMedia.Audio was written from public specifications and the documented behaviour of the BASS API. BASS's own binaries were not decompiled.
+FatzMedia.Audio was written from public specifications. No code or binaries of any other audio library were read, decompiled or copied.
