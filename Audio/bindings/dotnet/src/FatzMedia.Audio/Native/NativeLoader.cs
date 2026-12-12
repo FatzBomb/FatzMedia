@@ -20,7 +20,8 @@ static class NativeLoader
     /// major.minor version (before 1.0 a minor version may change the ABI, see CHANGELOG.md).
     /// Every entry point that calls into the library goes through here.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The native library is another major.minor version.</exception>
+    /// <exception cref="InvalidOperationException">The native library is another major.minor version, or lacks
+    /// functions this binding calls (an older build of the same version).</exception>
     public static void EnsureInitialized()
     {
         EnsureLoaded();
@@ -31,7 +32,8 @@ static class NativeLoader
                 if (!_versionChecked)
                 {
                     // A missing library throws DllNotFoundException here and is checked again next time.
-                    _versionError = VersionMismatch(Unpack(NativeMethods.fa_version()), BindingVersion);
+                    var native = Unpack(NativeMethods.fa_version());
+                    _versionError = VersionMismatch(native, BindingVersion) ?? MissingFunctionsError(native);
                     _versionChecked = true;
                 }
             }
@@ -68,6 +70,57 @@ static class NativeLoader
     internal static string? VersionMismatch(Version native, Version binding) =>
         native.Major == binding.Major && native.Minor == binding.Minor ? null
         : $"The native fatzaudio library is version {native}, but this FatzMedia.Audio package needs {binding.Major}.{binding.Minor}.x. Use the native library from the same package.";
+
+    /// <summary>
+    /// The error text when the loaded library lacks functions this binding calls, else null. The version number alone
+    /// cannot catch this: a library built before a function was added has the same version, and the first call to
+    /// that function would fail with a bare EntryPointNotFoundException.
+    /// </summary>
+    static string? MissingFunctionsError(Version native)
+    {
+        var handle = LibraryHandle();
+        if (handle == 0) return null; // the version call just worked, so the library is loaded; nothing to compare on
+        var missing = MissingFunctions(handle);
+        if (missing.Count == 0) return null;
+        var where = LoadedLibraryPath();
+        return $"The native fatzaudio library{(where is null ? "" : $" ({where})")} is older than this FatzMedia.Audio {BindingVersion}: "
+             + $"it has version {native} but lacks {missing.Count} function{(missing.Count == 1 ? "" : "s")} the package calls, "
+             + $"such as {missing[0]}. Use the native library that comes in the same FatzMedia.Audio package "
+             + "(or rebuild Audio from the same source) and remove any other copy of it from the app's output folder.";
+    }
+
+    /// <summary>The handle of the loaded native library (0 when it cannot be found), through the same resolver the calls use.</summary>
+    internal static nint LibraryHandle() => Resolve("fatzaudio", typeof(NativeLoader).Assembly, null);
+
+    /// <summary>The names of the <c>fa_*</c> functions declared in <see cref="NativeMethods"/> that the library at <paramref name="handle"/> does not export.</summary>
+    internal static List<string> MissingFunctions(nint handle)
+    {
+        var missing = new List<string>();
+        foreach (var m in typeof(NativeMethods).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+        {
+            if (m.Name.StartsWith("fa_", StringComparison.Ordinal) && !NativeLibrary.TryGetExport(handle, m.Name, out _)
+                && !missing.Contains(m.Name))
+                missing.Add(m.Name);
+        }
+        missing.Sort(StringComparer.Ordinal);
+        return missing;
+    }
+
+    /// <summary>The file the library was loaded from, for error texts; null when it cannot be found (not every platform lists modules).</summary>
+    static string? LoadedLibraryPath()
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            foreach (System.Diagnostics.ProcessModule module in process.Modules)
+                if (Path.GetFileName(module.FileName).Contains("fatzaudio", StringComparison.OrdinalIgnoreCase)) return module.FileName;
+        }
+        catch (Exception)
+        {
+            // Not allowed or not supported here: the text just leaves the path out.
+        }
+        return null;
+    }
 
     /// <summary>
     /// HTTPS on Android runs on the app's Java VM. The native library finds it by itself from
