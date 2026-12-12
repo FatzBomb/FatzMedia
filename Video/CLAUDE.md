@@ -39,7 +39,7 @@ not up front.
 - The project reference DAG is pinned in `scripts/check-core-boundary.ps1`; update it on
   purpose when adding a project or reference. `check-adapter-boundary.ps1`,
   `check-wpf-boundary.ps1` and `check-presentation-parity.ps1` guard the rest.
-- Audio is FatzAudio (FatzMedia.Audio, 037A); BASS is gone, so end users need no BASS DLLs or licence.
+- Audio is FatzAudio (FatzMedia.Audio, 037A).
   Keep engine specifics behind `IAudioEngine` and its internal seams.
 - Non-goals: plugin architecture, DVD/Blu-ray, playlist/library ownership. Audio CD and CD+G
   discs are in scope.

@@ -25,8 +25,7 @@ All seven FFmpeg DLLs must come from the same build.
 
 Audio needs nothing in this folder. The audio engine, FatzAudio, is built from `Audio\` in
 the repository and its library (`fatzaudio.dll`) is copied next to the app by the build.
-FFmpeg decodes the audio formats FatzAudio cannot open. BASS was removed in 037A: any
-`bass*.dll` still in this folder is not used and can be deleted.
+FFmpeg decodes the audio formats FatzAudio cannot open.
 
 MIDI plays with the system General MIDI bank (Windows `gm.dls`). To use a soundfont file
 instead, set `MediaPlayerConfiguration.MidiSoundfontPath` to it (a `.sf2` dropped in this folder is copied

@@ -12,7 +12,7 @@
 #  define _POSIX_C_SOURCE 200809L
 #endif
 #include "fatzaudio/fatzaudio.h"
-#include "../bass-compare/bench_common.h"
+#include "bench_common.h"
 
 #define FIRST_FRAMES 4096
 

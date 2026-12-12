@@ -28,7 +28,7 @@ Load a short sound once and play as many overlapping copies of it as you like, e
 
 In .NET the rule is the `SoundSteal` enum (`Oldest`, `Quietest`, `None`); with `None`, `Play` throws an `AudioException` with `ErrorCode.Busy`.
 
-The default is `FA_SOUND_STEAL_OLDEST` on purpose: a pad that is hit again should always sound. Porting an app? See the migration guide ([migration/bass.md](../migration/bass.md#samples-in-memory-sounds)).
+The default is `FA_SOUND_STEAL_OLDEST` on purpose: a pad that is hit again should always sound.
 
 ## C
 

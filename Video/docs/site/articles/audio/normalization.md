@@ -1,6 +1,6 @@
 # Normalization and silence trimming
 
-Normalization evens out loudness between files so the user does not reach for the volume control at every track change. FatzAudio measures each song's integrated loudness (ITU-R BS.1770 / EBU R128) and brings it to a target, with a true-peak limiter so a boost never clips. This article explains the switch, the options, how to read the result, and how the optional silence trimming and the standalone analysis fit in. The old peak-based rule went away with BASS in 037A.
+Normalization evens out loudness between files so the user does not reach for the volume control at every track change. FatzAudio measures each song's integrated loudness (ITU-R BS.1770 / EBU R128) and brings it to a target, with a true-peak limiter so a boost never clips. This article explains the switch, the options, how to read the result, and how the optional silence trimming and the standalone analysis fit in.
 
 ## Switching it on and off
 

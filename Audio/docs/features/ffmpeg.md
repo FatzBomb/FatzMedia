@@ -1,6 +1,6 @@
 # FFmpeg hand-off and A/V sync
 
-For apps that already read the file themselves, usually with FFmpeg because of the video. You hand over what you already have (packets as they are, or frames in their own format), with no decoding or converting in the app, and the video follows one clock. Porting an app? See the migration guide ([migration/bass.md](../migration/bass.md#audio-of-a-video-played-with-ffmpeg)).
+For apps that already read the file themselves, usually with FFmpeg because of the video. You hand over what you already have (packets as they are, or frames in their own format), with no decoding or converting in the app, and the video follows one clock.
 
 | You have | Use | What FatzMedia.Audio does |
 |---|---|---|

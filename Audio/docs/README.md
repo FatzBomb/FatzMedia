@@ -11,7 +11,6 @@
 | [Formats and codecs](formats.md) | What plays, what is written, per platform |
 | [Building](building.md) | Build for Windows, macOS, Linux, Android and iOS, and run the tests |
 | [Feature guides](features/README.md) | One page per feature: what it does, how to use it, options, pitfalls; for example [MIDI and karaoke files](features/midi.md) |
-| [Migration guide](migration/bass.md) | Porting an app from the legacy audio library: every function and add-on mapped to FatzMedia.Audio |
 | [Migrating from SoundTouch](migration/soundtouch.md) | SoundTouch calls mapped to the tempo, pitch and rate parameters |
 | [C API reference](reference/c-api.md) | Every function and type, generated from the header |
 | [Troubleshooting and error codes](troubleshooting.md) | Every `FA_ERROR_*` code and what to do; symptoms |
@@ -37,7 +36,6 @@ A feature is not finished until it has:
 1. A comment on every function and type in `include/fatzaudio/*.h` (plain `/* */` blocks; they are read as they are, no Doxygen markup).
 2. XML doc comments on every public .NET member (the build fails without them).
 3. A page in `docs/features/` with a C and a C# example.
-4. Its rows in [migration/bass.md](migration/bass.md) updated (status and example).
 
 ## Reading and publishing these docs as a website
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Black-box comparison of tempo and pitch quality: FatzAudio against bass_fx (and
-SoundTouch / Rubber Band when their command-line tools are installed).
+"""Black-box comparison of tempo and pitch quality: FatzAudio against SoundTouch and
+Rubber Band when their command-line tools are installed.
 
 Every engine renders the same test signals; each result is scored against the
 ideal result, which for these signals is known exactly:
@@ -18,10 +18,8 @@ ideal result, which for these signals is known exactly:
           Lower is better.
   length  output length against the exact expected length, in ms.
 
-Usage (Windows, from a build folder; Python 3 with numpy):
-  python compare.py --fa bin\\Release\\fa_tempo_render.exe \\
-      --bassfx bin\\Release\\bassfx_render.exe --bass-dir C:\\path\\to\\legacy --out results
-Linux with wine: add --wine wine64.
+Usage (from a build folder; Python 3 with numpy):
+  python compare.py --fa bin\\Release\\fa_tempo_render.exe --out results
 
 Writes results/report.md and every rendered WAV (results/renders) for listening.
 """
@@ -205,21 +203,10 @@ def run(cmd):
         raise RuntimeError(' '.join(cmd) + '\n' + r.stderr.decode(errors='replace')[-2000:])
 
 
-def winpath(path, wine):
-    path = os.path.abspath(path)
-    return 'Z:' + path.replace('/', '\\') if wine else path
-
-
 def engines(args):
     found = []
     if args.fa:
         found.append(('FatzAudio', lambda i, o, t, p: run([args.fa, i, o, '--tempo', str(t), '--pitch', str(p)])))
-    if args.bassfx and args.bass_dir:
-        def bassfx(i, o, t, p):
-            cmd = [args.bassfx, winpath(args.bass_dir, args.wine), winpath(i, args.wine), winpath(o, args.wine),
-                   '--tempo', str(t), '--pitch', str(p)]
-            run(([args.wine] if args.wine else []) + cmd)
-        found.append(('bass_fx', bassfx))
     st = args.soundstretch or shutil.which('soundstretch')
     if st:
         found.append(('SoundTouch', lambda i, o, t, p: run([st, i, o, '-tempo=%g' % ((t - 1) * 100), '-pitch=%g' % p])))
@@ -244,9 +231,6 @@ METRICS = [('tone', 'tone dB', True), ('chord', 'chord dB', True), ('voice', 'vo
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--fa', help='fa_tempo_render executable')
-    ap.add_argument('--bassfx', help='bassfx_render.exe')
-    ap.add_argument('--bass-dir', help='folder with bass.dll and bass_fx.dll')
-    ap.add_argument('--wine', help='run bassfx_render.exe through this (e.g. wine64)')
     ap.add_argument('--soundstretch', help='SoundTouch command line (found on PATH if not given)')
     ap.add_argument('--rubberband', help='Rubber Band command line (found on PATH if not given)')
     ap.add_argument('--out', default='tempo-compare-results')
@@ -263,7 +247,7 @@ def main():
 
     eng = engines(args)
     if not eng:
-        sys.exit('no engine to run: give --fa and/or --bassfx with --bass-dir')
+        sys.exit('no engine to run: give --fa, or install soundstretch or rubberband')
     results = {}
     for name, tempo, pitch in CASES:
         src = os.path.join(sig_dir, name + '.wav')

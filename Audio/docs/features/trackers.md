@@ -307,4 +307,4 @@ Console.WriteLine($"{tags.Title} / {tags.Artist}");
 - A song longer than 6 hours is cut at 6 hours. A file libopenmpt reads with no playable length fails to open.
 - Output is always stereo; there is no surround mode.
 - Streams that are not modules return `FA_ERROR_INVALID_ARG` from every tracker call.
-- There is no volume per instrument (libopenmpt has none): use the instrument mute, or the volume of the channel it plays on. A song ported from another module player may not sound bit for bit as it did; see the migration guide ([migration/bass.md](../migration/bass.md#tracker-music)).
+- There is no volume per instrument (libopenmpt has none): use the instrument mute, or the volume of the channel it plays on. A song ported from another module player may not sound bit for bit as it did.

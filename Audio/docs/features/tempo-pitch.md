@@ -77,7 +77,7 @@ Measured with `tools/tempo-compare` against SoundTouch 2.3.2 (`soundstretch`) an
 | Drum hits moved from their time | 0.1 … 0.6 ms | 3.8 … 12 ms | 4 … 6 ms |
 | Pre-echo before drum hits | -24 … -28 dB | none | -9 … -13 dB |
 
-In practice: sustained notes and chords stay steady instead of warbling or phasing, and beats stay on time. The trade-off of any phase vocoder is a faint smear just before sharp hits (the pre-echo row); SoundTouch avoids it by splicing whole chunks of audio, which is why its hits drift and its chords phase. The same measurement against the old library is in the migration guide ([migration/bass.md](../migration/bass.md#bass_fx-tempo-pitch-and-rate)).
+In practice: sustained notes and chords stay steady instead of warbling or phasing, and beats stay on time. The trade-off of any phase vocoder is a faint smear just before sharp hits (the pre-echo row); SoundTouch avoids it by splicing whole chunks of audio, which is why its hits drift and its chords phase.
 
 ### Transient mode
 
@@ -91,7 +91,7 @@ In practice: sustained notes and chords stay steady instead of warbling or phasi
 
 The cost is that those 40 ms around an onset are not stretched. When a note starts under a held chord, the chord can show a faint seam there, because the two crossfaded versions of it don't line up exactly. That is why it is an option and not the default. It adds no latency and next to no CPU. With `keep_formants` and a pitch change, onsets are left to the stretcher (the original audio would not have the corrected formants). A new `quality` applies from the next restart of the processing, like the other qualities.
 
-## Comparing by ear against bass_fx
+## Comparing by ear
 
 On Windows, from a build with the tools on (`FA_BUILD_TOOLS`, the default):
 
@@ -99,18 +99,16 @@ On Windows, from a build with the tools on (`FA_BUILD_TOOLS`, the default):
 cmake -S . -B build
 cmake --build build --config Release
 pip install numpy
-python tools\tempo-compare\compare.py --fa build\bin\Release\fa_tempo_render.exe ^
-    --bassfx build\bin\Release\bassfx_render.exe --bass-dir C:\path\to\legacy --out tempo-results
+python tools\tempo-compare\compare.py --fa build\bin\Release\fa_tempo_render.exe --out tempo-results
 ```
 
-`--bass-dir` is the folder holding your 64-bit `bass.dll` and `bass_fx.dll`. The script writes `tempo-results\report.md` and every render as a WAV in `tempo-results\renders`, named by signal, tempo, pitch and engine, so you can play them side by side. To hear your own music, render the same file through both:
+The script writes `tempo-results\report.md` and every render as a WAV in `tempo-results\renders`, named by signal, tempo, pitch and engine, so you can play them side by side. SoundTouch (`soundstretch`) and Rubber Band (`rubberband`) are included when they are on `PATH`. To hear your own music, render a file with the same settings:
 
 ```bat
 build\bin\Release\fa_tempo_render.exe song.mp3 fa.wav --tempo 0.8 --pitch -2
-build\bin\Release\bassfx_render.exe C:\path\to\legacy song.mp3 bassfx.wav --tempo 0.8 --pitch -2
 ```
 
-Both take `--tempo` (multiplier), `--pitch` (semitones) and `--rate` (multiplier); `fa_tempo_render` also takes `--formants` and `--fast`. Piano, held vocals and acoustic guitar show the difference most. See [tools/tempo-compare](../../tools/tempo-compare/README.md).
+`fa_tempo_render` takes `--tempo` (multiplier), `--pitch` (semitones), `--rate` (multiplier), `--formants` and `--fast`. Piano, held vocals and acoustic guitar show the difference most. See [tools/tempo-compare](../../tools/tempo-compare/README.md).
 
 ## Reverse playback
 
