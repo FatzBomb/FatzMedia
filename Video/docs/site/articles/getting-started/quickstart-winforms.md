@@ -15,8 +15,8 @@ Create a WinForms app targeting `net10.0-windows7.0` and x64, and add the packag
 </PropertyGroup>
 
 <ItemGroup>
-  <PackageReference Include="FatzMedia.Video.WinForms" Version="0.1.0-alpha" />
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="0.1.0-alpha" />
+  <PackageReference Include="FatzMedia.Video.WinForms" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
 </ItemGroup>
 
 <ItemGroup>
