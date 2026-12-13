@@ -101,15 +101,16 @@ paused player reads silence.
 timer.Tick += (_, _) =>
 {
     player.TryGetAudioOutputLevels(out AudioOutputLevels levels);
-    meter.Value = levels.Peak;   // 0..1, the louder channel; PeakLeft/PeakRight, RmsLeft/RmsRight per channel
+    meter.Value = Math.Min(levels.Peak, 1);   // the louder channel; PeakLeft/PeakRight, RmsLeft/RmsRight per channel
 };
 ```
 
 <xref:FatzMedia.Video.AudioOutputLevels> holds the peak and RMS of each channel over the last 50 ms (linear, 1 = full
-scale), plus `Peak`, `Rms` and `IsSilent`. The method returns `false` with silence when there is nothing to measure: a
-`Background`-mode player, an audio engine that did not start or is your own `IAudioEngineFactory`'s, during `Reset`, and
-after `Dispose`. The first read starts the measurement, so it reads silence. A web page played by the WebView2 player is
-not measured.
+scale; a hot source can read a little above 1 while the limiter is off, without normalization), plus `Peak`, `Rms` and
+`IsSilent`. The method returns `false` with silence when there is nothing to measure: a `Background`-mode player, an
+audio engine that did not start or is your own `IAudioEngineFactory`'s, during `Reset` or a mode switch, and after
+`Dispose`. The first read starts the measurement, so it reads silence. A web page played by the WebView2 player is not
+measured.
 
 ## Things to watch
 

@@ -429,7 +429,8 @@ public sealed class FatzAudioEngineNativeTests : IDisposable
         Assert.True(levels.IsSilent);
     }
 
-    static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : -1;
+    // NaN for a failed read: it satisfies neither a "louder than" nor a "quieter than" wait.
+    static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : float.NaN;
 
     [Fact]
     public void ServiceProvider_UsesTheFactoryEngine_AndItsDeviceMonitor()

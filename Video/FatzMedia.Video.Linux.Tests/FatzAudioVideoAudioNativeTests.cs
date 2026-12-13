@@ -159,7 +159,7 @@ public sealed class FatzAudioVideoAudioNativeTests : IDisposable
         Assert.True(audio.Pause());
         Assert.True(SpinWait.SpinUntil(() => Peak(meter) < 0.001, TimeSpan.FromSeconds(10)), "A paused soundtrack still shows a level.");
 
-        static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : -1;
+        static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : float.NaN;
     }
 
     [Fact]
