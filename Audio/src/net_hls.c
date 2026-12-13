@@ -12,6 +12,7 @@
 
 #define FA_HLS_LIVE_START 3          /* live: start this many segments from the end */
 #define FA_HLS_SEGMENT_RETRIES 3
+#define FA_HLS_MAX_SECONDS 86400.0 /* a segment or target longer than a day is nonsense */
 
 /* ---- playlists ------------------------------------------------------------- */
 
@@ -107,6 +108,15 @@ void fa_hls_playlist_free(fa_hls_playlist* p)
     memset(p, 0, sizeof(*p));
 }
 
+/* A playlist's length in seconds, or -1 when it is nonsense (negative, huge, empty, not a number): the
+ * lengths are summed and turned into frame counts, which must not overflow. */
+static double playlist_seconds(const char* s)
+{
+    char* end;
+    double v = strtod(s, &end);
+    return end != s && v >= 0 && v <= FA_HLS_MAX_SECONDS ? v : -1.0;
+}
+
 fa_result fa_hls_parse(const char* text, size_t n, const char* base, fa_hls_playlist* out)
 {
     const char* line = text;
@@ -182,9 +192,10 @@ fa_result fa_hls_parse(const char* text, size_t n, const char* base, fa_hls_play
                     out->rendition_count++;
                 }
             } else if (strncmp(tmp, "#EXTINF:", 8) == 0) {
-                extinf = atof(tmp + 8);
+                extinf = playlist_seconds(tmp + 8);
             } else if (strncmp(tmp, "#EXT-X-TARGETDURATION:", 22) == 0) {
-                out->target_duration = atof(tmp + 22);
+                out->target_duration = playlist_seconds(tmp + 22);
+                if (out->target_duration < 0) out->target_duration = 0;
             } else if (strncmp(tmp, "#EXT-X-MEDIA-SEQUENCE:", 22) == 0) {
                 seq = out->media_sequence = strtoll(tmp + 22, NULL, 10);
                 if (seq < 0 || seq > INT64_MAX / 2) seq = out->media_sequence = 0;   /* nonsense: counting on would overflow */
