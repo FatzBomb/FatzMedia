@@ -1,12 +1,11 @@
 name: prune-packages
 
-# Deletes old ci builds of the FatzMedia NuGet packages, keeping the newest 10 and every version an app pins
-# (NUGET.md, "Cleaning up old versions"). Run by hand only, for now.
+# Deletes old ci builds of the FatzMedia NuGet packages, keeping the newest 10. Apps pin released versions (rc or
+# stable), which are never deleted (NUGET.md, "Cleaning up old versions"). Run by hand only, for now.
 
 on:
-  # The weekly run is switched off: these packages are public, so old versions cost nothing, and it is not yet settled
-  # how it should read the apps' pins. Turn it back on once private packages are published and that is decided. A
-  # scheduled run only lists what it would delete until the repository variable PRUNE_PACKAGES is set to "delete".
+  # The weekly run is switched off: these packages are public, so old versions cost nothing. A scheduled run only
+  # lists what it would delete until the repository variable PRUNE_PACKAGES is set to "delete".
   # schedule:
   #   - cron: '17 9 * * 0' # Sundays
   workflow_dispatch:
@@ -30,40 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The apps are private: the run's own token cannot read their pins.
-      - name: Check the app repositories token
-        env:
-          APP_REPOS_TOKEN: ${{ secrets.APP_REPOS_TOKEN }}
-        run: |
-          if [ -z "$APP_REPOS_TOKEN" ]; then
-            echo "::error::The APP_REPOS_TOKEN secret is missing, so the apps' pins cannot be read. Nothing was deleted. See NUGET.md."
-            exit 1
-          fi
-
-      - uses: actions/checkout@v4
-        with:
-          repository: FatzBomb/KaMuJo
-          token: ${{ secrets.APP_REPOS_TOKEN }}
-          path: apps/KaMuJo
-          sparse-checkout: |
-            *.props
-            *.csproj
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - uses: actions/checkout@v4
-        with:
-          repository: FatzBomb/TriviaBomb
-          token: ${{ secrets.APP_REPOS_TOKEN }}
-          path: apps/TriviaBomb
-          sparse-checkout: |
-            *.props
-            *.csproj
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
       - name: Prune old ci versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ ((github.event_name == 'workflow_dispatch' && !inputs.dry_run) || (github.event_name == 'schedule' && vars.PRUNE_PACKAGES == 'delete')) && 'false' || 'true' }}
-        run: bash .github/scripts/prune-packages.sh apps/KaMuJo apps/TriviaBomb
+        run: bash .github/scripts/prune-packages.sh

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Deletes old ci builds of the FatzMedia NuGet packages from GitHub Packages (NUGET.md, "Cleaning up old versions").
 #
-#   bash .github/scripts/prune-packages.sh <app-folder>...
+#   bash .github/scripts/prune-packages.sh
 #
-# Each <app-folder> holds an app's *.props and *.csproj, read for the FatzMedia version it pins. Only x.y.z-ci.N versions
-# are ever deleted, never a pinned one, and never one that is among the newest KEEP of any package (the packages depend on
-# each other at the same version, so a version is kept or deleted for all of them). Anything unreadable stops the run
-# before the first deletion.
+# Only x.y.z-ci.N versions are ever deleted, and never one that is among the newest KEEP of any package (the packages
+# depend on each other at the same version, so a version is kept or deleted for all of them). Apps pin released versions
+# (rc or stable), never a ci build, so no app has to be read. A failure while listing stops the run before the first
+# deletion.
 #
 #   DRY_RUN   "false" deletes; anything else only lists (default)
 #   KEEP      newest ci builds of each package that are kept (default 10)
@@ -19,7 +19,6 @@ DRY_RUN=${DRY_RUN:-true}
 KEEP=${KEEP:-10}
 MAX_DELETE=${MAX_DELETE:-400} # GitHub allows one token about 500 changes an hour
 OWNER=${OWNER:-FatzBomb}
-version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 ci_pattern='^[0-9]+\.[0-9]+\.[0-9]+-ci\.[0-9]+$'
 
 die() {
@@ -27,55 +26,11 @@ die() {
     exit 1
 }
 
-[ $# -gt 0 ] || die "No app folders were given, so no pins could be read."
 [[ $KEEP =~ ^[1-9][0-9]*$ ]] || die "KEEP must be 1 or more, not '$KEEP'."
 [[ $MAX_DELETE =~ ^[1-9][0-9]*$ ]] || die "MAX_DELETE must be 1 or more, not '$MAX_DELETE'."
 
-# The versions that stay: what the apps pin, then the newest builds on the feed.
+# The ci versions that stay: the newest builds on the feed.
 declare -A keep_versions=()
-for app in "$@"; do
-    [ -d "$app" ] || die "The app folder $app does not exist."
-    found=()
-    uses_property=false
-    defines_property=false
-    while IFS= read -r file; do
-        text=$(tr '\r\n\t' '   ' < "$file")
-
-        while IFS= read -r value; do
-            [ -n "$value" ] || continue
-            [[ $value =~ $version_pattern ]] || die "Cannot read FatzMediaVersion '$value' in $file."
-            found+=("$value")
-            defines_property=true
-        done < <(grep -oE '<FatzMediaVersion[^>]*>[^<]*' <<< "$text" | sed 's/.*>//; s/^ *//; s/ *$//' || true)
-
-        # A reference written in a way the pattern below would pass over must not go unnoticed.
-        references=$(grep -oE "<Package(Reference|Version) [^<]*(Include|Update) *= *[\"']FatzMedia\." <<< "$text" | wc -l || true)
-        readable=$(grep -oE '<Package(Reference|Version) [^>]*(Include|Update)="FatzMedia\.[^>]*>' <<< "$text" | wc -l || true)
-        [ "$references" -eq "$readable" ] || die "Cannot read every FatzMedia reference in $file."
-
-        # A version written on the reference itself, not through the property.
-        while IFS= read -r element; do
-            [ -n "$element" ] || continue
-            value=$(sed -nE 's/.* (Version|VersionOverride)="([^"]*)".*/\2/p' <<< "$element")
-            if [ "$value" = '$(FatzMediaVersion)' ]; then
-                uses_property=true
-            elif [[ $value =~ $version_pattern ]]; then
-                found+=("$value")
-            else
-                die "Cannot read the version of a FatzMedia reference in $file: $element."
-            fi
-        done < <(grep -oE '<Package(Reference|Version) [^>]*(Include|Update)="FatzMedia\.[^>]*>' <<< "$text" || true)
-    done < <(find "$app" -type f \( -name '*.props' -o -name '*.csproj' \) -not -path '*/bin/*' -not -path '*/obj/*')
-
-    if $uses_property && ! $defines_property; then
-        die "$app uses FatzMediaVersion but no .props or .csproj file in it sets it."
-    fi
-    [ ${#found[@]} -gt 0 ] || die "No FatzMedia version pin was found in $app."
-    echo "Pinned by $(basename "$app"): $(printf '%s\n' "${found[@]}" | sort -u | paste -sd ' ' -)$($uses_property && echo ' (FatzMediaVersion)' || true)"
-    for value in "${found[@]}"; do
-        keep_versions[$value]=1
-    done
-done
 
 # The packages this repository publishes.
 cd "$(dirname "$0")/../.."

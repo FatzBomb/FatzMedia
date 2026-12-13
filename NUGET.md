@@ -22,9 +22,12 @@ is set), plus a suffix:
 
 | Version | What it is |
 | --- | --- |
-| `1.0.0-ci.57` | Every merge to `main` that touches Audio or Video publishes one. `57` is the number of that workflow run, so a bigger number is newer. Apps pin one. |
+| `1.0.0-ci.57` | Every merge to `main` that touches Audio or Video publishes one. `57` is the number of that workflow run, so a bigger number is newer. For trying things out; apps never pin one. |
 | `1.0.0-rc.1` | A pinned release candidate, published by running the `build` workflow by hand on `main` with "prerelease" set to `rc.1`. |
 | `1.0.0` | The stable release, published by running the `build` workflow by hand on `main` with "release" ticked. Bump `FA_VERSION_*` first: a stable version can only be published once. |
+
+**Apps pin a released version** (`rc` or stable), never a `ci` build: released versions are never deleted, `ci` builds
+are. To give the apps a newer FatzMedia, publish the next `rc` (or stable) and change their `FatzMediaVersion`.
 
 The Audio and Video packages of one run always share the number, and the run checks it (the "package-video" job).
 
@@ -69,28 +72,20 @@ Every merge publishes a `ci` build, so they pile up. The `prune-packages` workfl
 
 - the newest 10 `ci` builds of each package, and that version of every other package too, because the packages depend
   on each other at the same number,
-- every version that KaMuJo or TriviaBomb pins on `main`,
-- everything that is not a `ci` build (stable and `rc` versions).
+- everything that is not a `ci` build (stable and `rc` versions), which is what the apps pin.
 
-One run deletes at most 400 versions, to stay within GitHub's limits; the rest go in later runs.
-
-It reads the pins when it runs. If it cannot read one, it deletes nothing. A new app that uses these packages has to
-be added to the workflow, or its pin is not protected.
-
-**Setup, once.** The apps are private, so the workflow needs a token that can read them: a fine-grained personal
-access token for the FatzBomb organisation, limited to the KaMuJo and TriviaBomb repositories, with only
-"Contents: Read-only". Save it in this repository under Settings > Secrets and variables > Actions as the secret
-`APP_REPOS_TOKEN`, and renew it when it expires.
+It needs no token of its own: it does not read the apps. One run deletes at most 400 versions, to stay within GitHub's
+limits; the rest go in later runs.
 
 A run by hand (Actions > prune-packages > Run workflow) only lists unless you untick "Only list what would be
 deleted". GitHub can restore a deleted version for 30 days.
 
 **To turn the weekly run back on,** uncomment `schedule` in the workflow. The Sunday run then only lists, until the
-repository variable `PRUNE_PACKAGES` has the value `delete` (same page as the secret, Variables tab).
+repository variable `PRUNE_PACKAGES` has the value `delete` (Settings > Secrets and variables > Actions, Variables tab).
 
 ## Testing a FatzMedia change in an app before it is published
 
 The apps keep a switch: build with `-p:FatzMediaFromSource=true` and the app uses the FatzMedia folder beside it
 (project references, as before) instead of the packages. Build FatzMedia's native library first
 (`Audio/docs/building.md`). Without the switch the app uses the published packages. Once the FatzMedia change is
-merged and published, update `FatzMediaVersion` in the app.
+merged, publish a release of it (see "Version numbers") and update `FatzMediaVersion` in the app.
