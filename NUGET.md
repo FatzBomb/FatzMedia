@@ -67,8 +67,8 @@ In GitHub Actions the same variable comes from a repository secret of the same n
 
 ## Cleaning up old versions
 
-Every merge publishes a `ci` build, so they pile up. The `prune-packages` workflow removes old ones. Its weekly run is
-**switched off** (these packages are public, so old versions cost nothing), and it can be run by hand. It keeps:
+Every merge publishes a `ci` build, so they pile up. The `prune-packages` workflow removes old ones, every Sunday and
+when run by hand. It keeps:
 
 - the newest 10 `ci` builds of each package, and that version of every other package too, because the packages depend
   on each other at the same number,
@@ -77,11 +77,9 @@ Every merge publishes a `ci` build, so they pile up. The `prune-packages` workfl
 It needs no token of its own: it does not read the apps. One run deletes at most 400 versions, to stay within GitHub's
 limits; the rest go in later runs.
 
-A run by hand (Actions > prune-packages > Run workflow) only lists unless you untick "Only list what would be
-deleted". GitHub can restore a deleted version for 30 days.
-
-**To turn the weekly run back on,** uncomment `schedule` in the workflow. The Sunday run then only lists, until the
-repository variable `PRUNE_PACKAGES` has the value `delete` (Settings > Secrets and variables > Actions, Variables tab).
+The Sunday run deletes. A run by hand (Actions > prune-packages > Run workflow) only lists unless you untick "Only list
+what would be deleted". GitHub can restore a deleted version for 30 days. To stop the weekly deleting, disable the
+workflow (Actions > prune-packages > the "..." menu > Disable workflow).
 
 ## Testing a FatzMedia change in an app before it is published
 

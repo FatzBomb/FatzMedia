@@ -1,13 +1,12 @@
 name: prune-packages
 
 # Deletes old ci builds of the FatzMedia NuGet packages, keeping the newest 10. Apps pin released versions (rc or
-# stable), which are never deleted (NUGET.md, "Cleaning up old versions"). Run by hand only, for now.
+# stable), which are never deleted (NUGET.md, "Cleaning up old versions"). Runs weekly, and by hand.
 
 on:
-  # The weekly run is switched off: these packages are public, so old versions cost nothing. A scheduled run only
-  # lists what it would delete until the repository variable PRUNE_PACKAGES is set to "delete".
-  # schedule:
-  #   - cron: '17 9 * * 0' # Sundays
+  # The weekly run deletes. A run by hand only lists, unless "Only list what would be deleted" is unticked.
+  schedule:
+    - cron: '17 9 * * 0' # Sundays
   workflow_dispatch:
     inputs:
       dry_run:
@@ -32,5 +31,5 @@ jobs:
       - name: Prune old ci versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DRY_RUN: ${{ ((github.event_name == 'workflow_dispatch' && !inputs.dry_run) || (github.event_name == 'schedule' && vars.PRUNE_PACKAGES == 'delete')) && 'false' || 'true' }}
+          DRY_RUN: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && 'false' || 'true' }}
         run: bash .github/scripts/prune-packages.sh
