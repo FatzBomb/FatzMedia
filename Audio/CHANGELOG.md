@@ -52,6 +52,7 @@ rule has not started yet: everything listed here, breaking changes included, wil
   (a 70 ms buffer toggled 35 times in 1.8 s). When the buffer runs short the reducer now fades back to the plain audio instead of
   switching at once, and waits half a second of a full buffer before it returns. The header now says what the minimum is.
 - Vocal reducer: the smoothed mask is set to zero instead of decaying through denormal numbers after a song goes silent.
+- HLS: a playlist with an absurd segment or target length (huge, negative or not a number) overflowed the stream's length. Such a length now counts as not given. Found by the weekly fuzz run.
 
 ### Changed
 

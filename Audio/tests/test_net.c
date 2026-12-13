@@ -1306,12 +1306,12 @@ static void test_hls_parse(void)
     /* A length no segment can have (huge, negative, not a number) counts as not given, so no total overflows. */
     {
         const char* absurd = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:133333333333333333333333333.5,\na.ts\n"
-                             "#EXTINF:inf,\nb.ts\n#EXTINF:nan,\nc.ts\n#EXTINF:-4,\nd.ts\n#EXT-X-ENDLIST\n";
+                             "#EXTINF:inf,\nb.ts\n#EXTINF:nan,\nc.ts\n#EXTINF:-4,\nd.ts\n#EXTINF:,\ne.ts\n#EXT-X-ENDLIST\n";
         const char* target = "#EXTM3U\n#EXT-X-TARGETDURATION:1e300\n#EXTINF:2,\na.ts\nb.ts\n#EXT-X-ENDLIST\n";
         CHECK_EQ(fa_hls_parse(absurd, strlen(absurd), "http://h.com/m/a.m3u8", &p), FA_OK);
-        CHECK_EQ(p.segment_count, 4);
+        CHECK_EQ(p.segment_count, 5);
         CHECK_NEAR(p.segments[0].duration, 3.0, 1e-9);
-        CHECK_NEAR(p.total_duration, 12.0, 1e-9);
+        CHECK_NEAR(p.total_duration, 15.0, 1e-9);
         fa_hls_playlist_free(&p);
         CHECK_EQ(fa_hls_parse(target, strlen(target), "http://h.com/m/a.m3u8", &p), FA_OK);
         CHECK_NEAR(p.target_duration, 0.0, 1e-9);
