@@ -20,16 +20,16 @@ The Avalonia adapter targets `net10.0`, but the Windows platform package targets
   <PackageReference Include="Avalonia" Version="12.1.4" />
   <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
   <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
-  <PackageReference Include="FatzMedia.Video.Avalonia" Version="1.0.0-ci.57" />
-  <PackageReference Include="FatzMedia.Video.Software" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Avalonia" Version="$(FatzMediaVersion)" />
+  <PackageReference Include="FatzMedia.Video.Software" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'windows'">
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' != 'windows'">
-  <PackageReference Include="FatzMedia.Video.Linux" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Linux" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup>
