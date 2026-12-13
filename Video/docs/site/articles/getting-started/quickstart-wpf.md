@@ -15,8 +15,8 @@ Create a WPF app targeting `net10.0-windows7.0` and x64, and add the packages (s
 </PropertyGroup>
 
 <ItemGroup>
-  <PackageReference Include="FatzMedia.Video.Wpf" Version="1.0.0-ci.57" />
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Wpf" Version="$(FatzMediaVersion)" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup>

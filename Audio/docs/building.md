@@ -79,21 +79,22 @@ personal access token with `read:packages`, even for your own packages:
 ```xml
 <configuration>
   <packageSources>
-    <add key="fatzaudio" value="https://nuget.pkg.github.com/FatzBomb/index.json" />
+    <add key="fatzmedia" value="https://nuget.pkg.github.com/FatzBomb/index.json" />
   </packageSources>
   <packageSourceCredentials>
-    <fatzaudio>
+    <fatzmedia>
       <add key="Username" value="FatzBomb75" />
-      <add key="ClearTextPassword" value="%FATZAUDIO_PACKAGES_TOKEN%" />
-    </fatzaudio>
+      <add key="ClearTextPassword" value="%FATZMEDIA_PACKAGES_TOKEN%" />
+    </fatzmedia>
   </packageSourceCredentials>
 </configuration>
 ```
 
 Or download the `nuget` artifact of a CI run and point a local folder feed at it.
 Pin the version in `Directory.Packages.props` as usual:
-`<PackageVersion Include="FatzMedia.Audio" Version="1.0.0-rc.1" />`, or
-`Version="1.0.0-ci.*"` to follow `main`.
+`<PackageVersion Include="FatzMedia.Audio" Version="1.0.0-rc.1" />`.
+Apps pin a released version (`rc` or stable), because old `ci` builds are
+deleted; use `Version="1.0.0-ci.*"` only to try the newest `main`.
 
 To pack locally, put the libraries under
 `bindings/dotnet/src/FatzMedia.Audio/runtimes/<rid>/native/` and run

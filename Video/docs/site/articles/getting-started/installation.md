@@ -21,14 +21,14 @@ This page tells you which packages to reference for each kind of host, which tar
 
 ## Packages per host
 
-The packages are built in lock step, so use the same version for all of them. The version is the same for every FatzMedia package, Audio included (see NUGET.md at the repository root); the examples use `1.0.0-ci.57`, so replace it with the one you want.
+The packages are built in lock step, so use the same version for all of them. The version is the same for every FatzMedia package, Audio included (see NUGET.md at the repository root); the examples use `$(FatzMediaVersion)`: set that property once (for example in `Directory.Build.props`) to a released version (`rc` or stable), not a `ci` build, because old `ci` builds are deleted.
 
 ### WPF
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="FatzMedia.Video.Wpf" Version="1.0.0-ci.57" />
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Wpf" Version="$(FatzMediaVersion)" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 ```
 
@@ -38,8 +38,8 @@ The packages are built in lock step, so use the same version for all of them. Th
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="FatzMedia.Video.WinForms" Version="1.0.0-ci.57" />
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.WinForms" Version="$(FatzMediaVersion)" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 ```
 
@@ -52,16 +52,16 @@ Avalonia hosts pick the platform package and the renderer themselves:
 ```xml
 <ItemGroup>
   <PackageReference Include="Avalonia" Version="12.1.4" />
-  <PackageReference Include="FatzMedia.Video.Avalonia" Version="1.0.0-ci.57" />
-  <PackageReference Include="FatzMedia.Video.Software" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Avalonia" Version="$(FatzMediaVersion)" />
+  <PackageReference Include="FatzMedia.Video.Software" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' == 'windows'">
-  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Windows.Direct3D11" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 
 <ItemGroup Condition="'$([MSBuild]::GetTargetPlatformIdentifier($(TargetFramework)))' != 'windows'">
-  <PackageReference Include="FatzMedia.Video.Linux" Version="1.0.0-ci.57" />
+  <PackageReference Include="FatzMedia.Video.Linux" Version="$(FatzMediaVersion)" />
 </ItemGroup>
 ```
 
