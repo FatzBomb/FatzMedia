@@ -89,6 +89,28 @@ The core never changes the transport state because of these events; the audio en
 
 The event fires on a background thread. Marshal to the UI thread before you touch controls.
 
+## Level meter
+
+`TryGetAudioOutputLevels` reads what the player's output device plays now, for a level (VU) meter. It covers everything
+the player sends to its device: audio files, archive entries (karaoke ZIPs), MIDI and KAR, CD+G songs, and the sound of
+videos and soundtracks. The levels are measured after the volume, fades, normalization and the limiter, so a muted or
+paused player reads silence.
+
+```csharp
+// A 30 Hz UI timer; nothing is allocated per call and no load is waited for.
+timer.Tick += (_, _) =>
+{
+    player.TryGetAudioOutputLevels(out AudioOutputLevels levels);
+    meter.Value = levels.Peak;   // 0..1, the louder channel; PeakLeft/PeakRight, RmsLeft/RmsRight per channel
+};
+```
+
+<xref:FatzMedia.Video.AudioOutputLevels> holds the peak and RMS of each channel over the last 50 ms (linear, 1 = full
+scale), plus `Peak`, `Rms` and `IsSilent`. The method returns `false` with silence when there is nothing to measure: a
+`Background`-mode player, an audio engine that did not start or is your own `IAudioEngineFactory`'s, during `Reset`, and
+after `Dispose`. The first read starts the measurement, so it reads silence. A web page played by the WebView2 player is
+not measured.
+
 ## Things to watch
 
 - A `Background`-mode player opens no audio device and raises no device events. See [Player modes](../playback/player-modes.md).

@@ -1,1 +1,23 @@
 #nullable enable
+FatzMedia.Video.AudioOutputLevels
+FatzMedia.Video.AudioOutputLevels.AudioOutputLevels() -> void
+FatzMedia.Video.AudioOutputLevels.AudioOutputLevels(float PeakLeft, float PeakRight, float RmsLeft, float RmsRight) -> void
+FatzMedia.Video.AudioOutputLevels.Deconstruct(out float PeakLeft, out float PeakRight, out float RmsLeft, out float RmsRight) -> void
+FatzMedia.Video.AudioOutputLevels.Equals(FatzMedia.Video.AudioOutputLevels other) -> bool
+FatzMedia.Video.AudioOutputLevels.IsSilent.get -> bool
+FatzMedia.Video.AudioOutputLevels.Peak.get -> float
+FatzMedia.Video.AudioOutputLevels.PeakLeft.get -> float
+FatzMedia.Video.AudioOutputLevels.PeakLeft.init -> void
+FatzMedia.Video.AudioOutputLevels.PeakRight.get -> float
+FatzMedia.Video.AudioOutputLevels.PeakRight.init -> void
+FatzMedia.Video.AudioOutputLevels.Rms.get -> float
+FatzMedia.Video.AudioOutputLevels.RmsLeft.get -> float
+FatzMedia.Video.AudioOutputLevels.RmsLeft.init -> void
+FatzMedia.Video.AudioOutputLevels.RmsRight.get -> float
+FatzMedia.Video.AudioOutputLevels.RmsRight.init -> void
+FatzMedia.Video.PlayerCore.TryGetAudioOutputLevels(out FatzMedia.Video.AudioOutputLevels levels) -> bool
+override FatzMedia.Video.AudioOutputLevels.GetHashCode() -> int
+static FatzMedia.Video.AudioOutputLevels.operator !=(FatzMedia.Video.AudioOutputLevels left, FatzMedia.Video.AudioOutputLevels right) -> bool
+static FatzMedia.Video.AudioOutputLevels.operator ==(FatzMedia.Video.AudioOutputLevels left, FatzMedia.Video.AudioOutputLevels right) -> bool
+~override FatzMedia.Video.AudioOutputLevels.Equals(object obj) -> bool
+~override FatzMedia.Video.AudioOutputLevels.ToString() -> string

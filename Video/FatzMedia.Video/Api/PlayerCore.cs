@@ -1103,6 +1103,7 @@ public partial class PlayerCore : IPlayerSession
             return;
 
         _sessionGraphFreed = true;
+        DetachOutputLevelSource();
         if (stopPlayback)
             try { _ = Controls.Stop(); } catch { }
         try { File.Close(); } catch { }
@@ -1207,6 +1208,7 @@ public partial class PlayerCore : IPlayerSession
         Controls.MediaStopped += OnControlsMediaStopped;
         SubscribeNewSessionEvents();
         SubscribeNetworkEvents();
+        AttachOutputLevelSource();
         _presentationCoordinator.FramePresented += OnPresentationFramePresented;
         _presentationCoordinator.DeviceRecovered += OnPresentationDeviceRecovered;
         _presentationCoordinator.DeviceRecoveryFailed += OnPresentationDeviceRecoveryFailed;

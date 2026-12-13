@@ -143,6 +143,26 @@ public sealed class FatzAudioVideoAudioNativeTests : IDisposable
     }
 
     [Fact]
+    public void OutputLevels_OfThePlayersEngine_IncludeVideoAudio_AndItsVolume()
+    {
+        var audio = Open(10);
+        if (audio is null)
+            return;
+
+        IAudioOutputLevelSource meter = _player!;
+        Assert.True(audio.Play());
+        Assert.True(SpinWait.SpinUntil(() => Peak(meter) > 0.1, TimeSpan.FromSeconds(10)), "No level while the soundtrack plays.");
+        audio.SetVolume(0);
+        Assert.True(SpinWait.SpinUntil(() => Peak(meter) < 0.001, TimeSpan.FromSeconds(10)), "The level ignores the soundtrack's volume.");
+        audio.SetVolume(1);
+        Assert.True(SpinWait.SpinUntil(() => Peak(meter) > 0.1, TimeSpan.FromSeconds(10)));
+        Assert.True(audio.Pause());
+        Assert.True(SpinWait.SpinUntil(() => Peak(meter) < 0.001, TimeSpan.FromSeconds(10)), "A paused soundtrack still shows a level.");
+
+        static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : -1;
+    }
+
+    [Fact]
     public void Normalization_IsFatzAudiosLoudness_FromTheScanByPath()
     {
         var audio = Open(6, amplitude: 0.1);
