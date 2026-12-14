@@ -51,15 +51,20 @@ static class FatzAudioDevices
 /// which also catches a move the list cannot see (a device unplugged and back within one look, an exclusive-mode
 /// reset). Kinds follow <c>IPlayerSession.AudioDeviceChanged</c>: <see cref="AudioDeviceChangeKind.DeviceRemoved"/>
 /// only for the device the player plays on; another device going away is a
-/// <see cref="AudioDeviceChangeKind.DeviceStateChanged"/>. Not thread-safe: the engine holds its watch lock.
+/// <see cref="AudioDeviceChangeKind.DeviceStateChanged"/>. With <paramref name="noFallback"/> the output never moves:
+/// its device going away is <see cref="AudioDeviceChangeKind.Unrecoverable"/> (FatzAudio stopped it) instead of
+/// <see cref="AudioDeviceChangeKind.DeviceRemoved"/>. Not thread-safe: the engine holds its watch lock.
 /// </summary>
 /// <param name="explicitDeviceId">The device the player opened by id; null when it follows the default.</param>
-sealed class FatzAudioDeviceEvents(string? explicitDeviceId)
+/// <param name="noFallback">The output was opened with no fallback (<c>AudioOutputFallbackMode.NoFallback</c>).</param>
+sealed class FatzAudioDeviceEvents(string? explicitDeviceId, bool noFallback = false)
 {
     IReadOnlyList<FatzAudioDevices.Snapshot>? _last;   // null until a look succeeded
     string? _explicitDeviceId = explicitDeviceId;
     string? _reportedDefaultId;
     readonly HashSet<string> _reportedRemoved = [];
+    // No fallback: the devices reported Unrecoverable while away (by the list or the notice, whichever came first).
+    readonly HashSet<string> _reportedLost = [];
 
     /// <summary>A look at the device list; the first one only sets the baseline.</summary>
     public IReadOnlyList<AudioDeviceChangeInfo> OnList(IReadOnlyList<FatzAudioDevices.Snapshot> now)
@@ -75,19 +80,22 @@ sealed class FatzAudioDeviceEvents(string? explicitDeviceId)
         List<AudioDeviceChangeInfo> changes = [];
         foreach (var gone in last.Where(old => !now.Any(device => device.Id == old.Id)))
         {
-            if (gone.Id == _explicitDeviceId)
+            if (gone.Id == _explicitDeviceId && !noFallback)
                 _explicitDeviceId = null; // FatzAudio moved the output to the default
             if (_reportedRemoved.Remove(gone.Id))
                 continue; // the output's own notice told it already
+            if (noFallback && gone.Id == active && !_reportedLost.Add(gone.Id))
+                continue;
 
             changes.Add(gone.Id == active
-                ? new AudioDeviceChangeInfo(AudioDeviceChangeKind.DeviceRemoved, gone.Id, gone.Name, null, 0)
+                ? Lost(gone.Id, gone.Name)
                 : new AudioDeviceChangeInfo(AudioDeviceChangeKind.DeviceStateChanged, gone.Id, gone.Name, $"Audio device {gone.Name} went away (not the one playing).", 0));
         }
 
         foreach (var added in now.Where(device => !last.Any(old => old.Id == device.Id)))
         {
             _ = _reportedRemoved.Remove(added.Id);
+            _ = _reportedLost.Remove(added.Id);
             changes.Add(new AudioDeviceChangeInfo(AudioDeviceChangeKind.DeviceAdded, added.Id, added.Name, null, 0));
         }
 
@@ -103,19 +111,23 @@ sealed class FatzAudioDeviceEvents(string? explicitDeviceId)
 
     /// <summary>
     /// FatzAudio moved the output: to the new default (<paramref name="deviceWentAway"/> false), or onto the default
-    /// because its device went away. <paramref name="now"/> is a fresh look when one could be read.
+    /// because its device went away (with no fallback: stopped it instead). <paramref name="now"/> is a fresh look when
+    /// one could be read.
     /// </summary>
     public IReadOnlyList<AudioDeviceChangeInfo> OnOutputMoved(bool deviceWentAway, IReadOnlyList<FatzAudioDevices.Snapshot>? now)
     {
         if (deviceWentAway)
         {
             var active = _last is { } last ? ActiveId(last) : _explicitDeviceId;
-            _explicitDeviceId = null;
-            if (active is null || !_reportedRemoved.Add(active))
+            if (!noFallback)
+                _explicitDeviceId = null;
+            if (active is null || (noFallback && _reportedLost.Contains(active)) || !_reportedRemoved.Add(active))
                 return [];
+            if (noFallback)
+                _ = _reportedLost.Add(active);
 
             var name = _last?.FirstOrDefault(device => device.Id == active).Name;
-            return [new AudioDeviceChangeInfo(AudioDeviceChangeKind.DeviceRemoved, active, name, null, 0)];
+            return [Lost(active, name)];
         }
 
         if (now is null || DefaultOf(now) is not { } newDefault || newDefault.Id == _reportedDefaultId)
@@ -127,6 +139,12 @@ sealed class FatzAudioDeviceEvents(string? explicitDeviceId)
 
     /// <summary>The engine moved the output itself: to <paramref name="deviceId"/>, or to the default (null).</summary>
     public void OnMovedTo(string? deviceId) => _explicitDeviceId = deviceId;
+
+    /// <summary>The device the output plays on went away: moved to the default, or (no fallback) stopped for good.</summary>
+    AudioDeviceChangeInfo Lost(string id, string? name) => noFallback
+        ? new AudioDeviceChangeInfo(AudioDeviceChangeKind.Unrecoverable, id, name,
+            $"Audio device {name ?? id} went away. The player has no fallback device, so its output stopped and plays nowhere else; create a new player to play again.", 0)
+        : new AudioDeviceChangeInfo(AudioDeviceChangeKind.DeviceRemoved, id, name, null, 0);
 
     string? ActiveId(IReadOnlyList<FatzAudioDevices.Snapshot> list) => _explicitDeviceId ?? DefaultOf(list)?.Id;
 

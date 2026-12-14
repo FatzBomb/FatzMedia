@@ -522,6 +522,9 @@ public interface IPlayerSession : IDisposable
     /// device it plays on goes away). Hosts should surface a user-visible diagnostic when needed.
     /// <see cref="AudioDeviceChangeKind.DeviceRemoved"/> is raised only for the device the player
     /// plays on; another device going away is a <see cref="AudioDeviceChangeKind.DeviceStateChanged"/>.
+    /// With <see cref="AudioOutputFallbackMode.NoFallback"/> the output never moves: its device going away is
+    /// <see cref="AudioDeviceChangeKind.Unrecoverable"/>, by which time the output is silent and stopped, and the
+    /// player refuses to play again.
     /// May fire from background threads;
     /// hosts must marshal to the UI thread before touching view state.
     /// </summary>

@@ -1323,6 +1323,12 @@ struct fa_device {
     fa_atomic64 latency_ns;      /* output latency of `device`, readable without life_lock */
     fa_atomic32 period_frames;   /* its period (frames per callback, about), the same */
     int64_t retry_at;            /* event thread: when to try reopening again */
+    /* FA_DEVICE_NO_FALLBACK: the output never goes to another device. When its device goes
+     * away (or the backend moves it), `gone` is 1: the callback writes silence at once and
+     * the event thread closes the backend device (then 2), stops it and raises
+     * FA_EVENT_DEVICE_CHANGED value 2. Only fa_device_move opens it again. */
+    int no_fallback;             /* set at open, never changes */
+    fa_atomic32 gone;            /* 0, 1 = lost (close pending), 2 = closed */
     struct fa_device* next;      /* engine->devices */
     /* Mixer devices (mixer.c): the mixer that owns the device, read by the audio thread;
      * and how the device is opened (channels 0 = the device's own count). */
@@ -1347,7 +1353,8 @@ static inline int64_t fa_device_align_ns(struct fa_device* d)
     return f && d->rate ? (int64_t)((double)f * 1e9 / (double)d->rate) : 0;
 }
 
-/* Event thread: reopens devices that went away on the system default. */
+/* Event thread: reopens devices that went away on the system default (closes and stops
+ * FA_DEVICE_NO_FALLBACK ones). */
 int fa_devices_service(fa_engine* e);   /* 1: a device was busy (skipped) */
 int64_t fa_devices_next_due_locked(fa_engine* e);
 void fa_device_simulate(fa_device* d, int lost);   /* tests: a reroute (0) or a removal (1) */

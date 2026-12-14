@@ -20,12 +20,16 @@ public sealed class OutputDevice : IDisposable
 {
     readonly DeviceHandle _handle;
 
-    internal OutputDevice(AudioEngine engine, DeviceHandle handle, AudioDeviceInfo? info)
+    internal OutputDevice(AudioEngine engine, DeviceHandle handle, AudioDeviceInfo? info, OutputOptions options = OutputOptions.None)
     {
         Engine = engine;
         _handle = handle;
         Info = info;
+        Options = options;
     }
+
+    /// <summary>How the output was opened: <see cref="OutputOptions.NoFallback"/> keeps it on its device.</summary>
+    public OutputOptions Options { get; }
 
     /// <summary>The engine that opened this device.</summary>
     public AudioEngine Engine { get; }
@@ -40,7 +44,9 @@ public sealed class OutputDevice : IDisposable
     /// Moves this output to another device at the same mix rate: everything playing on it plays on, with its position,
     /// buses, volume and mute, after a gap of about one device start. Use it to bring the sound back to a device the
     /// user chose once it is plugged in again (a device that goes away is reopened on the system default).
-    /// No <see cref="AudioStream.DeviceChanged"/> is raised: the app asked for the move.
+    /// No <see cref="AudioStream.DeviceChanged"/> is raised: the app asked for the move. An output opened with
+    /// <see cref="OutputOptions.NoFallback"/> keeps it (null is not allowed), and after its device went away is opened
+    /// again stopped: call <see cref="Start"/> (or play a stream on it) to hear it.
     /// </summary>
     /// <param name="device">A device from <see cref="AudioEngine.OutputDevices"/>, or null for the system default (which it then follows).</param>
     /// <example>
@@ -50,7 +56,8 @@ public sealed class OutputDevice : IDisposable
     ///     output.MoveTo(usb);   // back on the USB interface
     /// </code>
     /// </example>
-    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device.</exception>
+    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device, or is null for an output
+    /// opened with <see cref="OutputOptions.NoFallback"/>.</exception>
     /// <exception cref="ObjectDisposedException">The device was disposed.</exception>
     /// <exception cref="AudioException">The device is unknown (<see cref="ErrorCode.NotFound"/>) or cannot be opened
     /// (<see cref="ErrorCode.Device"/>); the output stays where it was.</exception>
@@ -58,6 +65,8 @@ public sealed class OutputDevice : IDisposable
     {
         if (device is { Kind: not DeviceKind.Playback })
             throw new ArgumentException("Not a playback device.", nameof(device));
+        if (device is null && Options.HasFlag(OutputOptions.NoFallback))
+            throw new ArgumentException("An output without fallback never follows the system default.", nameof(device));
         AudioException.ThrowIfFailed(NativeMethods.fa_device_move(Handle, device?.Id));
         Info = device;
     }
@@ -265,7 +274,8 @@ public sealed class OutputDevice : IDisposable
 
     /// <summary>Starts the device so that attached, playing streams become audible. Does nothing if already started.</summary>
     /// <exception cref="ObjectDisposedException">The device was disposed.</exception>
-    /// <exception cref="AudioException">The backend failed to start the device (<see cref="ErrorCode.Device"/>).</exception>
+    /// <exception cref="AudioException">The backend failed to start the device, or the device of an output opened with
+    /// <see cref="OutputOptions.NoFallback"/> went away (<see cref="ErrorCode.Device"/>).</exception>
     public void Start() => AudioException.ThrowIfFailed(NativeMethods.fa_device_start(Handle));
 
     /// <summary>Stops the device; attached streams are silenced but keep their state. Does nothing if not started.</summary>

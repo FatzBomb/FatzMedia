@@ -382,7 +382,12 @@ Tests are deterministic via `TimeProvider` injection with a `ManualTimeProvider`
   `null` follows the system default. `AudioOutputFallbackMode`: `FallbackToPrimary` (default) plays
   on the default when the device is missing, `NoFallback` fails the engine's start. Creation-time
   choice; a device change needs a new player or `Reset`.
-- **Return (ENG-065):** a chosen device that goes away moves the output to the default as soon as the device
+- **No fallback at run time:** with `NoFallback` and a chosen device, FatzAudio opens the output with
+  `OutputOptions.NoFallback` (`FA_DEVICE_NO_FALLBACK`): when the device goes away (or the backend moves the
+  stream) the output goes silent at once, is closed and stopped, and is never reopened on the default. The engine
+  then stops the song, refuses `Play` for good and reports `Unrecoverable` (no `ChosenDeviceReturn`, so no move
+  back either). This is the one case where the audio engine itself stops playback on a device change.
+- **Return (ENG-065, `FallbackToPrimary` only):** a chosen device that goes away moves the output to the default as soon as the device
   list shows it gone, and back (`fa_device_move`, .NET `OutputDevice.MoveTo`) when it returns, however much later;
   a change of the Windows default by the user while it is away (more than 3 s after the loss, so not Windows
   replacing a lost default) stops the wait. The pure rule is `ChosenDeviceReturn`; each step is logged at Info.

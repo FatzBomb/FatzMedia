@@ -90,6 +90,23 @@ each read in the code but not reproduced (they need a smoke run or a design call
   when FatzAudio fails to start; ~~`stage-natives.ps1` does not check the DLL architecture~~ (fixed 2026-12-10: it refuses a DLL that is not Windows x64); the Linux native tests run
   on every Linux machine although `NATIVE_DEPENDENCIES.md` says they skip without the library.
 
+### ENG-068 - A no-fallback output moved to the default device when its device went away (fixed, pending hand smoke)
+
+Reported: 2026-12-13 (KaMuJo's CUE player: Audio mode, a chosen headphone device, `NoFallback`). `NoFallback`
+applied only at creation: when the headphones were pulled while playing, FatzAudio reopened the output on the system
+default about 0.3 s later (`FA_REROUTE_GRACE_NS`), so the room heard a blip before the host could mute and stop it;
+the device watch's `ChosenDeviceReturn` would also have moved it to the default and back.
+
+Fixed 2026-12-13: FatzMedia.Audio gained `FA_DEVICE_NO_FALLBACK` (`fa_device_open_ex`, .NET
+`OutputOptions.NoFallback`): on a loss, or a reroute by the backend (AAudio, iOS), the callback writes silence at once
+and the event thread closes and stops the device (`FA_EVENT_DEVICE_CHANGED` value 2); it is never reopened on the
+default and does not start again until `fa_device_move`. The FatzAudio engine opens `NoFallback` players that way,
+has no `ChosenDeviceReturn` for them, stops the song, refuses `Play` from then on and reports `Unrecoverable` once.
+Tests: `test_device_no_fallback` (C, simulated loss and reroute on the null backend), the binding's
+`Device_NoFallback_*`, and `FatzAudioDevicesTests` (events and the engine's reaction). Hand smoke still needed: pull
+a USB headset while a `NoFallback` player plays (Windows WASAPI; also Linux PulseAudio/PipeWire, macOS, Android) and
+check that nothing is heard on the speakers.
+
 ### ENG-065 - A chosen output device does not get the sound back when it is plugged in again (fixed, smoke passed (owner, 2026-12-10))
 
 Fixed 2026-11-11: FatzMedia.Audio gained `fa_device_move` (.NET `OutputDevice.MoveTo`); the FatzAudio engine's

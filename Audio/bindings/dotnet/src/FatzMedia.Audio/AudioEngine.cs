@@ -294,15 +294,38 @@ public sealed partial class AudioEngine : IDisposable
     /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device.</exception>
     /// <exception cref="ObjectDisposedException">The engine was disposed.</exception>
     /// <exception cref="AudioException">The device could not be opened.</exception>
-    public OutputDevice OpenOutput(AudioDeviceInfo? device = null)
+    public OutputDevice OpenOutput(AudioDeviceInfo? device = null) => OpenOutput(device, OutputOptions.None);
+
+    /// <summary>Opens an output device, with <paramref name="options"/>.</summary>
+    /// <param name="device">A device from <see cref="OutputDevices"/>, or null for the system default (not with
+    /// <see cref="OutputOptions.NoFallback"/>).</param>
+    /// <param name="options"><see cref="OutputOptions.NoFallback"/>: the output never plays on another device.</param>
+    /// <returns>The opened device; dispose it when done.</returns>
+    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device, or is null with
+    /// <see cref="OutputOptions.NoFallback"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The engine was disposed.</exception>
+    /// <exception cref="AudioException">The device could not be opened.</exception>
+    /// <example>
+    /// <code>
+    /// // A headphone preview: if the headphones go, it stops instead of playing on the speakers.
+    /// using var cue = engine.OpenOutput(headphones, OutputOptions.NoFallback);
+    /// preview.DeviceChanged += (_, e) => { if (e.Value == 2) ShowCueLost(); };
+    /// preview.PlayOn(cue);
+    /// </code>
+    /// </example>
+    public OutputDevice OpenOutput(AudioDeviceInfo? device, OutputOptions options)
     {
         if (device is { Kind: not DeviceKind.Playback })
             throw new ArgumentException("Not a playback device.", nameof(device));
+        if (device is null && options.HasFlag(OutputOptions.NoFallback))
+            throw new ArgumentException("An output without fallback needs a device of its own, not the system default.", nameof(device));
         var h = Handle;
-        AudioException.ThrowIfFailed(NativeMethods.fa_device_open(h, device?.Id, out var native));
+        AudioException.ThrowIfFailed(options == OutputOptions.None
+            ? NativeMethods.fa_device_open(h, device?.Id, out var native)
+            : NativeMethods.fa_device_open_ex(h, device?.Id, (uint)options, out native));
         var dh = new DeviceHandle();
         dh.Initialize(native, h);
-        return new OutputDevice(this, dh, device);
+        return new OutputDevice(this, dh, device, options);
     }
 
     /// <summary>
