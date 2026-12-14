@@ -359,6 +359,80 @@ public sealed class FatzAudioEngineNativeTests : IDisposable
     }
 
     [Fact]
+    public void OutputLevels_FollowWhatIsHeard_VolumePauseAndStop()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        var wav = FatzAudioTestMedia.WriteWav(_root, "levels.wav", new FatzAudioTestMedia.Section(10));
+        using var engine = CreateEngine();
+        IAudioOutputLevelSource meter = engine;
+        Assert.True(meter.TryGetOutputLevels(out var idle));
+        Assert.True(idle.IsSilent);
+
+        Assert.True(engine.Open(wav));
+        Assert.True(engine.Play());
+        Assert.True(SpinUntil(() => Peak(meter) > 0.1), "No level while a 0.5 tone plays.");
+        Assert.True(meter.TryGetOutputLevels(out var playing));
+        Assert.InRange(playing.Peak, 0.1f, 1.0f);
+        Assert.InRange(playing.Rms, 0.05f, playing.Peak);
+
+        // The user volume is on the bus, before the device: the meter follows it.
+        engine.SetVolume(0);
+        Assert.True(SpinUntil(() => Peak(meter) < 0.001), "The level ignores the volume.");
+        engine.SetVolume(1);
+        Assert.True(SpinUntil(() => Peak(meter) > 0.1));
+
+        Assert.True(engine.Pause());
+        Assert.True(SpinUntil(() => Peak(meter) < 0.001), "Paused audio still shows a level.");
+        Assert.True(engine.Play());
+        Assert.True(SpinUntil(() => Peak(meter) > 0.1));
+        Assert.True(engine.Stop());
+        Assert.True(SpinUntil(() => Peak(meter) < 0.001), "Stopped audio still shows a level.");
+    }
+
+    [Fact]
+    public void OutputLevels_CoverArchiveEntriesAndMidi()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        var wav = FatzAudioTestMedia.WriteWav(_root, "zipped.wav", new FatzAudioTestMedia.Section(5));
+        var soundFont = FatzAudioTestMedia.WriteSoundFont(_root);
+        var kar = FatzAudioTestMedia.WriteKaraoke(_root);
+        using var engine = CreateEngine(new MediaPlayerConfiguration { MidiSoundfontPath = soundFont });
+        IAudioOutputLevelSource meter = engine;
+
+        Assert.True(engine.Open(new FileArchiveEntry(wav)));
+        Assert.True(engine.Play());
+        Assert.True(SpinUntil(() => Peak(meter) > 0.1), "No level for an archive entry.");
+        engine.Close();
+        Assert.True(SpinUntil(() => Peak(meter) < 0.001));
+
+        // The .kar's first note is at 2 s (silence trim starts near it).
+        Assert.True(engine.Open(kar));
+        Assert.True(engine.Play());
+        Assert.True(SpinUntil(() => Peak(meter) > 0.01), "No level for MIDI.");
+    }
+
+    [Fact]
+    public void OutputLevels_AfterDispose_AreFalse()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        var engine = CreateEngine();
+        IAudioOutputLevelSource meter = engine;
+        engine.Dispose();
+
+        Assert.False(meter.TryGetOutputLevels(out var levels));
+        Assert.True(levels.IsSilent);
+    }
+
+    // NaN for a failed read: it satisfies neither a "louder than" nor a "quieter than" wait.
+    static float Peak(IAudioOutputLevelSource meter) => meter.TryGetOutputLevels(out var levels) ? levels.Peak : float.NaN;
+
+    [Fact]
     public void ServiceProvider_UsesTheFactoryEngine_AndItsDeviceMonitor()
     {
         if (!FatzAudioNativeGroup.CanRun)

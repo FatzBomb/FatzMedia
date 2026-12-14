@@ -71,6 +71,9 @@ Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manua
   shared view model (`FatzMedia.Video.Sample.Player.Shared`), at feature parity with the WPF
   player, with a shared command line; slice 1 owner smoke passed 2026-10-26 (`updates/044A_1`).
 
+- Live output levels for a host's level meter (`PlayerCore.TryGetAudioOutputLevels`) are implemented, pending manual
+  smoke (`updates/output-levels`).
+
 Engineering audit follow-ups are tracked in `ENGINEERING_ISSUES.md`.
 
 ## Reverted

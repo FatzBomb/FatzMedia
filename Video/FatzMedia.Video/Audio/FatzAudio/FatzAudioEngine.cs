@@ -30,7 +30,7 @@ namespace FatzMedia.Video.Audio;
 /// </remarks>
 sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAnalysisOpenControl, IAudioTrimWindowProvider,
     IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
-    ICdgEngineSource, IPushAudioOutputSource
+    ICdgEngineSource, IPushAudioOutputSource, IAudioOutputLevelSource
 {
     const string Category = "FatzAudioEngine";
 
@@ -353,6 +353,31 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     /// <summary>Video audio, soundtracks and network audio through FFmpeg on this engine's device (037A slice 5).</summary>
     IPushAudioOutput IPushAudioOutputSource.CreatePushAudioOutput() =>
         new FatzAudioPushAudioOutput(this, _engine, OutputDevice, _normalization, _decodesSoundtracks);
+
+    /// <summary>
+    /// The device's whole output (this engine's songs and every push output on it: video audio, soundtracks), after
+    /// the volumes and the limiter. Takes none of this engine's locks; a read racing Dispose is safe (the device handle is a SafeHandle) and returns false.
+    /// </summary>
+    bool IAudioOutputLevelSource.TryGetOutputLevels(out AudioOutputLevels levels)
+    {
+        levels = default;
+        if (_disposed)
+            return false;
+
+        Span<float> peak = stackalloc float[2];
+        Span<float> rms = stackalloc float[2];
+        try
+        {
+            OutputDevice.GetLevels(peak, rms);
+        }
+        catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+        {
+            return false;
+        }
+
+        levels = new AudioOutputLevels(peak[0], peak[1], rms[0], rms[1]);
+        return true;
+    }
 
     /// <summary>The engine is ready from construction (the factory opens the device).</summary>
     public bool Init(int sampleRate = 44100) => !_disposed;
