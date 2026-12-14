@@ -16,6 +16,7 @@ reference, so a change to both is one branch and one pull request.
   `Audio/bindings/dotnet/FatzMedia.Audio.sln` the Audio binding, each building one side alone.
 - **Native audio library:** build it once with CMake before running the FatzAudio engine
   (`Audio/docs/building.md`; `Video/docs/NATIVE_DEPENDENCIES.md`, "Building the native library").
+- **Packages:** every project ships as a NuGet package on GitHub Packages, one version for all of them; apps pin a released `rc` or stable version, never a `ci` build. How to use, publish and prune them: [NUGET.md](NUGET.md).
 - **CI:** `.github/workflows`; the Audio workflows (`build`, `devices`, `dotnet-apps`) run on changes
   under `Audio/`, the `video-*` workflows on changes under `Video/` or `Audio/`.
 
