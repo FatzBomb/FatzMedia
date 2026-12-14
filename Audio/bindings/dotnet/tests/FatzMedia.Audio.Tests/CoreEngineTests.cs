@@ -107,6 +107,11 @@ public class CoreEngineTests
         // By index: the null output's one device has an empty id, which would mean the default.
         var first = new AudioDeviceInfo("#0", engine.ListDevices(DeviceKind.Playback)[0].Name, DeviceKind.Playback, true, 0, 0);
         Assert.Throws<ArgumentException>(() => engine.OpenOutput(null, OutputOptions.NoFallback));
+        // A listed device with an empty id (the null output here, AAudio on Android) is the default under another name.
+        var unnamed = engine.ListDevices(DeviceKind.Playback)[0];
+        Assert.Equal(string.Empty, unnamed.Id);
+        Assert.Throws<ArgumentException>(() => engine.OpenOutput(unnamed, OutputOptions.NoFallback));
+        using (engine.OpenOutput(unnamed)) { }   // opens as before without the option
 
         using var output = engine.OpenOutput(first, OutputOptions.NoFallback);
         Assert.Equal(OutputOptions.NoFallback, output.Options);

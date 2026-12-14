@@ -80,7 +80,10 @@ public enum OutputOptions
     /// stopped: nothing is reopened on the default, and every stream on it raises <see cref="AudioStream.DeviceChanged"/>
     /// with <see cref="StreamEventArgs.Value"/> 2. It never starts again by itself, not even when the device returns:
     /// <see cref="OutputDevice.Start"/> (and so playing a stream on it) throws <see cref="ErrorCode.Device"/> until
-    /// <see cref="OutputDevice.MoveTo"/> opens a device again. Needs a device (not the system default).
+    /// <see cref="OutputDevice.MoveTo"/> opens a device again. Needs a device with an id: not the system default, and not
+    /// a device listed with an empty id, which is the default under another name (Android's AAudio lists only that one).
+    /// On iOS every route change closes the output, even one that leaves the device as it was (a category change, waking
+    /// from sleep): miniaudio does not say why the route changed.
     /// </summary>
     NoFallback = 1,
 }

@@ -96,6 +96,11 @@ moment. The player then:
 - raises `AudioDeviceChanged` with `Kind` `Unrecoverable`, the device's id and name, and a `FailureMessage`,
 - refuses to play from then on, even when the device comes back. Create a new player (or call `Reset`) to play again.
 
+Two platform limits. On Android the only listed device has an empty id: it is the system default under another name,
+so a `NoFallback` player on it opens and behaves as before (it follows the system). On iOS every route change closes a
+`NoFallback` output, even one that keeps the same output (a category change, waking from sleep), because the system's
+notice does not say why the route changed. Neither has been tried on a device yet.
+
 ```csharp
 var cue = await Player.CreateAsync(new MediaPlayerConfiguration
 {

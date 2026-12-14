@@ -301,8 +301,8 @@ public sealed partial class AudioEngine : IDisposable
     /// <see cref="OutputOptions.NoFallback"/>).</param>
     /// <param name="options"><see cref="OutputOptions.NoFallback"/>: the output never plays on another device.</param>
     /// <returns>The opened device; dispose it when done.</returns>
-    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device, or is null with
-    /// <see cref="OutputOptions.NoFallback"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device, or is null or has an empty
+    /// <see cref="AudioDeviceInfo.Id"/> with <see cref="OutputOptions.NoFallback"/>.</exception>
     /// <exception cref="ObjectDisposedException">The engine was disposed.</exception>
     /// <exception cref="AudioException">The device could not be opened.</exception>
     /// <example>
@@ -317,8 +317,8 @@ public sealed partial class AudioEngine : IDisposable
     {
         if (device is { Kind: not DeviceKind.Playback })
             throw new ArgumentException("Not a playback device.", nameof(device));
-        if (device is null && options.HasFlag(OutputOptions.NoFallback))
-            throw new ArgumentException("An output without fallback needs a device of its own, not the system default.", nameof(device));
+        if (string.IsNullOrEmpty(device?.Id) && options.HasFlag(OutputOptions.NoFallback))
+            throw new ArgumentException("An output without fallback needs a device with an id of its own, not the system default.", nameof(device));
         var h = Handle;
         AudioException.ThrowIfFailed(options == OutputOptions.None
             ? NativeMethods.fa_device_open(h, device?.Id, out var native)

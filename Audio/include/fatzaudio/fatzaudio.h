@@ -309,7 +309,10 @@ enum {
      * FA_EVENT_DEVICE_CHANGED with value 2 (no event when no stream is attached). It never
      * starts again by itself, not even when the device returns: fa_device_start then
      * returns FA_ERROR_DEVICE until fa_device_move opens a device again (not started).
-     * Needs a device_id. */
+     * Needs a device_id; a device listed with an empty id (AAudio's one device) is the
+     * default under another name and cannot have it. On iOS every route change closes the
+     * output, even one that keeps the same device (a category change, waking from sleep):
+     * the backend does not say why the route changed. Not tested on a device. */
     FA_DEVICE_NO_FALLBACK = 1 << 0
 };
 

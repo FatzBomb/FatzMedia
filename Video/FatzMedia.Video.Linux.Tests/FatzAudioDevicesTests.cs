@@ -253,6 +253,17 @@ public sealed class FatzAudioDevicesTests
     }
 
     [Fact]
+    public void PinsOutput_OnlyNoFallback_OnADeviceWithAnId()
+    {
+        Assert.True(FatzAudioDevices.PinsOutput(Usb, AudioOutputFallbackMode.NoFallback));
+        Assert.False(FatzAudioDevices.PinsOutput(Usb, AudioOutputFallbackMode.FallbackToPrimary));
+        Assert.False(FatzAudioDevices.PinsOutput(null, AudioOutputFallbackMode.NoFallback));
+        // Android's AAudio lists its one device with an all-zero id, which encodes to "": it opens as before.
+        var aaudio = new Fa.AudioDeviceInfo("", "Default Playback Device", Fa.DeviceKind.Playback, true, 48000, 2);
+        Assert.False(FatzAudioDevices.PinsOutput(aaudio, AudioOutputFallbackMode.NoFallback));
+    }
+
+    [Fact]
     public void DeviceEvents_WithFallback_TheDeviceGoing_IsStillDeviceRemoved()
     {
         var events = new FatzAudioDeviceEvents("b");

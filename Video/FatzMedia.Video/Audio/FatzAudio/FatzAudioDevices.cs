@@ -1,4 +1,5 @@
 using FatzMedia.Video.Core.Abstractions;
+using FatzMedia.Video.Core.Configuration;
 using Fa = global::FatzMedia.Audio;
 
 namespace FatzMedia.Video.Audio;
@@ -40,6 +41,15 @@ static class FatzAudioDevices
     public static Fa.AudioDeviceInfo? Find(IReadOnlyList<Fa.AudioDeviceInfo> devices, string idOrName) =>
         devices.FirstOrDefault(device => string.Equals(device.Id, idOrName, StringComparison.Ordinal))
         ?? devices.FirstOrDefault(device => string.Equals(device.Name, idOrName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Whether the output is opened with FatzAudio's <c>OutputOptions.NoFallback</c>: <see cref="AudioOutputFallbackMode.NoFallback"/>
+    /// on a chosen device that has an id. A device listed with an empty id (Android's AAudio lists one device, whose id is
+    /// all zeros) cannot be told apart from the default, so there is nothing to fall back from: it opens as before,
+    /// following the system.
+    /// </summary>
+    public static bool PinsOutput(Fa.AudioDeviceInfo? chosen, AudioOutputFallbackMode mode) =>
+        mode == AudioOutputFallbackMode.NoFallback && !string.IsNullOrEmpty(chosen?.Id);
 
     public static IReadOnlyList<Snapshot> ToSnapshots(IReadOnlyList<Fa.AudioDeviceInfo> devices) =>
         [.. devices.Select(static device => new Snapshot(device.Id, device.Name, device.IsDefault))];

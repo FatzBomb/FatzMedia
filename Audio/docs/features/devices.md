@@ -120,13 +120,15 @@ A headphone preview (a cue) must never be heard in the room. Open it with `FA_DE
 | What happens | What FatzMedia.Audio does |
 |---|---|
 | The device is unplugged or disabled while started | The output goes silent at once (the next audio callback writes silence), and the engine closes and stops it. Nothing is reopened on the default, not even for a moment. Every stream on it gets `FA_EVENT_DEVICE_CHANGED` with value 2; the streams stay attached and no longer advance |
-| The system moves the stream to another device itself (AAudio reopens a lost stream on the default; iOS changes the route) | The same: silent at once, then closed and stopped. On AAudio the reopened stream is never started |
+| The system moves the stream to another device itself (AAudio reopens a lost stream on the default; iOS changes the route) | The same: silent at once, then closed and stopped. On AAudio the reopened stream is never started. On iOS this happens on every route change, even one that leaves the output where it was (a category change, waking from sleep), because the backend does not say why the route changed; not yet tested on a device |
 | The device goes away while the output is stopped | Nothing is heard; the next `fa_device_start` (or a stream played on it) fails with `FA_ERROR_DEVICE` |
 | The device comes back | Nothing happens by itself. `fa_device_start` keeps returning `FA_ERROR_DEVICE` until the app calls `fa_device_move` with a device id; the output is then open again, stopped, and plays after `fa_device_start` |
 
 No event is raised when no stream is attached: watch the device list, or check the result of `fa_device_start`.
-`FA_DEVICE_NO_FALLBACK` needs a device id (`FA_ERROR_INVALID_ARG` for NULL), and `fa_device_move` on such an output
-needs one too. Outputs opened with `fa_device_open` are unchanged.
+`FA_DEVICE_NO_FALLBACK` needs a device id (`FA_ERROR_INVALID_ARG` for NULL or an empty id), and `fa_device_move` on such
+an output needs one too. On Android, AAudio lists a single device whose id is empty: it is the default under another
+name, so there is no other device to keep it from and it cannot be opened with the flag (FatzMedia.Video opens it as
+before, without the flag). Outputs opened with `fa_device_open` are unchanged.
 
 ```c
 fa_device* cue;

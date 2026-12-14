@@ -48,7 +48,9 @@ public enum AudioOutputFallbackMode
     /// rerouted, and the player raises <see cref="IPlayerSession.AudioDeviceChanged"/> with
     /// <see cref="AudioDeviceChangeKind.Unrecoverable"/>. The player stays stopped, even when the device
     /// returns: play is refused from then on, so create a new player to play again. For a headphone preview (CUE) that the
-    /// room must never hear.
+    /// room must never hear. A device listed with an empty id (Android's only device, the default under another name)
+    /// opens as with <see cref="FallbackToPrimary"/>. On iOS any route change stops the output, even one that keeps the
+    /// same device.
     /// </summary>
     NoFallback = 1,
 }

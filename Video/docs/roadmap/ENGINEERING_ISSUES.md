@@ -104,8 +104,16 @@ default and does not start again until `fa_device_move`. The FatzAudio engine op
 has no `ChosenDeviceReturn` for them, stops the song, refuses `Play` from then on and reports `Unrecoverable` once.
 Tests: `test_device_no_fallback` (C, simulated loss and reroute on the null backend), the binding's
 `Device_NoFallback_*`, and `FatzAudioDevicesTests` (events and the engine's reaction). Hand smoke still needed: pull
-a USB headset while a `NoFallback` player plays (Windows WASAPI; also Linux PulseAudio/PipeWire, macOS, Android) and
+a USB headset while a `NoFallback` player plays (Windows WASAPI; also Linux PulseAudio/PipeWire, macOS) and
 check that nothing is heard on the speakers.
+
+Limits (untested, by design of what the backends report):
+- Android: AAudio lists one device with an all-zero (empty) id, the default under another name. A `NoFallback` player
+  naming it opens without FatzAudio's flag, as before this fix (`FatzAudioDevices.PinsOutput`), so it follows the
+  system there; there is no other listed device to fall back from.
+- iOS: miniaudio raises the same "rerouted" notice for every route change and does not say why, so a no-fallback
+  output is closed by any route change, even one that keeps the same output (a category change, waking from sleep,
+  an override). Telling them apart would need our own AVAudioSession code; not done, and never run on a device.
 
 ### ENG-065 - A chosen output device does not get the sound back when it is plugged in again (fixed, smoke passed (owner, 2026-12-10))
 

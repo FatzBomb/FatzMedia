@@ -113,7 +113,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             // chosen device: when it goes away FatzAudio silences and stops it, and it is never moved.
             // On the null output (tests) a no-fallback player with a device plays on the null device, opened the same way.
             var chosen = nullOutput ? NullOutputDevice(configuration) : SelectDevice(configuration);
-            _noFallback = chosen is not null && configuration.AudioOutputFallbackMode == AudioOutputFallbackMode.NoFallback;
+            _noFallback = FatzAudioDevices.PinsOutput(chosen, configuration.AudioOutputFallbackMode);
             OutputDevice = _engine.OpenOutput(chosen, _noFallback ? Fa.OutputOptions.NoFallback : Fa.OutputOptions.None);
             _chosenReturn = chosen is null || _noFallback ? null : new ChosenDeviceReturn(chosen.Id, chosen.Name);
             _bus = OutputDevice.CreateBus();
