@@ -72,7 +72,6 @@ not up front.
   stage's update note).
 
 ## Workflow
-- One bounded stage at a time: move `docs/roadmap/future/*_IDEA_*` to `active/*_ACTIVE_*` with
-  bounded acceptance criteria, write `docs/roadmap/updates/<stage>_<n>/StageUpdate.md` (decisions
-  and manual smoke steps), and mark the manifest "implemented, pending manual smoke". Finished
-  stages move to `complete/`. Bugs and deferred findings go in `docs/roadmap/ENGINEERING_ISSUES.md`.
+- Work in bounded stages with clear acceptance criteria. Each stage's decisions and manual smoke steps go in
+  `docs/roadmap/updates/<stage>_<n>/StageUpdate.md`, so the hand checks can be run later; keep
+  `docs/roadmap/STAGE_MANIFEST.md` current. Bugs and deferred findings go in `docs/roadmap/ENGINEERING_ISSUES.md`.
