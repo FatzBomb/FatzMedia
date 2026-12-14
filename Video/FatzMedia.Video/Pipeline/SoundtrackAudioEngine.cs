@@ -62,6 +62,7 @@ sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilt
         _audio.Closed += OnAudioClosed;
         _audio.PositionChanged += OnAudioPositionChanged;
         _audio.NormalizationGainChanged += OnAudioNormalizationGainChanged;
+        _audio.OutputLost += OnAudioOutputLost;
     }
 
     public AudioEngineState State => _audio.State;
@@ -233,6 +234,12 @@ sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilt
         return _audio.Stop();
     }
 
+    void OnAudioOutputLost(object? sender, EventArgs e)
+    {
+        if (!_disposed)
+            _ = Stop();
+    }
+
     void Seek(double seconds)
     {
         ResetEndTracking();
@@ -307,6 +314,7 @@ sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilt
         _audio.Closed -= OnAudioClosed;
         _audio.PositionChanged -= OnAudioPositionChanged;
         _audio.NormalizationGainChanged -= OnAudioNormalizationGainChanged;
+        _audio.OutputLost -= OnAudioOutputLost;
         _audio.Dispose();
     }
 

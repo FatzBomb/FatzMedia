@@ -29,18 +29,28 @@ public enum VideoDecodingMethod
 }
 
 /// <summary>
-/// Controls what happens when an explicitly selected audio output device cannot be initialized.
-/// Runtime device changes are diagnostic-only; this policy is applied at player creation/open time.
+/// Whether the sound of a player with an explicit <see cref="MediaPlayerConfiguration.AudioOutputDeviceId"/> may go to
+/// another device: when the device is missing at creation, and when it goes away later. Has no effect on a player that
+/// plays on the system default (no device id).
 /// </summary>
 public enum AudioOutputFallbackMode
 {
     /// <summary>
-    /// Fall back to the system primary/default audio device when the requested explicit device is unavailable.
+    /// Fall back to the system primary/default audio device: at creation when the requested device is missing (with a
+    /// warning), and when it goes away while the player lives (the sound moves to the default at once, and back when the
+    /// device returns, unless the user chose another default meanwhile).
     /// </summary>
     FallbackToPrimary = 0,
 
     /// <summary>
-    /// Do not route audio to a different output device when the requested explicit device is unavailable.
+    /// Never route the sound to a different output device. Creation fails when the requested device is missing. When
+    /// it goes away later (or the system moves the output), the output goes silent at once and stops; nothing is
+    /// rerouted, and the player raises <see cref="IPlayerSession.AudioDeviceChanged"/> with
+    /// <see cref="AudioDeviceChangeKind.Unrecoverable"/>. The player stays stopped, even when the device
+    /// returns: play is refused from then on, so create a new player to play again. For a headphone preview (CUE) that the
+    /// room must never hear. A device listed with an empty id (Android's only device, the default under another name)
+    /// opens as with <see cref="FallbackToPrimary"/>. On iOS any route change stops the output, even one that keeps the
+    /// same device.
     /// </summary>
     NoFallback = 1,
 }
@@ -89,13 +99,15 @@ public readonly record struct MediaPlayerConfiguration
     /// The output device: a device id from <c>FatzAudioOutputDevices.Enumerate()</c>
     /// (<see cref="AudioOutputDeviceInfo.Id"/>) or its name (case ignored); <see langword="null"/>, the default,
     /// plays on the system default and follows it. An explicit device that goes away moves the sound to the default
-    /// at once, and back when the device returns (unless the user chose another default meanwhile). A creation-time
+    /// at once, and back when the device returns (unless the user chose another default meanwhile); with
+    /// <see cref="AudioOutputFallbackMode.NoFallback"/> it stops instead. A creation-time
     /// choice: to change devices, create a new player.
     /// </summary>
     public string? AudioOutputDeviceId { get; init; }
 
     /// <summary>
-    /// Determines whether an unavailable explicit audio device falls back to Primary during initialization.
+    /// Whether the sound of an explicit <see cref="AudioOutputDeviceId"/> may go to the system default: when the device
+    /// is missing at creation, and when it goes away later (<see cref="AudioOutputFallbackMode"/>).
     /// </summary>
     public AudioOutputFallbackMode AudioOutputFallbackMode { get; init; }
 

@@ -227,6 +227,133 @@ public sealed class FatzAudioDevicesTests
         Assert.Empty(changes);
     }
 
+    [Fact]
+    public void DeviceEvents_NoFallback_TheDeviceGoing_IsUnrecoverable_Once_AndTheOutputNeverMoves()
+    {
+        var events = new FatzAudioDeviceEvents("b", noFallback: true);
+        Assert.Empty(events.OnList([Default, Chosen]));
+
+        // FatzAudio's own notice first (the output stopped), then the list: one report.
+        var lost = Assert.Single(events.OnOutputMoved(deviceWentAway: true, [Default]));
+        Assert.Equal(AudioDeviceChangeKind.Unrecoverable, lost.Kind);
+        Assert.Equal("b", lost.DeviceId);
+        Assert.Equal("USB", lost.DeviceName);
+        Assert.Contains("no fallback", lost.FailureMessage, StringComparison.Ordinal);
+        Assert.Empty(events.OnList([Default]));
+
+        // Back, then gone again with nothing playing (the list sees it first): reported again.
+        Assert.Equal(AudioDeviceChangeKind.DeviceAdded, Assert.Single(events.OnList([Default, Chosen])).Kind);
+        Assert.Equal(AudioDeviceChangeKind.Unrecoverable, Assert.Single(events.OnList([Default])).Kind);
+        Assert.Empty(events.OnOutputMoved(deviceWentAway: true, [Default]));
+
+        // The output stays "b", never the default: the default going away is not the device playing.
+        var changes = events.OnList([Other]);
+        Assert.Contains(changes, change => change is { Kind: AudioDeviceChangeKind.DeviceStateChanged, DeviceId: "a" });
+        Assert.DoesNotContain(changes, change => change.Kind is AudioDeviceChangeKind.DeviceRemoved or AudioDeviceChangeKind.Unrecoverable);
+    }
+
+    [Fact]
+    public void PinsOutput_OnlyNoFallback_OnADeviceWithAnId()
+    {
+        Assert.True(FatzAudioDevices.PinsOutput(Usb, AudioOutputFallbackMode.NoFallback));
+        Assert.False(FatzAudioDevices.PinsOutput(Usb, AudioOutputFallbackMode.FallbackToPrimary));
+        Assert.False(FatzAudioDevices.PinsOutput(null, AudioOutputFallbackMode.NoFallback));
+        // Android's AAudio lists its one device with an all-zero id, which encodes to "": it opens as before.
+        var aaudio = new Fa.AudioDeviceInfo("", "Default Playback Device", Fa.DeviceKind.Playback, true, 48000, 2);
+        Assert.False(FatzAudioDevices.PinsOutput(aaudio, AudioOutputFallbackMode.NoFallback));
+    }
+
+    [Fact]
+    public void DeviceEvents_WithFallback_TheDeviceGoing_IsStillDeviceRemoved()
+    {
+        var events = new FatzAudioDeviceEvents("b");
+        Assert.Empty(events.OnList([Default, Chosen]));
+        var removed = Assert.Single(events.OnOutputMoved(deviceWentAway: true, [Default]));
+        Assert.Equal(AudioDeviceChangeKind.DeviceRemoved, removed.Kind);
+        Assert.Null(removed.FailureMessage);
+    }
+
+    [Fact]
+    public void Engine_NoFallback_OpensTheOutputWithoutFallback_AndAfterTheLossStopsAndNeverPlays()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        var root = Directory.CreateTempSubdirectory("fbm-nofallback-").FullName;
+        try
+        {
+            var wav = FatzAudioTestMedia.WriteWav(root, "tone.wav", new FatzAudioTestMedia.Section(4));
+            using var engine = (FatzAudioEngine)new FatzAudioEngineFactory(nullOutput: true).Create(new MediaPlayerConfiguration
+            {
+                AudioOutputDeviceId = "headphones",
+                AudioOutputFallbackMode = AudioOutputFallbackMode.NoFallback,
+                Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+            });
+            Assert.Equal(Fa.OutputOptions.NoFallback, engine.OutputDevice.Options);
+            List<AudioEngineState> states = [];
+            engine.StateChanged += (_, state) => { lock (states) states.Add(state); };
+
+            Assert.True(engine.Open(wav));
+            Assert.True(engine.Play());
+            Assert.False(engine.IsOutputLost);
+
+            engine.OnOutputLost();   // what FatzAudio's notice (DeviceChanged, value 2) or the device list sets off
+            engine.OnOutputLost();   // once
+            Assert.True(engine.IsOutputLost);
+            Assert.Equal(AudioEngineState.Stopped, engine.State);
+            Assert.False(engine.Play());
+            Assert.Equal(AudioEngineState.Stopped, engine.State);
+            lock (states)
+                Assert.Equal([AudioEngineState.Playing, AudioEngineState.Stopped], states);
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void PushOutput_NoFallback_AfterTheLossIsToldOnce_AndNeverPlays()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        using var engine = (FatzAudioEngine)new FatzAudioEngineFactory(nullOutput: true).Create(new MediaPlayerConfiguration
+        {
+            AudioOutputDeviceId = "headphones",
+            AudioOutputFallbackMode = AudioOutputFallbackMode.NoFallback,
+            Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+        });
+        using var output = ((IPushAudioOutputSource)engine).CreatePushAudioOutput();
+        Assert.True(output.Create(48_000, 2, sourcePath: null));
+        var told = 0;
+        output.OutputLost += (_, _) => told++;
+        Assert.True(output.Play());
+
+        engine.OnOutputLost();
+        engine.OnOutputLost();
+
+        Assert.Equal(1, told);
+        Assert.True(output.IsOutputLost);
+        Assert.False(output.Play());
+    }
+
+    [Fact]
+    public void Engine_WithFallback_IgnoresTheNoFallbackLoss()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        using var engine = (FatzAudioEngine)new FatzAudioEngineFactory(nullOutput: true).Create(new MediaPlayerConfiguration
+        {
+            AudioOutputDeviceId = "headphones",
+            Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+        });
+        Assert.Equal(Fa.OutputOptions.None, engine.OutputDevice.Options);
+        engine.OnOutputLost();
+        Assert.False(engine.IsOutputLost);
+    }
+
     static FatzAudioEngine Create(MediaPlayerConfiguration configuration) =>
         (FatzAudioEngine)new FatzAudioEngineFactory().Create(configuration with
         {

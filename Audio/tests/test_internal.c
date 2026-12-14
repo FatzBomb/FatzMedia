@@ -432,6 +432,167 @@ static void test_device_move(void)
     rec_free(&rec);
 }
 
+/* The value of the last recorded event of `type` (-1 for none). */
+static int64_t last_value(recorder* r, fa_event_type type)
+{
+    int64_t v = -1;
+    int i;
+    fa_mutex_lock(&r->lock);
+    for (i = 0; i < r->count && i < 64; i++)
+        if (r->ev[i].type == type) v = r->ev[i].value;
+    fa_mutex_unlock(&r->lock);
+    return v;
+}
+
+/* Opens a FA_DEVICE_NO_FALLBACK output on the first device with a long stream playing on
+ * it. Both stay NULL when that fails (the failure is counted). */
+static void open_no_fallback(fa_device** out_device, fa_stream** out_stream, recorder* rec)
+{
+    fa_device* d = NULL;
+    fa_stream* s = NULL;
+    fa_frames pos = 0;
+    size_t n;
+    uint8_t* wav = make_wav(g_dev->rate, g_dev->rate * 20, 0, &n);
+    int i, ok;
+    *out_device = NULL;
+    *out_stream = NULL;
+    ok = fa_device_open_ex(g_engine, "#0", FA_DEVICE_NO_FALLBACK, &d) == FA_OK &&
+         fa_stream_open_memory(g_engine, wav, n, NULL, &s) == FA_OK;
+    free(wav);
+    if (!ok) fa_device_close(d);
+    CHECK(ok);
+    *out_device = d;
+    *out_stream = s;
+    CHECK(d->no_fallback);
+    CHECK_EQ(fa_stream_set_event_callback(s, record, rec), FA_OK);
+    CHECK_EQ(fa_stream_attach(s, d, NULL), FA_OK);
+    CHECK_EQ(fa_stream_play(s), FA_OK);
+    CHECK_EQ(fa_device_start(d), FA_OK);
+    for (i = 0; i < 200 && pos == 0; i++) { fa_sleep_ms(5); fa_stream_get_position(s, &pos); }
+    CHECK(pos > 0);
+}
+
+/* The device is gone for good: closed (nothing left to start on another output), not
+ * moved to the default, stopped, and the stream on it no longer advances. */
+static void check_no_fallback_gone(fa_device* d, fa_stream* s)
+{
+    fa_frames a = 0, b = 0;
+    int32_t started = 1;
+    CHECK_EQ(fa_load32(&d->gone), 2);
+    CHECK(!d->device_ok);
+    CHECK(d->open_has_id);                          /* never the default */
+    CHECK_EQ(fa_load32(&d->lost), 0);               /* no reopen pending either */
+    CHECK_EQ(fa_device_is_started(d, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    CHECK_EQ(fa_device_start(d), FA_ERROR_DEVICE);  /* nothing starts it again */
+    CHECK_EQ(fa_device_is_started(d, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    fa_stream_get_position(s, &a);
+    fa_sleep_ms(500);                               /* past the 0.3 s reroute grace */
+    fa_stream_get_position(s, &b);
+    CHECK_EQ(a, b);
+    CHECK(!d->device_ok);
+    CHECK(d->open_has_id);
+}
+
+/* FA_DEVICE_NO_FALLBACK: when the device goes away while it plays, nothing is reopened
+ * on the default; the output is silenced, closed and stopped, and every stream gets
+ * FA_EVENT_DEVICE_CHANGED value 2. A move by the system (AAudio, iOS) counts the same.
+ * Only fa_device_move opens it again, stopped. */
+static void test_device_no_fallback(void)
+{
+    fa_device* d = NULL;
+    fa_stream* s = NULL;
+    recorder rec;
+    int32_t started = 1;
+    float out[2 * 64];
+    int i;
+
+    CHECK_EQ(fa_device_open_ex(g_engine, NULL, FA_DEVICE_NO_FALLBACK, &d), FA_ERROR_INVALID_ARG);
+    CHECK(d == NULL);
+    CHECK_EQ(fa_device_open_ex(g_engine, "", FA_DEVICE_NO_FALLBACK, &d), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_device_open_ex(g_engine, "#0", 1u << 5, &d), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_device_open_ex(NULL, "#0", FA_DEVICE_NO_FALLBACK, &d), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_device_open_ex(g_engine, NULL, 0, &d), FA_OK);   /* 0: fa_device_open */
+    CHECK(d != NULL && !d->no_fallback);
+    fa_device_close(d);
+
+    /* Unplugged while playing. */
+    rec_init(&rec);
+    open_no_fallback(&d, &s, &rec);
+    if (!d) return;
+    fa_device_simulate(d, 1);
+    CHECK(fa_load32(&d->gone) >= 1);                /* silent from the next callback on */
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 1), 1);
+    CHECK_EQ(last_value(&rec, FA_EVENT_DEVICE_CHANGED), 2);
+    check_no_fallback_gone(d, s);
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 2), 1);   /* once */
+    CHECK_EQ(fa_device_move(d, NULL), FA_ERROR_INVALID_ARG);        /* never the default */
+    CHECK_EQ(fa_load32(&d->gone), 2);
+
+    /* The same device back: the app moves the output to it; it stays stopped until started. */
+    CHECK_EQ(fa_device_move(d, "#0"), FA_OK);
+    CHECK(d->device_ok);
+    CHECK_EQ(fa_load32(&d->gone), 0);
+    CHECK_EQ(fa_device_is_started(d, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    CHECK(!ma_device_is_started(&d->device));
+    CHECK(d->no_fallback);
+    CHECK_EQ(fa_device_start(d), FA_OK);
+    {
+        fa_frames before = 0, after = 0;
+        fa_stream_get_position(s, &before);
+        for (i = 0; i < 200 && after <= before; i++) { fa_sleep_ms(5); fa_stream_get_position(s, &after); }
+        CHECK(after > before);                      /* plays again where it was */
+    }
+
+    /* Moved by the system (a reroute): silent at once, then closed like a loss. */
+    fa_device_simulate(d, 0);
+    CHECK(fa_load32(&d->gone) >= 1);
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 2), 2);
+    CHECK_EQ(last_value(&rec, FA_EVENT_DEVICE_CHANGED), 2);
+    check_no_fallback_gone(d, s);
+    /* A move right after a loss, perhaps before the event thread acted: still reported, and
+     * the output is open again but stopped. */
+    CHECK_EQ(fa_device_move(d, "#0"), FA_OK);
+    CHECK_EQ(fa_device_start(d), FA_OK);
+    fa_device_simulate(d, 1);
+    CHECK_EQ(fa_device_move(d, "#0"), FA_OK);
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 3), 3);
+    CHECK_EQ(fa_device_is_started(d, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    CHECK_EQ(fa_load32(&d->gone), 0);
+    fa_stream_close(s);
+    fa_device_close(d);
+    rec_free(&rec);
+
+    /* The callback writes silence as soon as the loss is flagged, before the event thread acts. */
+    rec_init(&rec);
+    open_no_fallback(&d, &s, &rec);
+    if (!d) return;
+    fa_mutex_lock(&d->life_lock);                   /* holds the event thread off */
+    fa_store32(&d->gone, 1);
+    for (i = 0; i < 64 * 2; i++) out[i] = 1.0f;
+    d->device.onData(&d->device, out, NULL, 64);
+    for (i = 0; i < 64 * 2; i++) CHECK(out[i] == 0.0f);
+    fa_mutex_unlock(&d->life_lock);
+    fa_wake_signal(&g_engine->event_wake);
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 1), 1);
+    check_no_fallback_gone(d, s);
+    fa_stream_close(s);
+    fa_device_close(d);
+    rec_free(&rec);
+
+    /* Closed while idle (nothing attached): no event, and it stays closed. */
+    CHECK_EQ(fa_device_open_ex(g_engine, "#0", FA_DEVICE_NO_FALLBACK, &d), FA_OK);
+    CHECK_EQ(fa_device_start(d), FA_OK);
+    fa_device_simulate(d, 1);
+    for (i = 0; i < 200 && fa_load32(&d->gone) != 2; i++) fa_sleep_ms(5);
+    CHECK_EQ(fa_load32(&d->gone), 2);
+    CHECK_EQ(fa_device_start(d), FA_ERROR_DEVICE);
+    fa_device_close(d);
+}
+
 /* Waits for a worker to carry out a pending fa_stream_seek_async. */
 static int wait_seek_done(fa_stream* s)
 {
@@ -2420,6 +2581,7 @@ int main(void)
     RUN(test_device_rerouted_event);
     RUN(test_device_lost_reopens_default);
     RUN(test_device_move);
+    RUN(test_device_no_fallback);
     RUN(test_seek_async);
     RUN(test_seek_async_then_detach);
     RUN(test_detach_resumes_at_heard_position);

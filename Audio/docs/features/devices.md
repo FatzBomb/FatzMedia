@@ -107,10 +107,47 @@ using var engine = AudioEngine.Create(new AudioEngineOptions { NullOutput = true
 | What happens | What FatzMedia.Audio does |
 |---|---|
 | The system default changes (a headset plugged in) and the device was opened as the default (`device_id` NULL, .NET `OpenOutput()`) | Windows (WASAPI) and macOS/iOS (Core Audio) move the output to the new default by themselves; every stream on it gets `FA_EVENT_DEVICE_CHANGED` with value 0 (.NET `DeviceChanged`). On Linux, PulseAudio and PipeWire move the stream themselves without telling apps, so no event; plain ALSA doesn't follow |
-| The device is unplugged or disabled while started (a chosen USB interface, or the default on a system that doesn't reroute) | The engine reopens the output on the system default at the same mix rate. Streams stay attached and play on from where they were, the device clock keeps counting, and every stream gets `FA_EVENT_DEVICE_CHANGED` with value 1. The `fa_device*` stays valid: from then on it is the default device, with the master volume you set (`fa_device_set_volume`). The system gets about 0.3 s to reroute a default device itself first, so a default output is never reopened twice |
+| The device is unplugged or disabled while started (a chosen USB interface, or the default on a system that doesn't reroute) | Without `FA_DEVICE_NO_FALLBACK` (for that, see [below](#no-fallback-an-output-that-never-moves)), the engine reopens the output on the system default at the same mix rate. Streams stay attached and play on from where they were, the device clock keeps counting, and every stream gets `FA_EVENT_DEVICE_CHANGED` with value 1. The `fa_device*` stays valid: from then on it is the default device, with the master volume you set (`fa_device_set_volume`). The system gets about 0.3 s to reroute a default device itself first, so a default output is never reopened twice |
 | No output is available at all | Silence; the engine tries again every second, and the device starts by itself once an output appears (`fa_device_is_started` keeps reporting what you asked for, and `fa_device_set_volume` still takes a volume for it) |
 
 The latency can differ on the new output; `fa_device_get_latency` and the presentation clock pick it up at once. A device that comes back (the USB interface plugged in again) is not switched back to by itself: notice it in the device list and move the output back with `fa_device_move` (below).
+
+## No fallback: an output that never moves
+
+A headphone preview (a cue) must never be heard in the room. Open it with `FA_DEVICE_NO_FALLBACK` (.NET
+`OutputOptions.NoFallback`) and a device id: the output then plays on that device and nowhere else.
+
+| What happens | What FatzMedia.Audio does |
+|---|---|
+| The device is unplugged or disabled while started | The output goes silent at once (the next audio callback writes silence), and the engine closes and stops it. Nothing is reopened on the default, not even for a moment. Every stream on it gets `FA_EVENT_DEVICE_CHANGED` with value 2; the streams stay attached and no longer advance |
+| The system moves the stream to another device itself (AAudio reopens a lost stream on the default; iOS changes the route) | The same: silent at once, then closed and stopped. On AAudio the reopened stream is never started. On iOS this happens on every route change, even one that leaves the output where it was (a category change, waking from sleep), because the backend does not say why the route changed; not yet tested on a device |
+| The device goes away while the output is stopped | Nothing is heard; the next `fa_device_start` (or a stream played on it) fails with `FA_ERROR_DEVICE` |
+| The device comes back | Nothing happens by itself. `fa_device_start` keeps returning `FA_ERROR_DEVICE` until the app calls `fa_device_move` with a device id; the output is then open again, stopped, and plays after `fa_device_start` |
+
+No event is raised when no stream is attached: watch the device list, or check the result of `fa_device_start`.
+`FA_DEVICE_NO_FALLBACK` needs a device id (`FA_ERROR_INVALID_ARG` for NULL or an empty id), and `fa_device_move` on such
+an output needs one too. On Android, AAudio lists a single device whose id is empty: it is the default under another
+name, so there is no other device to keep it from and it cannot be opened with the flag (FatzMedia.Video opens it as
+before, without the flag). Outputs opened with `fa_device_open` are unchanged.
+
+```c
+fa_device* cue;
+if (fa_device_open_ex(engine, headphones_info.id, FA_DEVICE_NO_FALLBACK, &cue) != FA_OK)
+    return;                                      /* the headphones are not there: no cue */
+fa_stream_attach(next_song, cue, NULL);
+fa_stream_play(next_song);
+fa_device_start(cue);
+/* In the stream's event callback: FA_EVENT_DEVICE_CHANGED with value 2 = the cue is gone. */
+```
+
+```csharp
+using var cue = engine.OpenOutput(headphones, OutputOptions.NoFallback);
+nextSong.DeviceChanged += (_, e) =>
+{
+    if (e.Value == 2) ShowCueLost();             // already silent and stopped
+};
+nextSong.PlayOn(cue);
+```
 
 ## Moving the output to another device
 

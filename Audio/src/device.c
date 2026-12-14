@@ -288,6 +288,12 @@ static void data_callback(ma_device* d, void* output, const void* input, ma_uint
     fa_device* dev = (fa_device*)d->pUserData;
     int64_t start = fa_monotonic_ns();
     (void)input;
+    if (fa_load32(&dev->gone)) {
+        /* FA_DEVICE_NO_FALLBACK and its device went away or was moved by the system:
+         * nothing more is heard, wherever this output now goes. */
+        memset(output, 0, (size_t)frames * d->playback.channels * sizeof(float));
+        return;
+    }
     fa_fetch_add64(&dev->epoch, 1);
     fa_device_render_output(dev, (float*)output, d->playback.channels, frames, start);
     fa_fetch_add64(&dev->epoch, 1);
@@ -309,6 +315,16 @@ static void notification_callback(const ma_device_notification* n)
 {
     fa_device* dev = (fa_device*)n->pDevice->pUserData;
     if (!dev || fa_load32(&dev->reopening) || fa_load32(&dev->closing)) return;
+    if (dev->no_fallback) {
+        /* Never on another device: a move by the system (Core Audio on iOS, AAudio's own
+         * reopen on the default) or a stop nobody asked for silences it at once (the
+         * callback checks `gone`), and the event thread closes it. */
+        if (n->type == ma_device_notification_type_rerouted ||
+            (n->type == ma_device_notification_type_stopped && fa_load32(&dev->want_started))) {
+            if (fa_cas32(&dev->gone, 0, 1)) fa_wake_signal(&dev->engine->event_wake);
+        }
+        return;
+    }
     if (n->type == ma_device_notification_type_rerouted) {
         /* The system moved a default-device stream to the new default by itself (after
          * stopping it when the old one went away: that was no loss then). */
@@ -342,6 +358,14 @@ static ma_device_config device_config(fa_device* d, const ma_device_id* pid, uin
      * is enough with the callback only mixing decoded audio, and one period (10 ms)
      * less latency than miniaudio's default of three. A larger period_ms buys margin. */
     if (engine->context.backend == ma_backend_wasapi) cfg.periods = 2;
+    if (d->no_fallback) {
+        /* No rerouting by the backend itself: WASAPI never routes an explicit device anyway;
+         * AAudio reopens a lost stream on the default, and then leaves it stopped. Core
+         * Audio on macOS and PulseAudio (PA_STREAM_DONT_MOVE) keep an explicit device's
+         * stream where it is; the notification callback catches the rest. */
+        cfg.wasapi.noAutoStreamRouting = MA_TRUE;
+        cfg.aaudio.noAutoStartAfterReroute = MA_TRUE;
+    }
     if (d->open_mode == FA_LATENCY_EXCLUSIVE) {
         /* WASAPI exclusive (a mixer's opt-in live monitoring): the device's own format,
          * converted by miniaudio, and 3 ms periods, as measured in the mic latency spike. */
@@ -368,7 +392,7 @@ static ma_device_config device_config(fa_device* d, const ma_device_id* pid, uin
 static void reopen_default_locked(fa_device* d, int64_t now)
 {
     ma_device_config cfg;
-    if (fa_load32(&d->closing)) return;
+    if (fa_load32(&d->closing) || d->no_fallback) return;   /* never another device */
     d->open_has_id = 0;                  /* it follows the default from now on */
     cfg = device_config(d, NULL, d->rate);
     fa_store32(&d->reopening, 1);
@@ -391,6 +415,46 @@ static void reopen_default_locked(fa_device* d, int64_t now)
         fa_store32(&d->lost, 1);
         d->retry_at = now + 1000000000;
     }
+}
+
+/* The output could not be opened again (a move, a mode switch): the event thread reopens
+ * it on the default, as after a loss, or closes a FA_DEVICE_NO_FALLBACK one. Caller holds
+ * life_lock. */
+static void flag_lost_locked(fa_device* d)
+{
+    if (d->no_fallback) {
+        /* Already closed and reported (a failed move from a lost output): once is enough. */
+        if (fa_load32(&d->gone) != 2 || d->device_ok) fa_store32(&d->gone, 1);
+    } else {
+        fa_store64(&d->lost_at, fa_monotonic_ns());
+        fa_store32(&d->lost, 1);
+    }
+    fa_wake_signal(&d->engine->event_wake);
+}
+
+/* A FA_DEVICE_NO_FALLBACK device went away: close the backend device (nothing can start
+ * it on another output), stop it, and tell every stream on it (FA_EVENT_DEVICE_CHANGED,
+ * value 2). Caller (the event thread) holds life_lock. */
+static void close_gone_locked(fa_device* d)
+{
+    fa_voice_list* list;
+    uint32_t i;
+    fa_store32(&d->want_started, 0);
+    if (d->device_ok) {
+        fa_store32(&d->reopening, 1);   /* its last stop notification is ours */
+        ma_device_uninit(&d->device);   /* waits for its callback: none runs after this */
+        d->device_ok = 0;
+        fa_store32(&d->reopening, 0);
+    }
+    fa_store32(&d->gone, 2);
+    /* With no callback left, this thread is the only one posting to the device's queue;
+     * the lock keeps the streams on it while it does. */
+    fa_mutex_lock(&d->lock);
+    list = (fa_voice_list*)fa_load_ptr(&d->voices);
+    if (list)
+        for (i = 0; i < list->count; i++)
+            fa_audio_post_event(d, list->items[i], FA_EVENT_DEVICE_CHANGED, fa_stream_position_now(list->items[i]), 2);
+    fa_mutex_unlock(&d->lock);
 }
 
 fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*between)(void*, fa_latency_mode), void* user)
@@ -431,11 +495,10 @@ fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*betwe
     fa_store32(&d->reopening, 0);
     if (!ok || (fa_load32(&d->want_started) && ma_device_start(&d->device) != MA_SUCCESS)) {
         /* Gone meanwhile: the event thread reopens it on the default, as after a loss. */
-        fa_store64(&d->lost_at, fa_monotonic_ns());
-        fa_store32(&d->lost, 1);
-        fa_wake_signal(&d->engine->event_wake);
+        flag_lost_locked(d);
     } else {
         fa_store32(&d->lost, 0);   /* open again: a loss before the switch is over */
+        fa_store32(&d->gone, 0);
     }
     fa_mutex_unlock(&d->life_lock);
     return r;
@@ -451,15 +514,21 @@ FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id
     memset(&id, 0, sizeof(id));
     r = fa_device_parse_id(device->engine, FA_DEVICE_PLAYBACK, device_id, &id, &has_id);
     if (r != FA_OK) return r;
+    if (device->no_fallback && !has_id) return FA_ERROR_INVALID_ARG;   /* it never follows the default */
     fa_mutex_lock(&device->life_lock);
     if (fa_load32(&device->closing)) {
         fa_mutex_unlock(&device->life_lock);
         return FA_ERROR_INVALID_ARG;
     }
+    /* A loss the event thread has not acted on yet: close first, so the streams still hear of
+     * it and the output opens again stopped. */
+    if (fa_load32(&device->gone) == 1) close_gone_locked(device);
     old_id = device->open_id;
     old_has_id = device->open_has_id;
-    if (has_id == old_has_id && (!has_id || memcmp(&id, &old_id, sizeof(id)) == 0) && device->device_ok &&
-        !fa_load32(&device->lost) && (!fa_load32(&device->want_started) || ma_device_is_started(&device->device))) {
+    /* A stopped FA_DEVICE_NO_FALLBACK output is always reopened: its device may have been
+     * unplugged and back without a notification, which leaves a backend device that never starts. */
+    if (!(device->no_fallback && !fa_load32(&device->want_started)) && has_id == old_has_id && (!has_id || memcmp(&id, &old_id, sizeof(id)) == 0) && device->device_ok &&
+        !fa_load32(&device->lost) && !fa_load32(&device->gone) && (!fa_load32(&device->want_started) || ma_device_is_started(&device->device))) {
         /* Already there and playing (the engine reopened it on the default after a loss): no second gap. */
         fa_mutex_unlock(&device->life_lock);
         return FA_OK;
@@ -489,11 +558,10 @@ FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id
     fa_store32(&device->reopening, 0);
     if (!ok || (fa_load32(&device->want_started) && ma_device_start(&device->device) != MA_SUCCESS)) {
         /* Neither opens now: the event thread reopens it on the default, as after a loss. */
-        fa_store64(&device->lost_at, fa_monotonic_ns());
-        fa_store32(&device->lost, 1);
-        fa_wake_signal(&device->engine->event_wake);
+        flag_lost_locked(device);
     } else {
         fa_store32(&device->lost, 0);   /* open again: a loss before the move is over */
+        fa_store32(&device->gone, 0);   /* FA_DEVICE_NO_FALLBACK: open again, still stopped */
     }
     fa_mutex_unlock(&device->life_lock);
     return r;
@@ -501,6 +569,7 @@ FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id
 
 static int needs_service(fa_device* d, int64_t now)
 {
+    if (fa_load32(&d->gone) == 1) return 1;   /* FA_DEVICE_NO_FALLBACK: close it now, no grace */
     if (fa_load32(&d->rerouted)) return 1;
     return fa_load32(&d->lost) && now >= d->retry_at && now >= fa_load64(&d->lost_at) + FA_REROUTE_GRACE_NS;
 }
@@ -525,7 +594,7 @@ int64_t fa_devices_next_due_locked(fa_engine* e)
     for (d = e->devices; d; d = d->next) {
         int64_t t = fa_load64(&d->mixer_tick_at);
         if (t != 0 && t < due) due = t;
-        if (fa_load32(&d->rerouted) || fa_load32(&d->mixer_events)) return 0;
+        if (fa_load32(&d->rerouted) || fa_load32(&d->mixer_events) || fa_load32(&d->gone) == 1) return 0;
         if (fa_load32(&d->lost)) {
             t = fa_load64(&d->lost_at) + FA_REROUTE_GRACE_NS;
             if (d->retry_at > t) t = d->retry_at;
@@ -562,7 +631,9 @@ int fa_devices_service(fa_engine* e)
             if (fa_exchange32(&pick->mixer_events, 0) | tick) mixer = fa_mixer_hold(pick);
         }
         if (fa_exchange32(&pick->rerouted, 0) && pick->device_ok) store_latency(pick);
-        if (needs_service(pick, now)) {
+        if (fa_load32(&pick->gone) == 1) {
+            close_gone_locked(pick);
+        } else if (needs_service(pick, now)) {
             if (pick->device_ok && ma_device_is_started(&pick->device)) fa_store32(&pick->lost, 0); /* rerouted meanwhile */
             else reopen_default_locked(pick, now);
             if (fa_load32(&pick->lost) && pick->retry_at <= now) pick->retry_at = now + 1000000000;
@@ -655,9 +726,21 @@ void fa_device_remove_voice(fa_device* dev, fa_stream* s)
     fa_mutex_unlock(&dev->lock);
 }
 
+static fa_result device_open(fa_engine* engine, const char* device_id, uint32_t channels, fa_latency_mode mode,
+                             uint32_t flags, fa_device** out_device);
+
 FA_API fa_result FA_CALL fa_device_open(fa_engine* engine, const char* device_id, fa_device** out_device)
 {
-    return fa_device_open_with(engine, device_id, FA_DEVICE_CHANNELS, FA_LATENCY_NORMAL, out_device);
+    return device_open(engine, device_id, FA_DEVICE_CHANNELS, FA_LATENCY_NORMAL, 0, out_device);
+}
+
+FA_API fa_result FA_CALL fa_device_open_ex(fa_engine* engine, const char* device_id, uint32_t flags, fa_device** out_device)
+{
+    if (out_device) *out_device = NULL;
+    if ((flags & ~(uint32_t)FA_DEVICE_NO_FALLBACK) != 0) return FA_ERROR_INVALID_ARG;
+    /* No fallback needs a device of its own: the default is whatever the system makes it. */
+    if ((flags & FA_DEVICE_NO_FALLBACK) && (!device_id || !device_id[0])) return FA_ERROR_INVALID_ARG;
+    return device_open(engine, device_id, FA_DEVICE_CHANNELS, FA_LATENCY_NORMAL, flags, out_device);
 }
 
 fa_result fa_device_parse_id(fa_engine* engine, fa_device_type type, const char* device_id, ma_device_id* out_id,
@@ -691,6 +774,12 @@ fa_result fa_device_parse_id(fa_engine* engine, fa_device_type type, const char*
 fa_result fa_device_open_with(fa_engine* engine, const char* device_id, uint32_t channels, fa_latency_mode mode,
                               fa_device** out_device)
 {
+    return device_open(engine, device_id, channels, mode, 0, out_device);
+}
+
+static fa_result device_open(fa_engine* engine, const char* device_id, uint32_t channels, fa_latency_mode mode,
+                             uint32_t flags, fa_device** out_device)
+{
     fa_device* d;
     ma_device_config cfg;
     ma_device_id id;
@@ -720,6 +809,7 @@ fa_result fa_device_open_with(fa_engine* engine, const char* device_id, uint32_t
     d->open_mode = mode;
     d->open_id = id;
     d->open_has_id = has_id;
+    d->no_fallback = (flags & FA_DEVICE_NO_FALLBACK) != 0;
 
     cfg = device_config(d, pid, mode == FA_LATENCY_LOW && engine->context.backend == ma_backend_wasapi
                                     ? 0 : engine->config.mix_sample_rate);
@@ -790,12 +880,18 @@ FA_API void FA_CALL fa_device_close(fa_device* device)
 }
 
 /* Started means "wanted started": while a lost device waits to be reopened, it
- * starts again by itself once there is an output. */
+ * starts again by itself once there is an output. A FA_DEVICE_NO_FALLBACK device
+ * whose output went away does not start (FA_ERROR_DEVICE) until fa_device_move. */
 FA_API fa_result FA_CALL fa_device_start(fa_device* device)
 {
     fa_result r = FA_OK;
     if (!device) return FA_ERROR_INVALID_ARG;
     fa_mutex_lock(&device->life_lock);
+    if (fa_load32(&device->gone)) {
+        /* FA_DEVICE_NO_FALLBACK and its device went away: only fa_device_move opens it again. */
+        fa_mutex_unlock(&device->life_lock);
+        return FA_ERROR_DEVICE;
+    }
     fa_store32(&device->want_started, 1);
     if (device->device_ok && !fa_load32(&device->lost) && !ma_device_is_started(&device->device) &&
         ma_device_start(&device->device) != MA_SUCCESS) {

@@ -72,8 +72,12 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     EventHandler<AudioDeviceChangeInfo>? _deviceChanged;
     Timer? _deviceWatch;
     FatzAudioDeviceEvents? _deviceEvents;
-    // The device the player was created on, brought back when it returns after going away (null: the default).
+    // The device the player was created on, brought back when it returns after going away (null: the default, or no fallback).
     readonly ChosenDeviceReturn? _chosenReturn;
+    // AudioOutputFallbackMode.NoFallback on a chosen device: the output never plays anywhere else (FatzAudio's
+    // OutputOptions.NoFallback); once its device went away (_outputLost, 1) nothing plays again.
+    readonly bool _noFallback;
+    int _outputLost;
     readonly long _watchClockStart = Stopwatch.GetTimestamp();
     string? _lastMoveNotice;
     long _lastMoveNoticeAt;
@@ -105,10 +109,13 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             }
 
             // The chosen device, else the default: FatzAudio follows default-device changes, and an
-            // output whose device goes away is reopened on the default.
-            var chosen = nullOutput ? null : SelectDevice(configuration);
-            OutputDevice = _engine.OpenOutput(chosen);
-            _chosenReturn = chosen is null ? null : new ChosenDeviceReturn(chosen.Id, chosen.Name);
+            // output whose device goes away is reopened on the default. With no fallback the output stays on the
+            // chosen device: when it goes away FatzAudio silences and stops it, and it is never moved.
+            // On the null output (tests) a no-fallback player with a device plays on the null device, opened the same way.
+            var chosen = nullOutput ? NullOutputDevice(configuration) : SelectDevice(configuration);
+            _noFallback = FatzAudioDevices.PinsOutput(chosen, configuration.AudioOutputFallbackMode);
+            OutputDevice = _engine.OpenOutput(chosen, _noFallback ? Fa.OutputOptions.NoFallback : Fa.OutputOptions.None);
+            _chosenReturn = chosen is null || _noFallback ? null : new ChosenDeviceReturn(chosen.Id, chosen.Name);
             _bus = OutputDevice.CreateBus();
         }
         catch
@@ -146,7 +153,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
                 _deviceChanged += value;
                 if (_deviceChanged is not null && _deviceWatch is null && !_disposed)
                 {
-                    _deviceEvents = new FatzAudioDeviceEvents(OutputDevice.Info?.Id);
+                    _deviceEvents = new FatzAudioDeviceEvents(OutputDevice.Info?.Id, _noFallback);
                     if (ReadDevices() is { } baseline)
                         _ = _deviceEvents.OnList(baseline);
                     _deviceWatch = new Timer(_ => WatchDevices(), null, DeviceWatchInterval, DeviceWatchInterval);
@@ -587,6 +594,12 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
     public bool Play()
     {
+        if (IsOutputLost)
+        {
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, "Play refused: the output device went away and this player has no fallback device.");
+            return false;
+        }
+
         lock (_gate)
         {
             if (_stream is not { } stream || _activeTrimWindow is { EffectiveDuration: <= 0 })
@@ -1009,6 +1022,13 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
     void OnStreamDeviceChanged(object? sender, Fa.StreamEventArgs e) => OnStreamEvent(sender, "Device change", () =>
     {
+        if (e.Value == 2)
+        {
+            // No fallback: FatzAudio silenced, closed and stopped the output; nothing moved.
+            OnOutputReportedLost();
+            return;
+        }
+
         string? deviceName = null;
         try
         {
@@ -1034,7 +1054,15 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         if (!repeated)
             DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, notice);
 
-        // Also a change the list may not show (unplugged and back within one look, an exclusive-mode reset).
+        ReportOutputMoved(deviceWentAway: e.Value != 0);
+    });
+
+    /// <summary>
+    /// FatzAudio's own notice that the output moved (or, with no fallback, stopped): also a change the list may not
+    /// show (unplugged and back within one look, an exclusive-mode reset).
+    /// </summary>
+    void ReportOutputMoved(bool deviceWentAway)
+    {
         IReadOnlyList<AudioDeviceChangeInfo> changes;
         EventHandler<AudioDeviceChangeInfo>? handlers;
         lock (_deviceWatchGate)
@@ -1042,12 +1070,56 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             if (_deviceWatch is null || _deviceEvents is null)
                 return;
 
-            changes = _deviceEvents.OnOutputMoved(e.Value != 0, ReadDevices());
+            changes = _deviceEvents.OnOutputMoved(deviceWentAway, ReadDevices());
             handlers = _deviceChanged;
         }
 
         RaiseDeviceChanges(changes, handlers);
-    });
+    }
+
+    /// <summary>Raised by <see cref="OnOutputLost"/>, once: the push outputs on this device stop too.</summary>
+    internal event Action? OutputLost;
+
+    /// <summary>FatzAudio's notice on one of this engine's streams that the no-fallback output's device went away.</summary>
+    internal void OnOutputReportedLost()
+    {
+        OnOutputLost();
+        ReportOutputMoved(deviceWentAway: true);
+    }
+
+    /// <summary>Whether the no-fallback output's device went away (nothing plays on this engine any more).</summary>
+    internal bool IsOutputLost => Volatile.Read(ref _outputLost) != 0;
+
+    /// <summary>
+    /// The no-fallback output's device went away: FatzAudio has already silenced, closed and stopped the output and
+    /// never moves it. The song stops here too (the player sees Stopped) and <see cref="Play"/> refuses from now on, so
+    /// nothing can start the sound anywhere else, not even when the device returns: a new player is needed. Once.
+    /// </summary>
+    internal void OnOutputLost()
+    {
+        if (!_noFallback || Interlocked.Exchange(ref _outputLost, 1) != 0)
+            return;
+
+        bool wasActive;
+        lock (_gate)
+        {
+            wasActive = _stream is not null && State is AudioEngineState.Playing or AudioEngineState.Paused;
+            if (wasActive)
+            {
+                _ = TryLocked(static stream => stream.Stop(), "Stop");
+                EndFadeSessionLocked(restoreGain: true);
+            }
+        }
+
+        if (wasActive)
+            SetState(AudioEngineState.Stopped);
+
+        DiagnosticRouter.Raise(
+            MediaDiagnosticLevel.Warning,
+            Category,
+            $"The output device {OutputDevice.Info?.Name ?? "(unknown)"} went away. With no fallback device the output stopped and plays nowhere else; create a new player to play again.");
+        OutputLost?.Invoke();
+    }
 
     void OnStreamLoudnessFinal(object? sender, EventArgs e) => OnStreamEvent(sender, "Loudness", () =>
     {
@@ -1113,6 +1185,15 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         return null;
     }
 
+    /// <summary>
+    /// The null output's one device, by index (its id is empty, which would mean the default), for a no-fallback
+    /// player with a device; null otherwise (the default).
+    /// </summary>
+    static Fa.AudioDeviceInfo? NullOutputDevice(MediaPlayerConfiguration configuration) =>
+        configuration.AudioOutputFallbackMode == AudioOutputFallbackMode.NoFallback && !string.IsNullOrWhiteSpace(configuration.AudioOutputDeviceId)
+            ? new Fa.AudioDeviceInfo("#0", "Null output", Fa.DeviceKind.Playback, true, 0, 0)
+            : null;
+
     IReadOnlyList<FatzAudioDevices.Snapshot>? ReadDevices()
     {
         try
@@ -1131,6 +1212,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         using var owner = DiagnosticRouter.EnterOwner(_diagnosticOwner);
         IReadOnlyList<AudioDeviceChangeInfo> changes;
         EventHandler<AudioDeviceChangeInfo>? handlers;
+        bool lost;
         // Held while reading, so Dispose (which takes it) never frees the engine under a read.
         lock (_deviceWatchGate)
         {
@@ -1140,10 +1222,14 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             // No baseline yet (the first read failed): this look is the baseline, not a burst of "added".
             changes = _deviceEvents.OnList(now);
             handlers = _deviceChanged;
+            // With no fallback the list may be first to show the device gone (nothing was playing on it).
+            lost = _noFallback && changes.Any(static change => change.Kind == AudioDeviceChangeKind.Unrecoverable);
             if (_chosenReturn?.OnList(now, Stopwatch.GetElapsedTime(_watchClockStart)) is { Step: not ChosenDeviceReturn.Step.None } decision)
                 FollowChosenDeviceLocked(decision);
         }
 
+        if (lost)
+            OnOutputLost();
         RaiseDeviceChanges(changes, handlers);
     }
 

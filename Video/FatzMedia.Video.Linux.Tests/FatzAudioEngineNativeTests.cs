@@ -372,10 +372,11 @@ public sealed class FatzAudioEngineNativeTests : IDisposable
 
         Assert.True(engine.Open(wav));
         Assert.True(engine.Play());
-        Assert.True(SpinUntil(() => Peak(meter) > 0.1), "No level while a 0.5 tone plays.");
-        Assert.True(meter.TryGetOutputLevels(out var playing));
+        // The reading covers the last 50 ms, so the first ones after Play are partly silence: wait for a full one, and judge that one.
+        AudioOutputLevels playing = default;
+        Assert.True(SpinUntil(() => meter.TryGetOutputLevels(out playing) && playing.Rms >= 0.1f), "No level while a 0.5 tone plays.");
         Assert.InRange(playing.Peak, 0.1f, 1.0f);
-        Assert.InRange(playing.Rms, 0.05f, playing.Peak);
+        Assert.InRange(playing.Rms, 0.1f, playing.Peak);
 
         // The user volume is on the bus, before the device: the meter follows it.
         engine.SetVolume(0);

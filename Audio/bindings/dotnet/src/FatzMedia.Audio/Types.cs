@@ -67,8 +67,29 @@ public enum DeviceKind
     Capture = 2,
 }
 
+/// <summary>How <see cref="AudioEngine.OpenOutput(AudioDeviceInfo?, OutputOptions)"/> opens an output.</summary>
+[Flags]
+public enum OutputOptions
+{
+    /// <summary>As <see cref="AudioEngine.OpenOutput(AudioDeviceInfo?)"/>: an output whose device goes away is reopened on the system default.</summary>
+    None = 0,
+
+    /// <summary>
+    /// The output plays on its device and nowhere else, for its whole life (a headphone preview the room must never
+    /// hear). When the device goes away, or the system moves the output, it goes silent at once and is closed and
+    /// stopped: nothing is reopened on the default, and every stream on it raises <see cref="AudioStream.DeviceChanged"/>
+    /// with <see cref="StreamEventArgs.Value"/> 2. It never starts again by itself, not even when the device returns:
+    /// <see cref="OutputDevice.Start"/> (and so playing a stream on it) throws <see cref="ErrorCode.Device"/> until
+    /// <see cref="OutputDevice.MoveTo"/> opens a device again. Needs a device with an id: not the system default, and not
+    /// a device listed with an empty id, which is the default under another name (Android's AAudio lists only that one).
+    /// On iOS every route change closes the output, even one that leaves the device as it was (a category change, waking
+    /// from sleep): miniaudio does not say why the route changed.
+    /// </summary>
+    NoFallback = 1,
+}
+
 /// <summary>An audio device reported by the engine.</summary>
-/// <param name="Id">Stable backend id; pass the whole record to <see cref="AudioEngine.OpenOutput"/>.</param>
+/// <param name="Id">Stable backend id; pass the whole record to <see cref="AudioEngine.OpenOutput(AudioDeviceInfo?)"/>.</param>
 /// <param name="Name">Human-readable name.</param>
 /// <param name="Kind">Playback or capture.</param>
 /// <param name="IsDefault">True for the system default device.</param>

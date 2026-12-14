@@ -68,7 +68,12 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         _normalization = normalization;
         _diagnosticOwner = DiagnosticRouter.Owner;
         _bus = device.CreateBus();
+        _owner.OutputLost += OnOwnerOutputLost;
     }
+
+    public event EventHandler? OutputLost;
+
+    public bool IsOutputLost => _owner.IsOutputLost;
 
     public bool IsCreated
     {
@@ -213,6 +218,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         {
             stream = open(new Fa.StreamOptions { SourceIdentity = identity });
             stream.LoudnessFinal += OnLoudnessFinal;
+            stream.DeviceChanged += OnDeviceChanged;
             lock (_gate)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
@@ -261,6 +267,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         if (stream is not null)
         {
             stream.LoudnessFinal -= OnLoudnessFinal;
+            stream.DeviceChanged -= OnDeviceChanged;
             stream.Dispose();
         }
     }
@@ -311,7 +318,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
-    public bool Play() => Try(static stream => stream.Play(), "Play");
+    public bool Play() => !IsOutputLost && Try(static stream => stream.Play(), "Play");
 
     public bool Resume() => Play();
 
@@ -511,6 +518,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         lock (_gate)
             _disposed = true;
 
+        _owner.OutputLost -= OnOwnerOutputLost;
         Release();
         // Running scans use the FatzAudio engine, which the player disposes after its pipelines.
         Task[] scans;
@@ -518,6 +526,36 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             scans = [.. _scans];
         Task.WaitAll(scans);
         _bus.Dispose();
+    }
+
+    // FatzAudio's event thread. Value 2: the no-fallback output's device went away.
+    void OnDeviceChanged(object? sender, Fa.StreamEventArgs e)
+    {
+        if (e.Value != 2)
+            return;
+
+        using var owner = DiagnosticRouter.EnterOwner(_diagnosticOwner);
+        try
+        {
+            _owner.OnOutputReportedLost();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Error, Category, $"Device change handling failed: {ex.Message}", innerException: ex);
+        }
+    }
+
+    void OnOwnerOutputLost()
+    {
+        using var owner = DiagnosticRouter.EnterOwner(_diagnosticOwner);
+        try
+        {
+            OutputLost?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Error, Category, $"Stopping after the lost output failed: {ex.Message}", innerException: ex);
+        }
     }
 
     void ApplyVolume(double volume01, TimeSpan ramp)

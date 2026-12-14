@@ -101,6 +101,36 @@ public class CoreEngineTests
     }
 
     [Fact]
+    public void Device_NoFallback_NeedsADevice_AndNeverTakesTheDefault()
+    {
+        using var engine = CreateHeadless();
+        // By index: the null output's one device has an empty id, which would mean the default.
+        var first = new AudioDeviceInfo("#0", engine.ListDevices(DeviceKind.Playback)[0].Name, DeviceKind.Playback, true, 0, 0);
+        Assert.Throws<ArgumentException>(() => engine.OpenOutput(null, OutputOptions.NoFallback));
+        // A listed device with an empty id (the null output here, AAudio on Android) is the default under another name.
+        var unnamed = engine.ListDevices(DeviceKind.Playback)[0];
+        Assert.Equal(string.Empty, unnamed.Id);
+        Assert.Throws<ArgumentException>(() => engine.OpenOutput(unnamed, OutputOptions.NoFallback));
+        using (engine.OpenOutput(unnamed)) { }   // opens as before without the option
+
+        using var output = engine.OpenOutput(first, OutputOptions.NoFallback);
+        Assert.Equal(OutputOptions.NoFallback, output.Options);
+        Assert.Same(first, output.Info);
+        output.Start();
+        Assert.True(output.IsStarted);
+        using var s = engine.OpenMemory(TestAudio.SineWav());
+        s.PlayOn(output);
+        Assert.Throws<ArgumentException>(() => output.MoveTo(null));
+        output.MoveTo(first);
+        Assert.True(output.IsStarted);
+
+        using var plain = engine.OpenOutput(first);
+        Assert.Equal(OutputOptions.None, plain.Options);
+        Assert.Equal(ErrorCode.InvalidArgument,
+            Assert.Throws<AudioException>(() => engine.OpenOutput(first, (OutputOptions)8)).ErrorCode);
+    }
+
+    [Fact]
     public async Task PlayOn_KeepsFormatAndPosition_AcrossDevices()
     {
         using var engine = CreateHeadless();

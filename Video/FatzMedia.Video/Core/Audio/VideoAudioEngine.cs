@@ -170,8 +170,21 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
     {
         _output = output ?? throw new ArgumentNullException(nameof(output));
         _output.NormalizationGainChanged += OnOutputNormalizationGainChanged;
+        _output.OutputLost += OnOutputLost;
         _demuxer = sharedDemuxer ?? new SharedDemuxer();
         _ownsDemuxer = sharedDemuxer == null;
+    }
+
+    /// <summary>A no-fallback output's device went away while this engine played or was paused: stop.</summary>
+    internal event EventHandler? OutputLost;
+
+    /// <summary>Whether the no-fallback output's device went away (nothing plays any more).</summary>
+    internal bool IsOutputLost => _output.IsOutputLost;
+
+    void OnOutputLost(object? sender, EventArgs e)
+    {
+        if (State != AudioEngineState.Stopped)
+            OutputLost?.Invoke(this, EventArgs.Empty);
     }
 
     double ApplyOutputLatency(double rawPositionSeconds) => _output.ToHeardPosition(rawPositionSeconds);
@@ -830,6 +843,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
 
         // Outside _sync: disposing may wait for the output's background work (FatzAudio loudness scans).
         _output.NormalizationGainChanged -= OnOutputNormalizationGainChanged;
+        _output.OutputLost -= OnOutputLost;
         _output.Dispose();
 
         GC.SuppressFinalize(this);

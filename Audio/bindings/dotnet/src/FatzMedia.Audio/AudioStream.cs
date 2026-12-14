@@ -2456,7 +2456,9 @@ public unsafe partial class AudioStream : IDisposable
     /// <summary>
     /// Raised when the stream's output changed: <see cref="StreamEventArgs.Value"/> 0 when the system moved it to the
     /// new default device (a headset plugged in), 1 when the device went away (unplugged) and the output was reopened
-    /// on the default. The stream stays attached and plays on. Raised on the engine's event thread (never the audio
+    /// on the default. The stream stays attached and plays on. 2 when the device of an output opened with
+    /// <see cref="OutputOptions.NoFallback"/> went away (or the system moved it): the output is silent, closed and
+    /// stopped, and the stream no longer advances. Raised on the engine's event thread (never the audio
     /// thread); handlers may call any FatzMedia.Audio method but should return quickly, since they delay later events.
     /// </summary>
     public event EventHandler<StreamEventArgs>? DeviceChanged;

@@ -299,6 +299,26 @@ FA_API fa_result FA_CALL fa_device_list(fa_engine* engine, fa_device_type type, 
  * reopened on the default at the same rate, its streams playing on; every stream
  * on it gets FA_EVENT_DEVICE_CHANGED (value 0 = rerouted, 1 = reopened). */
 FA_API fa_result FA_CALL fa_device_open(fa_engine* engine, const char* device_id, fa_device** out_device);
+
+/* Flags for fa_device_open_ex. */
+enum {
+    /* The output plays on device_id and nowhere else, for its whole life (a headphone
+     * preview the room must never hear). When that device goes away, or the system moves
+     * the stream (AAudio, Core Audio on iOS), the output goes silent at once and is
+     * closed and stopped: nothing is reopened on the default, and every stream on it gets
+     * FA_EVENT_DEVICE_CHANGED with value 2 (no event when no stream is attached). It never
+     * starts again by itself, not even when the device returns: fa_device_start then
+     * returns FA_ERROR_DEVICE until fa_device_move opens a device again (not started).
+     * Needs a device_id; a device listed with an empty id (AAudio's one device) is the
+     * default under another name and cannot have it. On iOS every route change closes the
+     * output, even one that keeps the same device (a category change, waking from sleep):
+     * the backend does not say why the route changed. Not tested on a device. */
+    FA_DEVICE_NO_FALLBACK = 1 << 0
+};
+
+/* fa_device_open with flags (FA_DEVICE_NO_FALLBACK; 0 is fa_device_open).
+ * FA_ERROR_INVALID_ARG for an unknown flag, or FA_DEVICE_NO_FALLBACK with device_id NULL. */
+FA_API fa_result FA_CALL fa_device_open_ex(fa_engine* engine, const char* device_id, uint32_t flags, fa_device** out_device);
 /* Moves an open device to another output (device_id as for fa_device_open; NULL = the
  * system default, which it then follows) at the same mix rate: its streams, buses and
  * clock play on, with a gap of about one device start, and its volume and mute stay.
@@ -307,7 +327,8 @@ FA_API fa_result FA_CALL fa_device_open(fa_engine* engine, const char* device_id
  * is raised: the app asked for the move. A move to the output it already plays on does
  * nothing. FA_ERROR_NOT_FOUND / FA_ERROR_INVALID_ARG for an unknown or malformed id;
  * FA_ERROR_DEVICE when that output cannot be opened (the device stays on the output it
- * had). */
+ * had). A FA_DEVICE_NO_FALLBACK device needs a device_id (FA_ERROR_INVALID_ARG for NULL),
+ * keeps the flag, and after its device went away is opened again stopped. */
 FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id);
 /* Detaches every stream still attached (they keep their position) and closes the device. */
 FA_API void FA_CALL fa_device_close(fa_device* device);
@@ -4106,6 +4127,7 @@ FA_API fa_result FA_CALL fa_stream_get_tracker_orders(fa_stream* stream, uint32_
  * FA_EVENT_RESUMED         position               0
  * FA_EVENT_DECODE_ERROR    position               the fa_result of the error
  * FA_EVENT_DEVICE_CHANGED  position               0 = moved to the new default, 1 = device lost, reopened on the default
+ *                                                 2 = device lost, FA_DEVICE_NO_FALLBACK: closed and stopped
  * FA_EVENT_LOUDNESS_FINAL  position               0
  * FA_EVENT_LOUDNESS_PROVISIONAL position          the fa_loudness_source it started on (PARTIAL, ESTIMATE, NONE)
  * FA_EVENT_RAMP_DONE       position               fa_ramp.tag of the finished ramp

@@ -305,6 +305,7 @@ sealed partial class VideoPipeline(
         _audioEngine = _createAudioOutput is { } createOutput
             ? new VideoAudioEngine(createOutput(), network is not null ? _sharedDemuxer : null)
             : null;
+        _audioEngine?.OutputLost += OnAudioOutputLost;
         if (_audioEngine is null)
         {
             if (_configuration.EnableLogging) Debug.WriteLine("[VideoPipeline] No video audio (Background mode or no audio engine): picture only; using playback clock.");
@@ -415,7 +416,8 @@ sealed partial class VideoPipeline(
     {
         lock (_transportGate)
         {
-            if (!_isOpen)
+            // A no-fallback output that lost its device plays nothing again: no silent picture either.
+            if (!_isOpen || _audioEngine?.IsOutputLost == true)
                 return false;
 
             if (_isPlaying)
@@ -457,6 +459,13 @@ sealed partial class VideoPipeline(
             return true;
         }
     }
+
+    // Raised on an audio thread; Stop joins the decode and presentation loops, so not on that one.
+    void OnAudioOutputLost(object? sender, EventArgs e) => _ = Task.Run(() =>
+    {
+        if (ReferenceEquals(sender, _audioEngine))
+            _ = Stop();
+    });
 
     bool TryPrepareLoopRestartAtBeginning()
     {
