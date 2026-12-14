@@ -1025,8 +1025,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         if (e.Value == 2)
         {
             // No fallback: FatzAudio silenced, closed and stopped the output; nothing moved.
-            OnOutputLost();
-            ReportOutputMoved(deviceWentAway: true);
+            OnOutputReportedLost();
             return;
         }
 
@@ -1078,6 +1077,16 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         RaiseDeviceChanges(changes, handlers);
     }
 
+    /// <summary>Raised by <see cref="OnOutputLost"/>, once: the push outputs on this device stop too.</summary>
+    internal event Action? OutputLost;
+
+    /// <summary>FatzAudio's notice on one of this engine's streams that the no-fallback output's device went away.</summary>
+    internal void OnOutputReportedLost()
+    {
+        OnOutputLost();
+        ReportOutputMoved(deviceWentAway: true);
+    }
+
     /// <summary>Whether the no-fallback output's device went away (nothing plays on this engine any more).</summary>
     internal bool IsOutputLost => Volatile.Read(ref _outputLost) != 0;
 
@@ -1109,6 +1118,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             MediaDiagnosticLevel.Warning,
             Category,
             $"The output device {OutputDevice.Info?.Name ?? "(unknown)"} went away. With no fallback device the output stopped and plays nowhere else; create a new player to play again.");
+        OutputLost?.Invoke();
     }
 
     void OnStreamLoudnessFinal(object? sender, EventArgs e) => OnStreamEvent(sender, "Loudness", () =>

@@ -302,6 +302,32 @@ public sealed class FatzAudioDevicesTests
     }
 
     [Fact]
+    public void PushOutput_NoFallback_AfterTheLossIsToldOnce_AndNeverPlays()
+    {
+        if (!FatzAudioNativeGroup.CanRun)
+            return;
+
+        using var engine = (FatzAudioEngine)new FatzAudioEngineFactory(nullOutput: true).Create(new MediaPlayerConfiguration
+        {
+            AudioOutputDeviceId = "headphones",
+            AudioOutputFallbackMode = AudioOutputFallbackMode.NoFallback,
+            Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+        });
+        using var output = ((IPushAudioOutputSource)engine).CreatePushAudioOutput();
+        Assert.True(output.Create(48_000, 2, sourcePath: null));
+        var told = 0;
+        output.OutputLost += (_, _) => told++;
+        Assert.True(output.Play());
+
+        engine.OnOutputLost();
+        engine.OnOutputLost();
+
+        Assert.Equal(1, told);
+        Assert.True(output.IsOutputLost);
+        Assert.False(output.Play());
+    }
+
+    [Fact]
     public void Engine_WithFallback_IgnoresTheNoFallbackLoss()
     {
         if (!FatzAudioNativeGroup.CanRun)

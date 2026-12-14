@@ -423,7 +423,8 @@ static void reopen_default_locked(fa_device* d, int64_t now)
 static void flag_lost_locked(fa_device* d)
 {
     if (d->no_fallback) {
-        fa_store32(&d->gone, 1);
+        /* Already closed and reported (a failed move from a lost output): once is enough. */
+        if (fa_load32(&d->gone) != 2 || d->device_ok) fa_store32(&d->gone, 1);
     } else {
         fa_store64(&d->lost_at, fa_monotonic_ns());
         fa_store32(&d->lost, 1);
@@ -519,9 +520,14 @@ FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id
         fa_mutex_unlock(&device->life_lock);
         return FA_ERROR_INVALID_ARG;
     }
+    /* A loss the event thread has not acted on yet: close first, so the streams still hear of
+     * it and the output opens again stopped. */
+    if (fa_load32(&device->gone) == 1) close_gone_locked(device);
     old_id = device->open_id;
     old_has_id = device->open_has_id;
-    if (has_id == old_has_id && (!has_id || memcmp(&id, &old_id, sizeof(id)) == 0) && device->device_ok &&
+    /* A stopped FA_DEVICE_NO_FALLBACK output is always reopened: its device may have been
+     * unplugged and back without a notification, which leaves a backend device that never starts. */
+    if (!(device->no_fallback && !fa_load32(&device->want_started)) && has_id == old_has_id && (!has_id || memcmp(&id, &old_id, sizeof(id)) == 0) && device->device_ok &&
         !fa_load32(&device->lost) && !fa_load32(&device->gone) && (!fa_load32(&device->want_started) || ma_device_is_started(&device->device))) {
         /* Already there and playing (the engine reopened it on the default after a loss): no second gap. */
         fa_mutex_unlock(&device->life_lock);

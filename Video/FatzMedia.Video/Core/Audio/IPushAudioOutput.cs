@@ -14,6 +14,12 @@ namespace FatzMedia.Video.Core.Audio;
 /// </remarks>
 interface IPushAudioOutput : IDisposable
 {
+    /// <summary>Raised once when the device of a no-fallback output went away: nothing plays any more.</summary>
+    event EventHandler? OutputLost { add { } remove { } }
+
+    /// <summary>Whether <see cref="OutputLost"/> happened; <see cref="Play"/> refuses from then on.</summary>
+    bool IsOutputLost => false;
+
     /// <summary>Whether a stream exists (between <see cref="Create"/> and <see cref="Release"/>).</summary>
     bool IsCreated { get; }
 

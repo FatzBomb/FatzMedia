@@ -552,6 +552,16 @@ static void test_device_no_fallback(void)
     CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 2), 2);
     CHECK_EQ(last_value(&rec, FA_EVENT_DEVICE_CHANGED), 2);
     check_no_fallback_gone(d, s);
+    /* A move right after a loss, perhaps before the event thread acted: still reported, and
+     * the output is open again but stopped. */
+    CHECK_EQ(fa_device_move(d, "#0"), FA_OK);
+    CHECK_EQ(fa_device_start(d), FA_OK);
+    fa_device_simulate(d, 1);
+    CHECK_EQ(fa_device_move(d, "#0"), FA_OK);
+    CHECK_EQ(count_events(&rec, FA_EVENT_DEVICE_CHANGED, 3), 3);
+    CHECK_EQ(fa_device_is_started(d, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    CHECK_EQ(fa_load32(&d->gone), 0);
     fa_stream_close(s);
     fa_device_close(d);
     rec_free(&rec);
