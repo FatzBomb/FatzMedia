@@ -276,7 +276,8 @@ typedef struct fa_cue_dev {
     int device_ok;               /* mixer lock */
     int test_owned;              /* fa_mixer_test_cue_take_over: the test reads it */
     int lost_reported;           /* FA_EVENT_CUE_LOST raised (mixer lock) */
-    char* id;                    /* as asked for; "" = the default output (mixer lock) */
+    ma_device_id id;             /* the headphones asked for, when has_id (else the default output); mixer lock */
+    int has_id;
     fa_bridge br;
     fa_atomic32 stopping;        /* closing it: not a loss */
     fa_atomic32 lost;
@@ -354,6 +355,9 @@ typedef struct fa_mic_check {
 void fa_mic_check_record(fa_mic_check* k, const float* in, int lane, uint32_t frames, int64_t clock);
 void fa_mic_check_render(fa_mic_check* k, float* master, uint32_t frames, int64_t clock);
 
+/* FA_MIXER_NO_FALLBACK: the master and the headphones play on their own devices or not at all. */
+static inline int fa_mixer_pinned(const struct fa_mixer* m) { return (m->flags & FA_MIXER_NO_FALLBACK) != 0; }
+
 /* cue.c */
 fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id);   /* fa_mixer_create */
 void fa_mixer_cue_free(struct fa_mixer* m);                           /* the device closes */
@@ -365,7 +369,8 @@ void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint
                          float mute1);
 /* fa_mixer_get_latency: the cue's latency, the alignment, its kind. */
 void fa_mixer_cue_latency(struct fa_mixer* m, fa_time* cue, fa_time* alignment, int32_t* kind);
-/* fa_mixer_service, mixer lock: whether a loss is to be reported (once). */
+/* fa_mixer_service, mixer lock: whether a loss is to be reported (once). With
+ * FA_MIXER_NO_FALLBACK it also closes the lost headphones. */
 int fa_mixer_cue_take_loss(struct fa_mixer* m);
 
 /* mixer.c: wait until no mixer callback runs (returns at once on the event thread). */
@@ -375,7 +380,7 @@ void fa_mixer_release(struct fa_mixer* m);
 
 /* ---- sync and auto-mix (sync.c, automix.c), event thread and API, mixer lock ---- */
 #define MIXER_TICK_NS 50000000   /* sync locks and auto-mix look 20 times a second */
-#define MIXER_EVENTS_MAX (FA_MIC_MAX + 8)
+#define MIXER_EVENTS_MAX (FA_MIC_MAX + 9)
 /* A deck's grid as read from its stream, in grid frames (scale = grid frames per source frame). */
 typedef struct fa_grid_view {
     fa_beat_grid g;

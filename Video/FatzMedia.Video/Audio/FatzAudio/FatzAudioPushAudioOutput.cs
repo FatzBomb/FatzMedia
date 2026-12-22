@@ -84,6 +84,16 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
+    /// <summary>The open stream, for tests.</summary>
+    internal Fa.FeedAudioStream? CurrentStream
+    {
+        get
+        {
+            lock (_gate)
+                return _stream;
+        }
+    }
+
     public event EventHandler<double>? NormalizationGainChanged;
 
     /// <summary>The player's normalization switch: FatzAudio's normalization is per engine.</summary>

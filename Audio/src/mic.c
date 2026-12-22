@@ -739,6 +739,13 @@ void fa_mixer_service(struct fa_mixer* m)
         return;
     }
     if (!m->test_ticks) fa_mixer_tick(m, fa_monotonic_ns(), ev, &n);   /* sync locks, auto-mix */
+    if (fa_exchange32(&m->device->gone_report, 0)) {   /* FA_MIXER_NO_FALLBACK: the master is gone */
+        memset(&ev[n], 0, sizeof(ev[n]));
+        ev[n].type = FA_EVENT_DEVICE_CHANGED;
+        ev[n].mixer = m;
+        ev[n].value = 2;
+        n++;
+    }
     if (fa_mixer_cue_take_loss(m)) {
         memset(&ev[n], 0, sizeof(ev[n]));
         ev[n].type = FA_EVENT_CUE_LOST;

@@ -57,7 +57,7 @@ public sealed partial class AudioEngine : IDisposable
         AudioException.ThrowIfFailed(NativeMethods.fa_engine_get_stats(Handle, &st));
         return new EngineStats(st.AudioLoad, st.AudioLoadPeak, st.WorkerLoad, (int)st.Workers, (int)st.Devices,
             (int)st.AttachedStreams)
-        { Underruns = st.Underruns };
+        { Underruns = st.Underruns, WorkerLatePeak = TimeSpan.FromMilliseconds(st.WorkerLatePeak) };
     }
 
     /// <summary>Creates an engine.</summary>
@@ -335,7 +335,8 @@ public sealed partial class AudioEngine : IDisposable
     /// </summary>
     /// <param name="options">The decks, the output and the cue; null uses the defaults (2 decks, the default device, no cue).</param>
     /// <returns>The mixer; dispose it when done.</returns>
-    /// <exception cref="ArgumentException"><see cref="DjMixerOptions.Output"/> is not a playback device.</exception>
+    /// <exception cref="ArgumentException"><see cref="DjMixerOptions.Output"/> is not a playback device, or with
+    /// <see cref="DjMixerOptions.NoFallback"/> the output or the headphones have no id of their own, or are one device.</exception>
     /// <exception cref="AudioException"><see cref="ErrorCode.NotEnoughChannels"/> when the cue asks for channels the device
     /// does not have; <see cref="ErrorCode.NotImplemented"/> for more than 2 decks, or <see cref="LatencyMode.Exclusive"/> off Windows;
     /// <see cref="ErrorCode.Device"/> when the device cannot be opened.</exception>
@@ -351,6 +352,14 @@ public sealed partial class AudioEngine : IDisposable
         options ??= new DjMixerOptions();
         if (options.Output is { Kind: not DeviceKind.Playback })
             throw new ArgumentException("Not a playback device.", nameof(options));
+        if (options.NoFallback)
+        {
+            var headphones = options.Cue.Headphones?.Id;
+            if (string.IsNullOrEmpty(options.Output?.Id) || (options.Cue.Mode == 2 && string.IsNullOrEmpty(headphones)))
+                throw new ArgumentException("A mixer without fallback needs devices with an id of their own, not the system default.", nameof(options));
+            if (options.Cue.Mode == 2 && headphones == options.Output.Id)
+                throw new ArgumentException("A mixer without fallback needs headphones on another device than its output.", nameof(options));
+        }
         var h = Handle;
         FaMixerConfig c;
         NativeMethods.fa_mixer_config_init(&c);
@@ -358,7 +367,8 @@ public sealed partial class AudioEngine : IDisposable
         c.CueMode = options.Cue.Mode;
         c.CueChannel = (uint)options.Cue.FirstChannel;
         c.Latency = (int)options.Latency;
-        c.Flags = options.Cue.Mode == 2 && !options.Cue.LineUp ? 1u : 0u;   // FA_MIXER_CUE_LOWEST_LATENCY
+        c.Flags = (options.Cue.Mode == 2 && !options.Cue.LineUp ? 1u : 0u)   // FA_MIXER_CUE_LOWEST_LATENCY
+            | (options.NoFallback ? 2u : 0u);                                // FA_MIXER_NO_FALLBACK
         var id = options.Output?.Id is { } devId ? (byte*)Marshal.StringToCoTaskMemUTF8(devId) : null;
         var cueId = options.Cue.Headphones?.Id is { } cueDev ? (byte*)Marshal.StringToCoTaskMemUTF8(cueDev) : null;
         nint native;
@@ -377,7 +387,7 @@ public sealed partial class AudioEngine : IDisposable
         NativeMethods.fa_mixer_get_device(native, out var device);
         var dh = new DeviceHandle();
         dh.Initialize(device, h);
-        var output = new OutputDevice(this, dh, options.Output);
+        var output = new OutputDevice(this, dh, options.Output, options.NoFallback ? OutputOptions.NoFallback : OutputOptions.None);
         try
         {
             return new DjMixer(this, native, output);

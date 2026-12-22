@@ -38,7 +38,7 @@ public sealed class OutputDevice : IDisposable
     /// The device description this output was opened with or last moved to (<see cref="MoveTo"/>), or null for the system
     /// default. A device that went away and was reopened on the default keeps the description it had.
     /// </summary>
-    public AudioDeviceInfo? Info { get; private set; }
+    public AudioDeviceInfo? Info { get; internal set; }
 
     /// <summary>
     /// Moves this output to another device at the same mix rate: everything playing on it plays on, with its position,
@@ -60,7 +60,9 @@ public sealed class OutputDevice : IDisposable
     /// opened with <see cref="OutputOptions.NoFallback"/>.</exception>
     /// <exception cref="ObjectDisposedException">The device was disposed.</exception>
     /// <exception cref="AudioException">The device is unknown (<see cref="ErrorCode.NotFound"/>) or cannot be opened
-    /// (<see cref="ErrorCode.Device"/>); the output stays where it was.</exception>
+    /// (<see cref="ErrorCode.Device"/>); the output stays where it was. A <see cref="DjMixer"/>'s output also gives
+    /// <see cref="ErrorCode.Busy"/> while a latency check runs, and <see cref="ErrorCode.InvalidArgument"/> for the
+    /// headphones' device with <see cref="DjMixerOptions.NoFallback"/>.</exception>
     public void MoveTo(AudioDeviceInfo? device)
     {
         if (device is { Kind: not DeviceKind.Playback })

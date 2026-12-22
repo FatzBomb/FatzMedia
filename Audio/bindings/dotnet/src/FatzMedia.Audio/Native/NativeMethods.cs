@@ -1473,6 +1473,10 @@ static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial int fa_mixer_set_cue_device(nint mixer, byte* deviceId);
 
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial int fa_mixer_set_device(nint mixer, string? deviceId);
+
     [LibraryImport(Lib)]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial void fa_latency_check_config_init(FaLatencyCheckConfig* config);

@@ -288,6 +288,11 @@ static void data_callback(ma_device* d, void* output, const void* input, ma_uint
     fa_device* dev = (fa_device*)d->pUserData;
     int64_t start = fa_monotonic_ns();
     (void)input;
+    /* The null output's thread keeps time with sleeps; a real output's belongs to the system. */
+    if (d->pContext->backend == ma_backend_null && dev->null_thread != fa_thread_current_id()) {
+        dev->null_thread = fa_thread_current_id();
+        fa_thread_raise_for_audio();
+    }
     if (fa_load32(&dev->gone)) {
         /* FA_DEVICE_NO_FALLBACK and its device went away or was moved by the system:
          * nothing more is heard, wherever this output now goes. */
@@ -434,7 +439,7 @@ static void flag_lost_locked(fa_device* d)
 
 /* A FA_DEVICE_NO_FALLBACK device went away: close the backend device (nothing can start
  * it on another output), stop it, and tell every stream on it (FA_EVENT_DEVICE_CHANGED,
- * value 2). Caller (the event thread) holds life_lock. */
+ * value 2). Caller (the event thread, a move or a mode switch) holds life_lock. */
 static void close_gone_locked(fa_device* d)
 {
     fa_voice_list* list;
@@ -447,6 +452,11 @@ static void close_gone_locked(fa_device* d)
         fa_store32(&d->reopening, 0);
     }
     fa_store32(&d->gone, 2);
+    if (fa_load_ptr(&d->mixer)) {   /* a FA_MIXER_NO_FALLBACK mixer tells the app too, decks or not */
+        fa_store32(&d->gone_report, 1);
+        fa_store32(&d->mixer_events, 1);
+        fa_wake_signal(&d->engine->event_wake);
+    }
     /* With no callback left, this thread is the only one posting to the device's queue;
      * the lock keeps the streams on it while it does. */
     fa_mutex_lock(&d->lock);
@@ -476,6 +486,13 @@ fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*betwe
     }
     d->open_mode = mode;
     if (between) between(user, mode);
+    if (fa_load32(&d->gone)) {
+        /* FA_DEVICE_NO_FALLBACK and its device went away: only a move opens it again, in this mode. */
+        fa_store32(&d->reopening, 0);
+        if (fa_load32(&d->gone) == 1) close_gone_locked(d);
+        fa_mutex_unlock(&d->life_lock);
+        return FA_OK;
+    }
     cfg = device_config(d, d->open_has_id ? &d->open_id : NULL, d->rate);
     ok = ma_device_init(&d->engine->context, &cfg, &d->device) == MA_SUCCESS;
     if (!ok) {
@@ -491,14 +508,15 @@ fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*betwe
         d->device_ok = 1;
         store_latency(d);
         if (d->volume != 1.0f) ma_device_set_master_volume(&d->device, d->volume);
+        /* Open again: a loss before the switch is over. Cleared before the start, so one
+         * reported from here on is kept. */
+        fa_store32(&d->lost, 0);
+        fa_store32(&d->gone, 0);
     }
     fa_store32(&d->reopening, 0);
     if (!ok || (fa_load32(&d->want_started) && ma_device_start(&d->device) != MA_SUCCESS)) {
         /* Gone meanwhile: the event thread reopens it on the default, as after a loss. */
         flag_lost_locked(d);
-    } else {
-        fa_store32(&d->lost, 0);   /* open again: a loss before the switch is over */
-        fa_store32(&d->gone, 0);
     }
     fa_mutex_unlock(&d->life_lock);
     return r;
@@ -506,14 +524,24 @@ fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*betwe
 
 FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id)
 {
-    ma_device_config cfg;
-    ma_device_id id, old_id;
-    int has_id, old_has_id, ok;
+    struct fa_mixer* mixer;
+    ma_device_id id;
+    int has_id;
     fa_result r;
     if (!device) return FA_ERROR_INVALID_ARG;
     memset(&id, 0, sizeof(id));
     r = fa_device_parse_id(device->engine, FA_DEVICE_PLAYBACK, device_id, &id, &has_id);
     if (r != FA_OK) return r;
+    mixer = (struct fa_mixer*)fa_load_ptr(&device->mixer);
+    return mixer ? fa_mixer_move_device(mixer, &id, has_id) : fa_device_move_to(device, &id, has_id);
+}
+
+fa_result fa_device_move_to(fa_device* device, const ma_device_id* to, int has_id)
+{
+    ma_device_config cfg;
+    ma_device_id id = *to, old_id;
+    int old_has_id, ok;
+    fa_result r = FA_OK;
     if (device->no_fallback && !has_id) return FA_ERROR_INVALID_ARG;   /* it never follows the default */
     fa_mutex_lock(&device->life_lock);
     if (fa_load32(&device->closing)) {
@@ -554,14 +582,15 @@ FA_API fa_result FA_CALL fa_device_move(fa_device* device, const char* device_id
         device->device_ok = 1;
         store_latency(device);
         if (device->volume != 1.0f) ma_device_set_master_volume(&device->device, device->volume);
+        /* Open again: a loss before the move is over (a FA_DEVICE_NO_FALLBACK one stays
+         * stopped). Cleared before the start, so one reported from here on is kept. */
+        fa_store32(&device->lost, 0);
+        fa_store32(&device->gone, 0);
     }
     fa_store32(&device->reopening, 0);
     if (!ok || (fa_load32(&device->want_started) && ma_device_start(&device->device) != MA_SUCCESS)) {
         /* Neither opens now: the event thread reopens it on the default, as after a loss. */
         flag_lost_locked(device);
-    } else {
-        fa_store32(&device->lost, 0);   /* open again: a loss before the move is over */
-        fa_store32(&device->gone, 0);   /* FA_DEVICE_NO_FALLBACK: open again, still stopped */
     }
     fa_mutex_unlock(&device->life_lock);
     return r;
@@ -772,9 +801,9 @@ fa_result fa_device_parse_id(fa_engine* engine, fa_device_type type, const char*
 }
 
 fa_result fa_device_open_with(fa_engine* engine, const char* device_id, uint32_t channels, fa_latency_mode mode,
-                              fa_device** out_device)
+                              uint32_t flags, fa_device** out_device)
 {
-    return device_open(engine, device_id, channels, mode, 0, out_device);
+    return device_open(engine, device_id, channels, mode, flags, out_device);
 }
 
 static fa_result device_open(fa_engine* engine, const char* device_id, uint32_t channels, fa_latency_mode mode,
