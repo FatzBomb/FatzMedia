@@ -98,7 +98,8 @@ static uint32_t poll_ms_locked(fa_engine* e)
  * decode: the API calls that change that wake it), and the others sleep until it,
  * or an API call with work for them (a push, a seek, a new stream), wakes them. A worker that
  * finds more streams wanting decoding than the one it takes wakes one more, which
- * does the same, so busy moments still get every worker. Workers with no decoding to
+ * does the same, so busy moments still get every worker. A worker that goes idle when a
+ * stream needs a look before the poller wakes polls in its place. Workers with no decoding to
  * do render ahead for drawing surfaces that asked for it (cdg.c). */
 static int decode_wanted_locked(fa_engine* e)
 {
@@ -200,6 +201,7 @@ static void worker_main(void* arg)
 {
     fa_engine* e = (fa_engine*)arg;
     int top_ups = 0;
+    fa_thread_raise_for_audio();
     fa_mutex_lock(&e->list_lock);
     while (!fa_load32(&e->quit)) {
         struct fa_stream* pick;
@@ -255,12 +257,25 @@ static void worker_main(void* arg)
             continue;
         }
         e->workers_idle++;
-        if (!e->work_poller) {
-            e->work_poller = 1;
-            fa_cond_wait_ms(&e->work_cond, &e->list_lock, poll_ms_locked(e));
-            e->work_poller = 0;
-        } else {
-            fa_cond_wait_ms(&e->work_cond, &e->list_lock, UINT32_MAX);   /* until woken */
+        {
+            /* The poller chose its sleep before this worker filled a stream (it may have seen
+             * nothing to decode, and sleep 100 ms): a stream that needs a look sooner than that
+             * would run dry, so this worker polls in its place. */
+            uint32_t ms = poll_ms_locked(e);
+            int64_t until = fa_monotonic_ns() + (int64_t)ms * 1000000;
+            if (!e->work_poller || until < e->work_poll_until) {
+                uint32_t turn = ++e->work_poll_turn;
+                e->work_poller = 1;
+                e->work_poll_until = until;
+                fa_cond_wait_ms(&e->work_cond, &e->list_lock, ms);
+                if (e->work_poll_turn == turn) {
+                    int64_t late = fa_monotonic_ns() - until;
+                    if (late > e->worker_late_ns) e->worker_late_ns = late;
+                    e->work_poller = 0;
+                }
+            } else {
+                fa_cond_wait_ms(&e->work_cond, &e->list_lock, UINT32_MAX);   /* until woken */
+            }
         }
         e->workers_idle--;
     }
@@ -297,10 +312,13 @@ FA_API fa_result FA_CALL fa_engine_get_stats(fa_engine* engine, fa_engine_stats*
     busy = fa_load64(&engine->worker_busy_ns);
     if (now - engine->stats_at >= 100000000) {
         engine->stats_worker_load = (float)(100.0 * (double)(busy - engine->stats_busy_ns) / (double)(now - engine->stats_at));
+        engine->stats_worker_late = (float)((double)engine->worker_late_ns / 1e6);
+        engine->worker_late_ns = 0;
         engine->stats_at = now;
         engine->stats_busy_ns = busy;
     }
     st.worker_load = engine->stats_worker_load;
+    st.worker_late_peak = engine->stats_worker_late;
     fa_mutex_unlock(&engine->list_lock);
     fa_copy_sized(out_stats, &st, sizeof(st));
     return FA_OK;

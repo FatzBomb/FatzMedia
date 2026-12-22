@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -132,14 +133,45 @@ public class PushStreamTests
 
         await TestAudio.WaitFor(() => s.State == StreamState.Buffering); // ran dry
         await TestAudio.WaitFor(() => Volatile.Read(ref stalled) == 1);
-        var held = s.Clock;
-        Assert.InRange(held.TotalSeconds, 10.25, 10.31);
+        // What is mixed is heard the output latency later, so the clock may still be on its way to the end of the 300 ms.
+        Assert.InRange(s.Clock.TotalSeconds, 10.05, 10.31);
+        await AssertHolds(s, 10.29, 10.31);
+        Assert.Equal(StreamState.Buffering, s.State);
 
+        var pushing = Stopwatch.StartNew();
         s.Push(Constant(9600, 2, 0.1f)); // continues the timeline
         s.End();
+        pushing.Stop();
         await ended.Task.WaitAsync(Timeout);
-        Assert.Equal(1, Volatile.Read(ref resumed));
-        Assert.InRange(s.Clock.TotalSeconds, 10.45, 10.51);
+        // The 200 ms can run dry again before End when a busy machine holds this thread up between the two calls.
+        Assert.Equal(Volatile.Read(ref stalled), Volatile.Read(ref resumed));
+        if (pushing.Elapsed < TimeSpan.FromMilliseconds(100)) Assert.Equal(1, Volatile.Read(ref resumed));
+        Assert.InRange(s.Clock.TotalSeconds, 10.29, 10.51);
+        await AssertHolds(s, 10.49, 10.51);
+    }
+
+    /// <summary>
+    /// The clock comes to rest between the two times (seconds) and stays exactly there. At rest is 100 ms without a move: it
+    /// is then further past the end than a late callback can take it back.
+    /// </summary>
+    static async Task AssertHolds(AudioStream s, double from, double to)
+    {
+        var held = s.Clock;
+        var watch = Stopwatch.StartNew();
+        var since = TimeSpan.Zero;
+        while (true)
+        {
+            await Task.Delay(5);
+            var now = watch.Elapsed;   // before the read: a pause of this thread is not rest
+            var clock = s.Clock;
+            if (clock == held && now - since >= TimeSpan.FromMilliseconds(100)) break;
+            if (clock == held) continue;
+            Assert.True(now < Timeout, $"The clock does not come to rest: {held}, then {clock}.");
+            (held, since) = (clock, watch.Elapsed);
+        }
+
+        Assert.InRange(held.TotalSeconds, from, to);
+        for (watch.Restart(); watch.Elapsed < TimeSpan.FromMilliseconds(200); await Task.Delay(5)) Assert.Equal(held, s.Clock);
     }
 
     [Fact]

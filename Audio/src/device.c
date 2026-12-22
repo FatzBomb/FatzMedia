@@ -288,6 +288,11 @@ static void data_callback(ma_device* d, void* output, const void* input, ma_uint
     fa_device* dev = (fa_device*)d->pUserData;
     int64_t start = fa_monotonic_ns();
     (void)input;
+    /* The null output's thread keeps time with sleeps; a real output's belongs to the system. */
+    if (d->pContext->backend == ma_backend_null && dev->null_thread != fa_thread_current_id()) {
+        dev->null_thread = fa_thread_current_id();
+        fa_thread_raise_for_audio();
+    }
     if (fa_load32(&dev->gone)) {
         /* FA_DEVICE_NO_FALLBACK and its device went away or was moved by the system:
          * nothing more is heard, wherever this output now goes. */

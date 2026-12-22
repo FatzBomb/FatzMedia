@@ -1218,6 +1218,8 @@ struct fa_engine {
     uint32_t render_workers;     /* list_lock: workers drawing (helping a shared job or
                                     rendering ahead): at most worker_count - 1 */
     int work_poller;             /* list_lock: one idle worker waits with a timeout (worker_main) */
+    uint32_t work_poll_turn;     /* list_lock: which wait is the poller's; a sooner one takes over */
+    int64_t work_poll_until;     /* list_lock: when the poller wakes by itself (fa_monotonic_ns) */
     fa_thread event_thread;
     fa_atomic64 event_thread_id;
     fa_atomic32 event_seq;       /* next fa_qevent.seq */
@@ -1228,6 +1230,8 @@ struct fa_engine {
     fa_atomic32 underruns;       /* every stream's dropouts, ever (fa_engine_get_stats) */
     int64_t stats_at, stats_busy_ns; /* list_lock: the previous fa_engine_get_stats */
     float stats_worker_load;     /* list_lock: what it reported */
+    int64_t worker_late_ns;      /* list_lock: the poller's latest wake-up since stats_at (worker_main) */
+    float stats_worker_late;     /* list_lock: what it reported, ms */
 
     /* Normalization and limiter settings, read by the audio thread. */
     fa_atomic32 norm_mode;       /* fa_normalize_mode */
@@ -1291,6 +1295,7 @@ struct fa_device {
      * monotonic time, seqlocked by cb_seq. The presentation clock interpolates from it. */
     fa_atomic64 cb_seq, cb_frame, cb_time;
     fa_atomic64 cb_slew, cb_slew_from, cb_slew_ns;   /* the step left to glide over (publish_callback_time) */
+    uintptr_t null_thread;       /* audio thread: the null output's thread that was raised (data_callback) */
     int64_t cb_prev_time;        /* audio thread: smoothing state */
     uint32_t cb_prev_frames;
     fa_atomic64 epoch;           /* odd while the audio callback runs */

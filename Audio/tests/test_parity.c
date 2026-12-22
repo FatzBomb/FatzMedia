@@ -206,6 +206,7 @@ static void test_stats_and_loudness(void)
     CHECK(st.audio_load > 0.0f && st.audio_load < 100.0f);
     CHECK(st.audio_load_peak >= st.audio_load * 0.5f && st.audio_load_peak < 1000.0f);
     CHECK(st.worker_load > 0.0f && st.worker_load < 100.0f * st.workers);
+    CHECK(st.worker_late_peak >= 0.0f && st.worker_late_peak < 10000.0f);
     /* An older, shorter struct gets its part only. */
     {
         fa_engine_stats older;
