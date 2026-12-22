@@ -25,12 +25,16 @@ Decisions:
 - A slow device keeps only its own call waiting. FatzAudio opens headphones and the room's output under gates of their own,
   not the mixer's lock (measured with a 1.5 s open: a volume waited for all of it before), and the host has one gate per
   output, so returning speakers never wait for headphones. A latency mode change still holds the lock: it reopens everything.
+- A disposed player can't reach its deck any more. A song that was still opening on another thread, or a volume or stream from
+  one of its push outputs, landed on the deck after its reset: on the next player's song. The lease now checks and resets
+  under one lock.
 - `SimulatedAudioDevices` is public so that applications can test their handling of lost devices without reflection. It does
   not give access to the FatzAudio mixer behind the host.
 
 Tests (real FatzAudio on simulated devices): `FatzAudioMixerCueNativeTests`; the fades before `Play` and the route with video
 and karaoke ZIPs in `FatzAudioMixerPlayerNativeTests`. In Audio: the cue's meter, closing the headphones, the cue-only deck
-with lost outputs and the fader closed before a start in `test_mixer.c`.
+with lost outputs and the fader closed before a start in `test_mixer.c`. A freed deck and what its last player still does:
+`FatzAudioMixerHostNativeTests`.
 
 Manual smoke (generated or scratch audio only, low volume; needs an application that uses the host and USB headphones):
 1. A song in the room, another in `CueOnly`: only the headphones hear it, from its first moment. Change its volume, seek, load

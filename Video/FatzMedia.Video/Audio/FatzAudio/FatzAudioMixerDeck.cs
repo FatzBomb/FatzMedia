@@ -162,10 +162,11 @@ sealed class MixerDeckLease : IDisposable
 {
     readonly FatzAudioMixerHost _host;
     readonly Fa.DjMixer _mixer;
-    // Guards what is on the deck: the player's engines may load it from different threads.
-    readonly Lock _loadGate = new();
+    // Guards the deck: the player's engines may load it and set its volume from different threads, and what comes from them
+    // after Dispose must not reach the next player's song.
+    readonly Lock _deckGate = new();
     readonly MixerFader _fader;
-    int _disposed;
+    bool _disposed;
     volatile bool _mixerClosed;
 
     internal MixerDeckLease(FatzAudioMixerHost host, Fa.AudioEngine engine, Fa.DjMixer mixer, MixerFader fader, int index, NormalizationOptions normalization)
@@ -200,15 +201,25 @@ sealed class MixerDeckLease : IDisposable
     internal bool Normalize { get; set; } = true;
 
     /// <summary>Puts a stream on the deck, in place of the one there; nothing when it is on it already.</summary>
-    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The player gave the deck back, or the mixer was disposed.</exception>
     public void Load(Fa.AudioStream stream)
     {
-        lock (_loadGate)
+        lock (_deckGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Deck.Load(stream, force: true);
+        }
     }
 
-    /// <summary>The player's volume: the deck's fader.</summary>
-    public void SetVolume(float volume, TimeSpan ramp) => _fader.Set(volume, ramp);
+    /// <summary>The player's volume: the deck's fader. Nothing once the player gave the deck back.</summary>
+    public void SetVolume(float volume, TimeSpan ramp)
+    {
+        lock (_deckGate)
+        {
+            if (!_disposed)
+                _fader.Set(volume, ramp);
+        }
+    }
 
     public void SetNormalize(bool on) => _host.SetNormalize(this, on);
 
@@ -220,19 +231,22 @@ sealed class MixerDeckLease : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return;
+        lock (_deckGate)
+        {
+            if (_disposed)
+                return;
 
-        try
-        {
-            lock (_loadGate)
+            _disposed = true;
+            try
+            {
                 Deck.Unload(force: true);
-            _fader.Set(1);
-            _host.ResetRoute(Index);
-        }
-        catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
-        {
-            // The mixer went first and emptied its decks.
+                _fader.Set(1);
+                _host.ResetRoute(Index);
+            }
+            catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+            {
+                // The mixer went first and emptied its decks.
+            }
         }
 
         _host.Release(this);
