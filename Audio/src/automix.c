@@ -173,9 +173,9 @@ static void swap_post(struct fa_mixer* m, struct fa_deck* dout, struct fa_deck* 
     am->low_out = fa_lane_get(&dout->lanes[DL_LOW]);
     /* A plain set of no length, then the ramp from it (a ramp posted before the set is
      * taken still starts from the set's value). */
-    fa_lane_post(&din->lanes[DL_LOW], FA_DECK_EQ_KILL_DB, 0, NULL, 0, 0, -1, 0, NULL);
-    fa_lane_post(&din->lanes[DL_LOW], am->low_in, (int64_t)(swap / rate * 1e9), NULL, 0, 1, at, 0, NULL);
-    fa_lane_post(&dout->lanes[DL_LOW], FA_DECK_EQ_KILL_DB, (int64_t)(swap / rate * 1e9), NULL, 0, 1, at, 0, NULL);
+    fa_mixer_lane_post(m, din, DL_LOW, FA_DECK_EQ_KILL_DB, 0, NULL, 0, -1, 0);
+    fa_mixer_lane_post(m, din, DL_LOW, am->low_in, (int64_t)(swap / rate * 1e9), NULL, 1, at, 0);
+    fa_mixer_lane_post(m, dout, DL_LOW, FA_DECK_EQ_KILL_DB, (int64_t)(swap / rate * 1e9), NULL, 1, at, 0);
     am->swap = 1;
 }
 
@@ -186,8 +186,8 @@ static void swap_undo(struct fa_mixer* m, int both)
     fa_automix* am = &m->am;
     if (!am->swap) return;
     am->swap = 0;
-    fa_lane_post(&m->decks[am->out_deck].lanes[DL_LOW], am->low_out, MIXER_DEZIPPER_NS, NULL, 0, 0, -1, 0, NULL);
-    if (both) fa_lane_post(&m->decks[am->in_deck].lanes[DL_LOW], am->low_in, MIXER_DEZIPPER_NS, NULL, 0, 0, -1, 0, NULL);
+    fa_mixer_lane_post(m, &m->decks[am->out_deck], DL_LOW, am->low_out, MIXER_DEZIPPER_NS, NULL, 0, -1, 0);
+    if (both) fa_mixer_lane_post(m, &m->decks[am->in_deck], DL_LOW, am->low_in, MIXER_DEZIPPER_NS, NULL, 0, -1, 0);
 }
 
 /* A transition ends before it is done: the lows go back, the lock ends, no glide. */
@@ -240,8 +240,8 @@ static void commit(struct fa_mixer* m, uint32_t o, uint32_t i, am_plan* p, int64
     if (side_in != 0 && side_out != 0 && side_in != side_out) {
         fa_shape shape;
         fa_shape_from_ramp(NULL, FA_CURVE_LINEAR, &shape);
-        fa_lane_post(&m->lanes[ML_XF], side_in == 1 ? 0.0f : 1.0f, (int64_t)(p->len * 1e9), &shape, 0, 1,
-                     (int64_t)floor(fs + 0.5), 0, NULL);
+        fa_mixer_lane_post(m, NULL, ML_XF, side_in == 1 ? 0.0f : 1.0f, (int64_t)(p->len * 1e9), &shape, 1,
+                           (int64_t)floor(fs + 0.5), 0);
     }
     m->am.swap = m->am.restore = 0;
     if (st != FA_STATE_PLAYING) {   /* only a deck auto-mix starts gets the swap, the glide and the lock */

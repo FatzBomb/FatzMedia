@@ -1023,7 +1023,9 @@ reference from Core) behind `IAudioEngine` and Core's internal seams. The code l
   An engine without them leaves video silent; without any engine CD+G is not shown (`UnavailableCdgEngine` raises one Warning).
 - **Shared mixer:** `FatzAudioMixerHost` owns one FatzAudio engine and a two-deck `DjMixer`; each `FatzAudioMixerDeck` is an
   `IAudioEngineFactory`. A `FatzAudioEngine` made by one holds a `MixerDeckLease` instead of its own engine, output and bus:
-  its file streams and push outputs go on that deck. Details: `docs/site/articles/audio/mixer-host.md`.
+  its file streams and push outputs go on that deck. Every fader write goes through one `MixerFader` per deck and one for the
+  master, which own the timed moves (native ramps). A player's fade on a deck is one native ramp too (`IAudioNativeFade`,
+  `DeckSongFade`); without a deck `AudioFadeRunner` chains ramps by timer. Details: `docs/site/articles/audio/mixer-host.md`.
 - **Seams:** `IAudioFadeGainTarget` (fades), `IAudioFilterHost` (equalizer), `IAudioAnalysisOpenControl`
   and `IAudioTrimWindowProvider` (trim), `IAudioLoopControl`, `IAudioVolumeSlide`, the normalization
   members of `IAudioEngine`, `IAudioDeviceChangeSource` (device events), `ICdgEngineSource`, `IPushAudioOutputSource`.

@@ -368,7 +368,8 @@ public interface IPlayerSession : IDisposable
     /// (default: full to muted). Only the sound fades; video frames are unchanged. Playback
     /// continues; the host decides whether to stop. Returns <see langword="false"/> when the media
     /// has no audio stream, the duration is zero, or the fade was cancelled or superseded. Stop,
-    /// load, close, and a natural end restore unity fade gain.
+    /// load, close, and a natural end restore unity fade gain. On a deck of a <see cref="Audio.FatzAudioMixerHost"/> the
+    /// mixer runs the fade: it waits while the media is paused.
     /// </summary>
     Task<bool> FadeOutAsync(TimeSpan duration, AudioFadeEnvelope? envelope = null, CancellationToken cancellationToken = default);
 

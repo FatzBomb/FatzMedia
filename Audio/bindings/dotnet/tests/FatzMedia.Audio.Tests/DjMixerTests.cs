@@ -22,6 +22,57 @@ public class DjMixerTests
         Assert.True(mixer.Output.IsStarted);
     }
 
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task RampAsync_SaysWhetherTheTargetWasReached()
+    {
+        using var engine = CreateHeadless();
+        using var mixer = engine.CreateDjMixer(new DjMixerOptions { Latency = LatencyMode.Normal });
+        var deck = mixer.Decks[0];
+
+        Assert.True(await deck.RampAsync(DeckParameter.Gain, 0.25f, TimeSpan.FromMilliseconds(80), Curve.EqualPower).WaitAsync(Patience));
+        Assert.Equal(0.25f, deck.Gain);
+        Assert.True(await mixer.RampAsync(MixerParameter.MasterGain, 0.5f, TimeSpan.Zero).WaitAsync(Patience));
+        Assert.Equal(0.5f, mixer.MasterGain);
+
+        // Taken over by a set, by a ramp that nobody awaits, and by another awaited one.
+        var first = deck.RampAsync(DeckParameter.Gain, 1f, TimeSpan.FromMinutes(10));
+        deck.Gain = 0.5f;
+        Assert.False(await first.WaitAsync(Patience));
+        first = mixer.RampAsync(MixerParameter.MasterGain, 1f, TimeSpan.FromMinutes(10));
+        mixer.Ramp(MixerParameter.MasterGain, 0f, TimeSpan.FromMinutes(10));
+        Assert.False(await first.WaitAsync(Patience));
+        first = mixer.RampAsync(MixerParameter.MasterGain, 1f, TimeSpan.FromMinutes(10));
+        var second = mixer.RampAsync(MixerParameter.MasterGain, 1f, TimeSpan.FromMilliseconds(20));
+        Assert.False(await first.WaitAsync(Patience));
+        Assert.True(await second.WaitAsync(Patience));
+        Assert.Equal(1f, mixer.MasterGain);
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = deck.RampAsync(DeckParameter.Gain, 1f, TimeSpan.FromSeconds(-1)); });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RampAsync_EndsWithTheMixer(bool byDevice)
+    {
+        using var engine = CreateHeadless();
+        var mixer = engine.CreateDjMixer(new DjMixerOptions { Latency = LatencyMode.Normal });
+        using var stop = new CancellationTokenSource();
+        var given = mixer.Decks[1].RampAsync(DeckParameter.Gain, 0f, TimeSpan.FromMinutes(10), cancellationToken: stop.Token);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => given.WaitAsync(Patience));
+
+        var deck = mixer.Decks[0].RampAsync(DeckParameter.Gain, 0f, TimeSpan.FromMinutes(10));
+        var master = mixer.RampAsync(MixerParameter.MasterGain, 0f, TimeSpan.FromMinutes(10));
+        if (byDevice) mixer.Output.Dispose();
+        else mixer.Dispose();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => deck.WaitAsync(Patience));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => master.WaitAsync(Patience));
+        Assert.Throws<ObjectDisposedException>(() => { _ = mixer.Decks[0].RampAsync(DeckParameter.Gain, 0f, TimeSpan.Zero); });
+        mixer.Dispose();
+    }
+
     [Fact]
     public void OpenAndClose_ManyTimes_ReleasesTheMixerWithItsDevice()
     {

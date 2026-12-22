@@ -2171,7 +2171,14 @@ typedef enum fa_mix_param {
 
 /* Sets glide over 5 ms; ramps take the curve in `ramp` and start at `device_time` on
  * the device clock (0 = at once), as fa_stream_ramp_param does. Out-of-range values
- * are clamped. Mixer and deck ramps raise no events. */
+ * are clamped.
+ * A mixer or deck ramp runs on the device clock, whatever is on the decks: it goes on while
+ * a deck is empty, paused or loaded anew, and stands still only while the master output is
+ * stopped or lost. A new ramp starts from the value the old one reached.
+ * A ramp with a tag (fa_ramp.tag not 0) raises exactly one FA_EVENT_RAMP_DONE to
+ * fa_mixer_set_event_callback: when it reaches the target, or when a set, another ramp or
+ * auto-mix replaces it. One without a tag raises none. (FA_ERROR_OUT_OF_MEMORY, tagged
+ * ramps only: nothing changed.) */
 FA_API fa_result FA_CALL fa_mixer_set_param(fa_mixer* mixer, fa_mix_param param, float value);
 FA_API fa_result FA_CALL fa_mixer_get_param(fa_mixer* mixer, fa_mix_param param, float* out_value);
 FA_API fa_result FA_CALL fa_mixer_ramp_param(fa_mixer* mixer, fa_mix_param param, float target,
@@ -2260,7 +2267,9 @@ FA_API fa_result FA_CALL fa_deck_get_slip_position(fa_deck* deck, fa_frames* out
 FA_API fa_result FA_CALL fa_deck_slip_return(fa_deck* deck);
 
 /* The deck's channel meter: after trim, EQ and fader, before the crossfader, as
- * heard now (like fa_stream_get_levels). Zeros while the deck is silent. */
+ * heard now (like fa_stream_get_levels). Zeros while the deck is silent. The master's meter,
+ * after FA_MIX_MASTER_GAIN and the limiter, is fa_device_get_levels on the mixer's device.
+ * Neither waits for a device that is being opened. */
 FA_API fa_result FA_CALL fa_deck_get_levels(fa_deck* deck, fa_time window, float* out_peak, float* out_rms,
                                             uint32_t channels);
 
@@ -4730,13 +4739,20 @@ FA_API fa_result FA_CALL fa_mixer_get_ducking(fa_mixer* mixer, fa_ducking* out_d
  *                                                             master output is gone (silent, stopped)
  * FA_EVENT_AUTOMIX_STARTED, FA_EVENT_AUTOMIX_DONE
  *                      the incoming deck  NULL                the incoming deck
- * FA_EVENT_DECK_EMPTY  the idle deck  NULL                    0 */
+ * FA_EVENT_DECK_EMPTY  the idle deck  NULL                    0
+ * FA_EVENT_RAMP_DONE   the deck, or FA_MIXER_EVENT_MASTER  NULL  the fa_ramp.tag of the
+ *                                                             fa_deck_ramp_param or
+ *                                                             fa_mixer_ramp_param that is over;
+ *                                                             `reached` says how
+ * Ramps still running when the mixer is destroyed raise none. */
+#define FA_MIXER_EVENT_MASTER ((uint32_t)-1)   /* index: the mixer itself, not a deck */
 typedef struct fa_mixer_event {
     fa_event_type type;
     fa_mixer* mixer;
     uint32_t index;
     fa_mic* mic;
     int64_t value;
+    int32_t reached;   /* FA_EVENT_RAMP_DONE: 1 = at its target, 0 = replaced before */
 } fa_mixer_event;
 typedef void (FA_CALL *fa_mixer_event_callback)(const fa_mixer_event* event, void* user);
 FA_API fa_result FA_CALL fa_mixer_set_event_callback(fa_mixer* mixer, fa_mixer_event_callback callback, void* user);

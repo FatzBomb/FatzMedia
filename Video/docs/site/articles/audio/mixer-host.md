@@ -45,6 +45,58 @@ A song is normalized once, and there is one limiter, on the whole mix after `Mas
 normalization off. The loudness target, the ceiling and the cache folder are the mixer's
 `FatzAudioMixerOptions.Normalization`.
 
+The player's fades run in the mixer too, exact to the sample and free of the application's timers. They belong to the song,
+so a fade waits while the song is paused or its output is lost, and goes on with it; stopping or loading a song ends it.
+
+## Levels
+
+Read the levels when the meter draws, for instance from a UI timer. A read allocates nothing and never waits for a device
+that is being opened.
+
+```csharp
+void OnMeterTick(object? sender, EventArgs e)
+{
+    if (mixer.Decks[0].TryGetLevels(out AudioOutputLevels deck))
+        leftMeter.Show(deck.PeakLeft, deck.PeakRight, deck.RmsLeft, deck.RmsRight);
+    if (mixer.TryGetMasterLevels(out AudioOutputLevels room))
+        roomMeter.Show(room.PeakLeft, room.PeakRight, room.RmsLeft, room.RmsRight);
+}
+```
+
+| Meter | Where |
+|---|---|
+| `FatzAudioMixerDeck.TryGetLevels` | One deck after normalization, fades and its fader; before `MasterVolume` and the limiter. The same as the player's `TryGetAudioOutputLevels`, and also there between players. |
+| `FatzAudioMixerHost.TryGetMasterLevels` | What the room hears: both decks after `MasterVolume` and the limiter. |
+
+Peak and RMS are over the last 50 ms, 1 is full scale, and silence is exactly 0. The first read starts the measuring, so it
+is silent. Losing the headphones changes neither meter.
+
+## Volume moves
+
+<xref:FatzMedia.Video.Audio.FatzAudioMixerDeck.FadeVolumeAsync*> moves a deck's fader and
+<xref:FatzMedia.Video.Audio.FatzAudioMixerHost.FadeMasterVolumeAsync*> the volume of the room, over a time and with a curve
+(`Linear`, `EqualPower`, `Logarithmic`, `SCurve`). The mixer runs the move, so a busy application doesn't disturb it.
+
+```csharp
+// Change over from the left deck to the right one, then stop the left.
+Task<bool> down = mixer.Decks[0].FadeVolumeAsync(0, TimeSpan.FromSeconds(5), AudioVolumeCurve.EqualPower);
+_ = mixer.Decks[1].FadeVolumeAsync(1, TimeSpan.FromSeconds(5), AudioVolumeCurve.EqualPower);
+if (await down)
+    await left.StopAsync();
+
+// The room down over three seconds, unless the user calls it off.
+bool quiet = await mixer.FadeMasterVolumeAsync(0, TimeSpan.FromSeconds(3), cancellationToken: token);
+```
+
+- The task gives true at the target. It gives false, and doesn't throw, when the move was cancelled (the volume stays where
+  it is) or something took over: another move, which goes on from there without a click, a volume that was set, or a
+  dispose.
+- A deck's move goes on through a pause and with no song on the deck. While the room's output is lost it stands still, and
+  goes on after `TryReopenOutput`. Losing the headphones doesn't touch it.
+- The player doesn't see a deck's move: its `Effects.Volume` stays as it was. Setting that volume or loading the next song puts
+  the fader back to it and ends a move, so no song starts on a deck that was left silent.
+- To fade a song and leave the volume alone, use the player's `FadeOutAsync` and `FadeInAsync`.
+
 ## Devices: the sound stays where it was put
 
 The mixer opens the device it is given and stays on it. `null` is the device that is the system default when the mixer
@@ -87,7 +139,9 @@ mixer.DeviceChanged += (sender, e) =>             // a background thread; callin
 
 `TryReopenOutput` and `TryReopenCue` can be called at any time, for instance from a button. They do nothing when the
 output is open, and return false with a reason when the device is still away. `TrySetOutputDevice` and `TrySetCueDevice`
-move one output to another device and leave the other alone. Without a system notice for a device that arrives, the mixer
+move one output to another device and leave the other alone. Headphones on outputs 3 and 4 or on a split cable are on the
+room's device: they are lost and come back with it, told by the event for `Master`. When the room moves to a device without outputs
+3 and 4, or back to one with them, there is an event for `Cue` too. Without a system notice for a device that arrives, the mixer
 looks at the device list once a second, only while it waits for one.
 
 ## Beat grids

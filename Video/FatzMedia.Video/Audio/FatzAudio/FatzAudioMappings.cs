@@ -311,6 +311,37 @@ static class FatzAudioMappings
         return new Fa.PixelSize((int)Math.Round(height * 16 / 9.0), height);
     }
 
+    /// <summary>
+    /// The part of <paramref name="envelope"/> from <paramref name="startPosition"/> on as one ramp: exact when its points lie on
+    /// an even grid a <see cref="Fa.Curve"/> can hold, else sampled on the finest one. Null when it goes beyond its own two
+    /// ends (up and down again), or has the same gain at both: one ramp can't be scaled to that.
+    /// </summary>
+    public static (float From, float To, Fa.Curve Curve)? ToFadeCurve(AudioFadeEnvelope envelope, double startPosition)
+    {
+        var from = envelope.Evaluate(startPosition);
+        var to = envelope.Evaluate(1);
+        var length = 1 - startPosition;
+        if (length <= 0 || Math.Abs(to - from) < 0.001)
+            return null;
+
+        var count = 2;
+        while (count < Fa.Curve.MaxPoints && !envelope.Points.All(point => IsOnGrid((point.Position - startPosition) / length * (count - 1))))
+            count++;
+        var shape = new float[count];
+        for (var i = 0; i < count; i++)
+        {
+            var part = (envelope.Evaluate(startPosition + (length * i / (count - 1))) - from) / (to - from);
+            if (part is < -1e-6 or > 1 + 1e-6)
+                return null;
+
+            shape[i] = (float)Math.Clamp(part, 0, 1);
+        }
+
+        return ((float)from, (float)to, count == 2 ? Fa.Curve.Linear : Fa.Curve.Points(shape));
+
+        static bool IsOnGrid(double step) => step <= 0 || Math.Abs(step - Math.Round(step)) < 1e-6;
+    }
+
     // Codecs FatzAudio decodes itself on every platform (no system decoder needed), by FFmpeg's names.
     static readonly HashSet<string> PacketCodecs = new(StringComparer.Ordinal) { "mp3", "mp2", "aac", "ac3", "eac3", "flac", "opus", "vorbis" };
 

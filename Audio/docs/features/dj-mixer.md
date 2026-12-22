@@ -201,16 +201,68 @@ Every parameter has a getter: `fa_mixer_get_param`, `fa_deck_get_param` and `fa_
 
 ## Rules
 
-- Sets glide over 5 ms; ramps take any curve and an optional start time on the device clock, like stream ramps ([ramps](ramps.md)). Out-of-range values are clamped. Side and cue switch at once and can't be ramped. Mixer and deck ramps raise no events.
+- Sets glide over 5 ms; ramps take any curve and an optional start time on the device clock, like stream ramps ([ramps](ramps.md)). Out-of-range values are clamped. Side and cue switch at once and can't be ramped. The end of a ramp can be awaited: [volume moves](#volume-moves).
 - The isolator splits the deck at 250 Hz and 2.5 kHz with fourth-order Linkwitz-Riley crossovers, so with every band at 0 dB the bands add back to the original exactly in level (the phase turns gently around the crossovers, as on hardware isolators). It runs always, so moving a knob never clicks.
 - `fa_deck_load` attaches the stream to the mixer's device through the deck, from wherever it was, keeping its position. Loading over a stream that is playing and heard (fader up and the crossfader not closed on its side) is `FA_ERROR_BUSY` unless `FA_DECK_LOAD_FORCE` (`force: true`). Loading a stream that isn't playing also shortens its decode-ahead to 60 ms, so tempo and pitch moves are heard quickly.
 - A deck holds one stream. `fa_crossfade` or `fa_stream_set_next` from a deck's stream to a stream that isn't attached yet is `FA_ERROR_INVALID_ARG`: load the next song on the other deck and use the crossfader. A crossfade between the streams of two decks works.
 - A deck's stream may be closed (disposed) from any thread, also while it is loaded: it leaves its deck first, under the mixer's lock, so a deck call on another thread (or the engine's event thread driving [sync](#sync-and-beat-loops) and [auto-mix](#auto-mix)) finishes before it goes.
 - The device mute (`fa_device_set_mute` / `fa_device_get_mute`, `Output.Muted`) silences the headphones too.
 - The cue point (`fa_deck_set_cue_point` / `fa_deck_get_cue_point`, `CuePoint`) defaults to the stream's CUE_IN marker, else 0. `fa_deck_cue` (`ReturnToCuePoint`) pauses the deck and goes back to it.
-- The meter (`fa_deck_get_levels`) shows the deck after trim, EQ and fader, before the crossfader, as heard now.
+- The meters: [levels](#levels).
 - `latency` defaults to `FA_LATENCY_LOW`: on Windows the WASAPI low-latency shared mode at the device's own rate (needs a driver that offers small periods, most do), about 5 ms periods elsewhere. `FA_LATENCY_NORMAL` uses the engine's period. `FA_LATENCY_EXCLUSIVE` (opt-in) is Windows WASAPI exclusive with 3 ms periods for the output and the mics: other apps can't use those devices meanwhile and the Windows volume no longer applies (the mixer's gains and `fa_device_set_volume` still do); `FA_ERROR_NOT_IMPLEMENTED` on other systems, `FA_ERROR_DEVICE` when another app holds the device. `fa_mixer_set_latency_mode` (`LatencyMode`) moves a running mixer to another mode: the devices close and open again (a moment of silence) and playback carries on. When the new mode can't be had the mixer stays in its own and returns that error; a mic input that won't open in the new mode raises `FA_EVENT_INPUT_LOST`.
 - Closing the mixer's device, or the engine, destroys the mixer. In .NET, `DjMixer` keeps its `OutputDevice`, so dispose the mixer, not its `Output`.
+
+## Volume moves
+
+A ramp moves a fader, the master gain or any other rampable parameter over a time, with a curve ([ramps](ramps.md)): `fa_deck_ramp_param`, `fa_mixer_ramp_param`. It runs in the mixer on the device clock, so it starts and ends on its frame however busy the app is, and it goes on whatever happens on the deck: a pause, an empty deck, another song. It stands still only while the master output is stopped or lost, and goes on from there.
+
+A new ramp on the same parameter takes over from the value reached, without a click, and so does a set (over 5 ms). To stop one where it is, set the parameter to its current value.
+
+To be told when it is over, give it a tag that is not 0. Each such ramp raises exactly one `FA_EVENT_RAMP_DONE` to `fa_mixer_set_event_callback`: `value` is the tag, `index` the deck or `FA_MIXER_EVENT_MASTER`, and `reached` 1 when it got to its target or 0 when a set, another ramp or auto-mix took over before. A ramp without a tag raises none. The event comes as the last frame is handed to the device, one output latency before it is heard.
+
+```c
+static void FA_CALL on_mixer(const fa_mixer_event* e, void* user)
+{
+    if (e->type == FA_EVENT_RAMP_DONE && e->value == FADE_OUT && e->reached) {
+        fa_deck* d; fa_mixer_get_deck(e->mixer, e->index, &d);
+        fa_deck_load(d, NULL, FA_DECK_LOAD_FORCE);
+    }
+}
+
+fa_mixer_set_event_callback(mixer, on_mixer, NULL);
+fa_ramp down = { FA_CURVE_EQUAL_POWER };
+down.tag = FADE_OUT;                                   /* any number but 0 */
+fa_deck_ramp_param(deck, FA_DECK_GAIN, 0.0f, 5000000000LL, 0, &down);
+```
+
+```csharp
+if (await deck.RampAsync(DeckParameter.Gain, 0f, TimeSpan.FromSeconds(5), Curve.EqualPower))
+    deck.Unload(force: true);                          // true: it got there; false: something took over
+await mixer.RampAsync(MixerParameter.MasterGain, 1f, TimeSpan.FromSeconds(2));
+```
+
+`deck.Ramp` and `mixer.Ramp` are the same without an end to wait for. A cancellation token given to `RampAsync` ends the wait, not the ramp. Disposing the mixer cancels the tasks still waiting.
+
+## Levels
+
+| Meter | Reads |
+|---|---|
+| `fa_deck_get_levels` / `deck.GetLevels` | One deck after trim, EQ and fader, before the crossfader and the master gain. |
+| `fa_device_get_levels` on the mixer's device / `mixer.Output.GetLevels` | The master after the crossfader, the mics, the master gain and the limiter. |
+
+Both give the peak and the RMS of left and right over the last 50 ms (or a window of your own), linear with 1 = full scale, as heard now, and zero for silence. The first call starts the meter and reads silence. They are cheap enough to call for every frame of a user interface, and don't wait while the mixer opens a device. More in [levels](levels-spectrum.md).
+
+```c
+float peak[2], rms[2];
+fa_deck_get_levels(deck, 50000000, peak, rms, 2);
+fa_device_get_levels(device, 50000000, peak, rms, 2);   /* fa_mixer_get_device */
+```
+
+```csharp
+Span<float> peak = stackalloc float[2], rms = stackalloc float[2];
+deck.GetLevels(peak, rms);                             // no allocation
+mixer.Output.GetLevels(peak, rms);
+```
 
 ## Deck loops
 

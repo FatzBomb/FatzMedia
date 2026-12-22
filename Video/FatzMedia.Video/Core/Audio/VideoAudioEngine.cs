@@ -15,7 +15,7 @@ namespace FatzMedia.Video.Core.Audio;
 /// 037A slice 5). Seeks, gapless loops, the push throttle and the position bookkeeping live here, the
 /// same for every output.
 /// </summary>
-sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioBeatGridHost
+sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFadeGainTarget, IAudioNativeFade, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioBeatGridHost
 {
     const double AudioBufferHighWatermarkSeconds = 4.0;
     const double AudioBufferLowWatermarkSeconds = 2.0;
@@ -212,6 +212,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
             CompletedLoopCount += crossed;
 
             // A fade that ran to the end of a lap must not leave the next lap muted.
+            _output.FinishFade();
             _output.EndFadeSession();
         }
     }
@@ -829,11 +830,20 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
 
     bool IAudioFadeGainTarget.SetFadeGain(int session, double gain, TimeSpan ramp) => _output.SetFadeGain(session, gain, ramp);
 
+    Task<bool>? IAudioNativeFade.RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain) =>
+        _output.RunFade(session, envelope, duration, startPosition, fromCurrentGain);
+
+    void IAudioNativeFade.HoldFade(int session) => _output.HoldFade(session);
+
     /// <summary>
     /// Restores full fade gain when playback reaches its natural end, so a fade-out that ran to
     /// the end does not leave a replay muted (the plain-audio engine does the same).
     /// </summary>
-    internal void EndFadeSessionAtEnd() => _output.EndFadeSession();
+    internal void EndFadeSessionAtEnd()
+    {
+        _output.FinishFade();
+        _output.EndFadeSession();
+    }
 
     public void Dispose()
     {

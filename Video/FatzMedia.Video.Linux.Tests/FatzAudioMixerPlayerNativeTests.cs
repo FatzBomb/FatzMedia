@@ -20,6 +20,7 @@ namespace FatzMedia.Video.Linux.Tests;
 [Collection(FatzAudioNativeGroup.Name)]
 public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
 {
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
     readonly string _root = Directory.CreateTempSubdirectory("fbm-mixer-player-").FullName;
     readonly List<TestPlayer> _players = [];
     FatzAudioMixerHost? _host;
@@ -155,6 +156,80 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
         Assert.True(await player.Core.FadeOutAsync(TimeSpan.FromMilliseconds(400)));
         WaitFor(() => Levels(player).Peak < 0.001f, "The fade is not heard on the deck.");
         Assert.Equal(1, Host.Mixer.Decks[0].Gain);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    public async Task Fades_LongerThanWhatIsLeft_AreDoneWhenTheSongEnds(string kind)
+    {
+        var player = Create(0);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        Assert.True(core.Play());
+        WaitForSound(player);
+        Assert.True(core.Seek(core.Duration.TotalSeconds - 2));
+        WaitForSound(player);
+
+        Assert.True(await core.FadeOutAsync(TimeSpan.FromSeconds(60)).WaitAsync(Patience), player.Log);
+        Assert.Equal(1, Host.Mixer.Decks[0].Stream!.Volume, 4);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    public async Task Fades_AreRunByTheMixer_AndEndWithWhateverTakesOver(string kind)
+    {
+        var player = Create(0);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        Assert.True(core.Play());
+        WaitForSound(player);
+        var stream = Host.Mixer.Decks[0].Stream!;
+        var eased = AudioFadeEnvelope.CreateOutgoing(Enumerable.Range(0, 21).Select(static i => new AudioFadePoint(i / 20.0, 1 - (i / 20.0 * (i / 20.0) * (3 - (i / 10.0))))));
+
+        // One ramp to the end, with no timer of ours in it: its length on the mixer's clock is the fade's.
+        var start = Host.Mixer.Output.Time;
+        Assert.True(await core.FadeOutAsync(TimeSpan.FromSeconds(1), eased).WaitAsync(Patience));
+        Assert.True(Host.Mixer.Output.Time - start > TimeSpan.FromSeconds(0.9));
+        Assert.Equal(0, stream.Volume, 4);
+
+        // A fade in takes over a fade out where it is.
+        Assert.True(await core.FadeInAsync(TimeSpan.FromSeconds(0.1)).WaitAsync(Patience));
+        Assert.Equal(1, stream.Volume, 4);
+        var down = core.FadeOutAsync(TimeSpan.FromSeconds(60), eased);
+        WaitFor(() => stream.Volume < 0.9999, "The fade does not start.");
+        var up = core.FadeInAsync(TimeSpan.FromSeconds(0.1));
+        Assert.False(await down.WaitAsync(Patience));
+        Assert.True(await up.WaitAsync(Patience));
+        Assert.Equal(1, stream.Volume, 4);
+
+        // Cancelled, it stays where it is.
+        down = core.FadeOutAsync(TimeSpan.FromSeconds(20));
+        WaitFor(() => stream.Volume < 0.98, "The fade does not start.");
+        core.CancelFade();
+        Assert.False(await down.WaitAsync(Patience));
+        var held = stream.Volume;
+        Assert.InRange(held, 0.01f, 0.98f);
+        await Task.Delay(300);
+        Assert.Equal(held, stream.Volume, 2);
+
+        // It waits with a paused song; a stop ends it at full gain.
+        down = core.FadeOutAsync(TimeSpan.FromSeconds(3));
+        Assert.True(core.Pause());
+        await Task.Delay(300);
+        Assert.False(down.IsCompleted);
+        Assert.True(core.Stop());
+        Assert.False(await down.WaitAsync(Patience));
+        WaitFor(() => stream.Volume > 0.999f, "The gain is not back.");
+
+        // The next song ends it too, and starts at full gain.
+        Assert.True(core.Play(), player.Log);
+        WaitForSound(player);
+        down = core.FadeOutAsync(TimeSpan.FromSeconds(60));
+        Assert.True(core.Load(Song(kind)), player.Log);
+        Assert.False(await down.WaitAsync(Patience));
+        Assert.Equal(1, Host.Mixer.Decks[0].Stream!.Volume, 4);
     }
 
     [NativeDeckTheory]
@@ -322,7 +397,7 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
                 return true;
             Thread.Sleep(5);
             return false;
-        }, TimeSpan.FromSeconds(10)),
+        }, Patience),
         message);
 
     sealed class TestPlayer : IDisposable

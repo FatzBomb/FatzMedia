@@ -11,7 +11,7 @@ namespace FatzMedia.Video.Audio;
 /// </summary>
 /// <remarks>
 /// The player's volume is the deck's fader and its balance the pan of the song on it; fades, tempo, key, equalizer, MPX
-/// and vocal removal stay with the song. <c>AudioOutputDeviceId</c>, <c>AudioOutputFallbackMode</c> and
+/// and vocal removal stay with the song. <see cref="FadeVolumeAsync"/> moves the fader itself. <c>AudioOutputDeviceId</c>, <c>AudioOutputFallbackMode</c> and
 /// <c>Normalization</c> of the player's configuration have no effect: the mixer has its own.
 /// </remarks>
 /// <example>
@@ -37,6 +37,59 @@ public sealed class FatzAudioMixerDeck : IAudioEngineFactory
 
     /// <summary>Gets whether a player has the deck.</summary>
     public bool IsInUse => _host.IsTaken(Index);
+
+    /// <summary>
+    /// Gets where the deck's fader is, 0 to 1: the player's volume, unless <see cref="FadeVolumeAsync"/> moved it. Follows a
+    /// running move.
+    /// </summary>
+    public double Volume => _host.Fader(Index).Volume;
+
+    /// <summary>
+    /// Reads the deck's live levels for a level meter: after normalization, fades and the fader, before the master volume and
+    /// the limiter, without the other deck. The same as the <see cref="PlayerCore.TryGetAudioOutputLevels"/> of the player on
+    /// it, also between players. Cheap enough for every frame of the user interface: it allocates nothing and does not wait
+    /// while the mixer opens a device.
+    /// </summary>
+    /// <param name="levels">The levels; silence when nothing plays, or on false.</param>
+    /// <returns>False only after the mixer was disposed. The first read starts measuring, so it reads silence.</returns>
+    /// <example>
+    /// <code>
+    /// if (mixer.Decks[0].TryGetLevels(out AudioOutputLevels levels))   // from a UI timer
+    ///     leftMeter.Show(levels.PeakLeft, levels.PeakRight);
+    /// </code>
+    /// </example>
+    public bool TryGetLevels(out AudioOutputLevels levels) => _host.TryGetDeckLevels(Index, out levels);
+
+    /// <summary>
+    /// Moves the deck's fader to a volume over a time and completes when it is over. The mixer runs the move, exact to the
+    /// sample, however busy the application is; a pause, or no song on the deck, does not hold it up. It starts from where the
+    /// fader is, also in the middle of another move, without a click.
+    /// </summary>
+    /// <remarks>
+    /// <para>It moves the player's volume without the player knowing: <see cref="Controllers.MediaEffects.Volume"/> stays as it
+    /// was. The next song that is loaded, or a new value of that volume, puts the fader back and ends a move that still runs, so
+    /// a deck is never left silent for the next song. To fade a song and keep the volume, use
+    /// <see cref="PlayerCore.FadeOutAsync"/> and <see cref="PlayerCore.FadeInAsync"/>.</para>
+    /// <para>While the room's output is lost the move stands still with the songs, and goes on once it is opened again.</para>
+    /// </remarks>
+    /// <param name="volume">The volume to move to, 0 to 1.</param>
+    /// <param name="duration">How long it takes; zero sets the volume at once.</param>
+    /// <param name="curve">The shape of the move.</param>
+    /// <param name="cancellationToken">Stops the move: the fader stays where it is.</param>
+    /// <returns>True when the fader got there; false when the move was cancelled, or ended by another move, the player's volume,
+    /// a new song, or the player or the mixer being disposed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> is negative, or an unknown <paramref name="curve"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <example>
+    /// <code>
+    /// Task&lt;bool&gt; down = mixer.Decks[0].FadeVolumeAsync(0, TimeSpan.FromSeconds(5), AudioVolumeCurve.EqualPower);
+    /// Task&lt;bool&gt; up = mixer.Decks[1].FadeVolumeAsync(1, TimeSpan.FromSeconds(5), AudioVolumeCurve.EqualPower);
+    /// if (await down)
+    ///     await left.StopAsync();
+    /// </code>
+    /// </example>
+    public Task<bool> FadeVolumeAsync(double volume, TimeSpan duration, AudioVolumeCurve curve = AudioVolumeCurve.Linear, CancellationToken cancellationToken = default) =>
+        _host.FadeAsync(_host.Fader(Index), volume, duration, curve, cancellationToken);
 
     /// <summary>Called by the player that is created with this deck; not for application code.</summary>
     /// <inheritdoc />
@@ -70,18 +123,20 @@ sealed class MixerDeckLease : IDisposable
     readonly Fa.DjMixer _mixer;
     // Guards what is on the deck: the player's engines may load it from different threads.
     readonly Lock _loadGate = new();
+    readonly MixerFader _fader;
     int _disposed;
     volatile bool _mixerClosed;
 
-    internal MixerDeckLease(FatzAudioMixerHost host, Fa.AudioEngine engine, Fa.DjMixer mixer, int index, NormalizationOptions normalization)
+    internal MixerDeckLease(FatzAudioMixerHost host, Fa.AudioEngine engine, Fa.DjMixer mixer, MixerFader fader, int index, NormalizationOptions normalization)
     {
         _host = host;
         _mixer = mixer;
+        _fader = fader;
         Engine = engine;
         Index = index;
         Normalization = normalization;
         Deck = mixer.Decks[index];
-        Deck.Gain = 1;
+        _fader.Set(1);
     }
 
     /// <summary>Raised once when the mixer is disposed while the player still has the deck, before the sound stops.</summary>
@@ -112,13 +167,7 @@ sealed class MixerDeckLease : IDisposable
     }
 
     /// <summary>The player's volume: the deck's fader.</summary>
-    public void SetVolume(float volume, TimeSpan ramp)
-    {
-        if (ramp > TimeSpan.Zero)
-            Deck.Ramp(Fa.DeckParameter.Gain, volume, ramp);
-        else
-            Deck.Gain = volume;
-    }
+    public void SetVolume(float volume, TimeSpan ramp) => _fader.Set(volume, ramp);
 
     public void SetNormalize(bool on) => _host.SetNormalize(this, on);
 
@@ -137,7 +186,7 @@ sealed class MixerDeckLease : IDisposable
         {
             lock (_loadGate)
                 Deck.Unload(force: true);
-            Deck.Gain = 1;
+            _fader.Set(1);
         }
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
         {

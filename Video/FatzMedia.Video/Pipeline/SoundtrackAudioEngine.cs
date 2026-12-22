@@ -33,7 +33,7 @@ namespace FatzMedia.Video.Pipeline;
 /// rest.
 /// </para>
 /// </remarks>
-sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilterHost, IAudioKaraokeHost, IAudioFadeGainTarget, IAudioVolumeSlide, IAudioBeatGridHost
+sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilterHost, IAudioKaraokeHost, IAudioFadeGainTarget, IAudioNativeFade, IAudioVolumeSlide, IAudioBeatGridHost
 {
     internal const double EndToleranceSeconds = 0.05;
     internal const double EndStallSeconds = 1.0;
@@ -300,6 +300,11 @@ sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilt
     int IAudioFadeGainTarget.BeginFadeSession() => ((IAudioFadeGainTarget)_audio).BeginFadeSession();
 
     bool IAudioFadeGainTarget.SetFadeGain(int session, double gain, TimeSpan ramp) => ((IAudioFadeGainTarget)_audio).SetFadeGain(session, gain, ramp);
+
+    Task<bool>? IAudioNativeFade.RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain) =>
+        ((IAudioNativeFade)_audio).RunFade(session, envelope, duration, startPosition, fromCurrentGain);
+
+    void IAudioNativeFade.HoldFade(int session) => ((IAudioNativeFade)_audio).HoldFade(session);
 
     void IAudioVolumeSlide.SlideVolume(double volume01, TimeSpan duration) => ((IAudioVolumeSlide)_audio).SlideVolume(volume01, duration);
 

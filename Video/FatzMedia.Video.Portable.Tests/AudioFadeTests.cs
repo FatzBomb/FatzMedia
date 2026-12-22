@@ -365,6 +365,61 @@ public sealed class AudioFadeRunnerTests
         }
     }
 
+    [Fact]
+    public async Task Run_TargetThatPlaysTheWholeEnvelope_NeedsNoTimer()
+    {
+        var target = new NativeTarget();
+        var runner = new AudioFadeRunner(static (_, _) => throw new InvalidOperationException("No timer."));
+        var envelope = AudioFadeEnvelope.CreateIncoming([new(0.25, 0)]);
+
+        var first = runner.RunAsync(target, envelope, TimeSpan.FromSeconds(4), envelope.AudibleStart, CancellationToken.None);
+        Assert.Equal((1, TimeSpan.FromSeconds(3), 0.25, false), target.Runs[0]);
+
+        var second = runner.RunWithOutcomeAsync(target, envelope, TimeSpan.FromSeconds(4), 0, CancellationToken.None);
+        Assert.False(await first); // held where it was, and the next goes on from there
+        Assert.Equal([1], target.Held);
+        Assert.Equal((2, TimeSpan.FromSeconds(4), 0, true), target.Runs[1]);
+        target.Finish(true);
+        Assert.Equal(AudioFadeOutcome.Completed, await second);
+
+        var ended = runner.RunWithOutcomeAsync(target, envelope, TimeSpan.FromSeconds(4), 0, CancellationToken.None);
+        target.Finish(false); // the song stopped
+        Assert.Equal(AudioFadeOutcome.Interrupted, await ended);
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        Assert.False(await runner.RunAsync(target, envelope, TimeSpan.FromSeconds(4), 0, cts.Token));
+    }
+
+    sealed class NativeTarget : IAudioFadeGainTarget, IAudioNativeFade
+    {
+        int _session;
+        TaskCompletionSource<bool> _run = new();
+
+        public List<(int Session, TimeSpan Duration, double Start, bool FromCurrent)> Runs { get; } = [];
+
+        public List<int> Held { get; } = [];
+
+        public int BeginFadeSession() => ++_session;
+
+        public bool SetFadeGain(int session, double gain, TimeSpan ramp) => throw new InvalidOperationException("Not ramp by ramp.");
+
+        public Task<bool>? RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain)
+        {
+            Runs.Add((session, duration, startPosition, fromCurrentGain));
+            _run = new TaskCompletionSource<bool>();
+            return _run.Task;
+        }
+
+        public void HoldFade(int session)
+        {
+            Held.Add(session);
+            _ = _run.TrySetResult(false);
+        }
+
+        public void Finish(bool reached) => _run.SetResult(reached);
+    }
+
     sealed class RecordingTarget : IAudioFadeGainTarget
     {
         int _session;
