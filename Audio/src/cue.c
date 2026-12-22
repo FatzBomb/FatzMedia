@@ -171,17 +171,26 @@ fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id)
 {
     fa_device* dev = m->device;
     fa_cue_dev* q;
-    fa_result r;
+    fa_result r, had = FA_OK;   /* had: whether the headphones can be had */
     uint32_t len;
 #if defined(__APPLE__) && TARGET_OS_IPHONE
-    (void)dev; (void)q; (void)r; (void)len; (void)id;
+    (void)dev; (void)q; (void)r; (void)had; (void)len; (void)id;
     return FA_ERROR_NOT_IMPLEMENTED;   /* two outputs at once need the MultiRoute session category */
 #else
     q = (fa_cue_dev*)calloc(1, sizeof(*q));
     if (!q) return FA_ERROR_OUT_OF_MEMORY;
     q->mixer = m;
     r = fa_bridge_init(&q->br, CUE_MAX_ADJUST);
-    if (r == FA_OK) r = read_id(m, id, &q->id, &q->has_id);
+    if (r == FA_OK) had = read_id(m, id, &q->id, &q->has_id);
+    if (r == FA_OK && had != FA_OK) {
+        /* FA_MIXER_CUE_OPTIONAL: no headphones yet, and none remembered. */
+        if (m->flags & FA_MIXER_CUE_OPTIONAL) {
+            memset(&q->id, 0, sizeof(q->id));
+            q->has_id = 0;
+        } else {
+            r = had;
+        }
+    }
     if (r == FA_OK) r = fa_bridge_size(&q->br, dev->rate, dev->rate, CUE_RING_SECONDS);
     /* The master's delay line: the most alignment, and a block. None for the lowest
      * latency, where the master is never delayed. */
@@ -193,7 +202,16 @@ fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id)
         m->mdelay.buf = r == FA_OK ? (float*)calloc((size_t)len * FA_DEVICE_CHANNELS, sizeof(float)) : NULL;
         if (r == FA_OK && !m->mdelay.buf) r = FA_ERROR_OUT_OF_MEMORY;
     }
-    if (r == FA_OK) r = cue_open(q, cue_mode_for(dev->open_mode));
+    if (r == FA_OK) {
+        if (had == FA_OK) had = cue_open(q, cue_mode_for(dev->open_mode));
+        if (had != FA_OK && (m->flags & FA_MIXER_CUE_OPTIONAL)) {
+            /* Closed as after a loss that was reported: only fa_mixer_set_cue_device opens it. */
+            fa_store32(&q->lost, 1);
+            q->lost_reported = 1;
+        } else {
+            r = had;
+        }
+    }
     if (r != FA_OK) {
         fa_bridge_free(&q->br);
         free(q);

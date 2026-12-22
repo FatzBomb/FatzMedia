@@ -74,6 +74,9 @@ Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manua
 - Live output levels for a host's level meter (`PlayerCore.TryGetAudioOutputLevels`) are implemented, pending manual
   smoke (`updates/output-levels`).
 
+- Players on the decks of one shared mixer (`FatzAudioMixerHost`, `MediaPlayerConfiguration.AudioEngineFactory =
+  mixer.Decks[0]`) and `PlayerCore.SetBeatGrid` are implemented, pending manual smoke (`updates/mixer-host`).
+
 Engineering audit follow-ups are tracked in `ENGINEERING_ISSUES.md`.
 
 ## Reverted

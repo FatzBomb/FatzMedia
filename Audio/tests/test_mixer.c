@@ -1692,6 +1692,64 @@ static void test_no_fallback_config(void)
     fa_mixer_destroy(m);
 }
 
+/* FA_MIXER_CUE_OPTIONAL: no headphones to be had, or the room's own: the room plays, without an
+ * event, and fa_mixer_set_cue_device opens headphones later. */
+static void test_cue_optional(void)
+{
+    static const char* const none[] = { NULL, "", "01", "zz" };
+    fa_mixer_config c;
+    fa_mixer* m;
+    size_t i;
+    fa_mixer_config_init(&c);
+    c.latency = FA_LATENCY_NORMAL;
+    c.device_id = "01";
+    c.cue_mode = FA_CUE_DEVICE;
+    c.cue_device_id = "02";
+    c.flags = FA_MIXER_CUE_OPTIONAL;             /* only with no fallback, */
+    m = NULL;
+    CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_ERROR_INVALID_ARG);
+    c.flags = FA_MIXER_NO_FALLBACK | FA_MIXER_CUE_OPTIONAL;
+    c.cue_mode = FA_CUE_NONE;                    /* and a second device */
+    CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_ERROR_INVALID_ARG);
+    c.cue_mode = FA_CUE_DEVICE;
+#if PIN_CUE_DEVICE
+    for (i = 0; i < sizeof(none) / sizeof(none[0]); i++) {
+        pinned p;
+        memset(&p, 0, sizeof(p));
+        fa_mutex_init(&p.lock);
+        c.cue_device_id = none[i];
+        CHECK_EQ(fa_mixer_create(g_engine, &c, &p.m), FA_OK);
+        if (!p.m) return;
+        fa_mixer_set_event_callback(p.m, on_pinned_event, &p);
+        fa_mixer_get_device(p.m, &p.dev);
+        fa_mixer_get_deck(p.m, 0, &p.a);
+        p.s = open_wav(g_rate * 60, 1, 440.0);
+        hook_room(&p);
+        CHECK_EQ(fa_deck_load(p.a, p.s, 0), FA_OK);
+        CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+        CHECK_EQ(fa_stream_play(p.s), FA_OK);
+        CHECK(heard(&g_room_loud[0]));
+        CHECK(!fa_load32(&p.m->cue_dev->running));
+        CHECK_EQ(fa_mixer_set_latency_mode(p.m, FA_LATENCY_LOW), FA_OK);   /* opens nothing */
+        CHECK(!fa_load32(&p.m->cue_dev->running));
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, "01"), FA_ERROR_INVALID_ARG);
+        CHECK(!fa_load32(&p.m->cue_dev->running));
+        CHECK_EQ(fa_mixer_set_device(p.m, "01"), FA_OK);   /* the refused id is not the headphones' */
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+        CHECK(fa_load32(&p.m->cue_dev->running));
+        hook_ears(&p);
+        CHECK(heard(&g_ears_loud[0]));
+        fa_mutex_lock(&p.lock);
+        CHECK_EQ(p.cue_lost, 0);
+        CHECK_EQ(p.gone, 0);
+        fa_mutex_unlock(&p.lock);
+        pinned_close(&p);
+    }
+#else
+    (void)none; (void)i;
+#endif
+}
+
 /* The room's output goes away (or the system moves it): silent, closed, stopped and
  * reported once; the headphones never carry the room's sound, stay on their own device and
  * go silent; only fa_mixer_set_device brings it back. */
@@ -1987,6 +2045,7 @@ int main(void)
     RUN(test_lowest_latency_no_delay_line);
     RUN(test_config_errors);
     RUN(test_no_fallback_config);
+    RUN(test_cue_optional);
     RUN(test_no_fallback_master_lost);
 #if PIN_CUE_DEVICE
     RUN(test_no_fallback_cue_lost);

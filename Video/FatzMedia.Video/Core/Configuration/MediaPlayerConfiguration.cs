@@ -208,7 +208,8 @@ public readonly record struct MediaPlayerConfiguration
     /// The player's audio engine. <see langword="null"/>, the default, uses the built-in FatzAudio engine
     /// (<c>FatzAudioEngineFactory</c>) for files, CD+G, video audio and soundtracks. When the engine cannot start
     /// (for example the FatzAudio native library is missing), the player warns and starts without audio: video
-    /// plays without sound and audio media does not open.
+    /// plays without sound and audio media does not open. To play on a deck of a mixer the application shares between
+    /// players, set the deck (<c>FatzAudioMixerHost.Decks</c>).
     /// </summary>
     public IAudioEngineFactory? AudioEngineFactory { get; init; }
 

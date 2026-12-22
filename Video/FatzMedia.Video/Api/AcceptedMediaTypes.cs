@@ -30,11 +30,11 @@ public sealed record AcceptedMediaTypes(
         .Select(filter => filter.ToOpenFileDialogFilter()));
 
     internal static AcceptedMediaTypes FromCurrentRuntime() => new(
-            Sorted(FileTypes.Audio.Concat(FileTypes.FfmpegAudio)),
-            Sorted(FileTypes.Video),
-            Sorted(FileTypes.Archive),
-            Sorted(FileTypes.Image),
-            Sorted(FileTypes.Cdg));
+            Sorted(FileTypes.Snapshot(FileTypes.Audio).Concat(FileTypes.Snapshot(FileTypes.FfmpegAudio))),
+            Sorted(FileTypes.Snapshot(FileTypes.Video)),
+            Sorted(FileTypes.Snapshot(FileTypes.Archive)),
+            Sorted(FileTypes.Snapshot(FileTypes.Image)),
+            Sorted(FileTypes.Snapshot(FileTypes.Cdg)));
 
     static IReadOnlyList<string> Sorted(IEnumerable<string> extensions) => [.. extensions
             .Where(extension => !string.IsNullOrWhiteSpace(extension))

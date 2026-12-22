@@ -100,6 +100,9 @@ interface IPushAudioOutput : IDisposable
     /// <summary>Stores balance, MPX and vocal removal and applies them live to the open stream.</summary>
     bool SetKaraoke(AudioKaraokeSettings settings);
 
+    /// <summary>Gives the open stream its beat grid (null removes it); false without a stream or support for one.</summary>
+    bool SetBeatGrid(AudioBeatGrid? grid) => false;
+
     int BeginFadeSession();
 
     bool SetFadeGain(int session, double gain, TimeSpan ramp);

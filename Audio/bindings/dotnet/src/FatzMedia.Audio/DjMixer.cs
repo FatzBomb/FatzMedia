@@ -165,6 +165,14 @@ public sealed class DjMixerOptions
     /// the headphones as you ask for.
     /// </remarks>
     public bool NoFallback { get; init; }
+
+    /// <summary>
+    /// With <see cref="NoFallback"/> and <see cref="CueOutput.Device"/>: headphones that can't be had when the mixer is
+    /// made (none named, unknown, the master's own device, or they won't open) don't fail it. The room plays and the cue is
+    /// silent, without a <see cref="DjMixer.CueLost"/>, until <see cref="DjMixer.SetCueDevice"/> opens headphones. False by
+    /// default.
+    /// </summary>
+    public bool CueOptional { get; init; }
 }
 
 /// <summary>What a <see cref="DjMixer"/>'s outputs and inputs add up to. Times the system does not report are estimated from the device's buffer sizes.</summary>

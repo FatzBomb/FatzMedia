@@ -17,7 +17,7 @@ public sealed class NetworkVideoPolicyTests
     [InlineData("http://h/clip.mp4", MediaNetworkContent.Audio, false)]
     public void IsVideo_UsesTheHintThenTheExtension(string address, MediaNetworkContent hint, bool expected)
     {
-        var added = FileTypes.Video.Add(".mp4");
+        var added = FileTypes.Add(FileTypes.Video, ".mp4");
         try
         {
             Assert.Equal(expected, NetworkVideoPolicy.IsVideo(new Uri(address), hint));
@@ -25,7 +25,7 @@ public sealed class NetworkVideoPolicyTests
         finally
         {
             if (added)
-                _ = FileTypes.Video.Remove(".mp4");
+                _ = FileTypes.Remove(FileTypes.Video, ".mp4");
         }
     }
 

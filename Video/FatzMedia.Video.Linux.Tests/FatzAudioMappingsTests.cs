@@ -133,4 +133,28 @@ public sealed class FatzAudioMappingsTests
         Assert.Null(plain.Effects!.Outline);
         Assert.Null(plain.Effects.Shadow);
     }
+
+    [Fact]
+    public void BeatGrid_TimesBecomeFramesOfItsOwnRate()
+    {
+        Assert.Null(FatzAudioMappings.ToBeatGrid(null));
+        var grid = FatzAudioMappings.ToBeatGrid(new AudioBeatGrid
+        {
+            Bpm = 120,
+            FirstBeat = TimeSpan.FromSeconds(0.25),
+            BeatsPerBar = 3,
+            BarOffset = 1,
+            Confidence = 0.5,
+            TempoChanges = [new(TimeSpan.FromSeconds(0.25), 120, 0), new(TimeSpan.FromSeconds(60.25), 124, 120)],
+        });
+
+        Assert.NotNull(grid);
+        Assert.Equal(120, grid.Bpm);
+        Assert.Equal(12000, grid.FirstBeat);
+        Assert.Equal(48000, grid.SampleRate);
+        Assert.Equal(3, grid.BeatsPerBar);
+        Assert.Equal(1, grid.BarOffset);
+        Assert.Equal(0.5f, grid.Confidence);
+        Assert.Equal([new Fa.TempoSegment(12000, 120, 0), new Fa.TempoSegment(2892000, 124, 120)], grid.Segments);
+    }
 }

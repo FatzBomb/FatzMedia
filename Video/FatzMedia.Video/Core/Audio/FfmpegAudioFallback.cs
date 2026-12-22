@@ -63,11 +63,11 @@ static class FfmpegAudioFallback
     public static bool RequiresConversion(string path)
     {
         var extension = Path.GetExtension(path);
-        return !FileTypes.Audio.Contains(extension) && FileTypes.FfmpegAudio.Contains(extension);
+        return !FileTypes.Has(FileTypes.Audio, extension) && FileTypes.Has(FileTypes.FfmpegAudio, extension);
     }
 
     /// <summary>True when FFmpeg can try a file the audio engine failed to open (for example DTS).</summary>
-    public static bool CanRetryWithFfmpeg(string path) => FileTypes.FfmpegAudio.Contains(Path.GetExtension(path));
+    public static bool CanRetryWithFfmpeg(string path) => FileTypes.Has(FileTypes.FfmpegAudio, Path.GetExtension(path));
 
     /// <summary>
     /// Converts <paramref name="path"/> ahead of time and keeps the result for

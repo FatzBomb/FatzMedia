@@ -115,6 +115,27 @@ public class DjMixerTests
     }
 
     [Fact]
+    public void CueOptional_TheRoomPlaysWithoutHeadphones_UntilTheyAreSet()
+    {
+        using var engine = CreateHeadless();
+        AudioDeviceInfo speakers = Playback("01"), headphones = Playback("02");
+        foreach (var options in new DjMixerOptions[]
+        {
+            new() { CueOptional = true, Output = speakers, Cue = CueOutput.Device(headphones) },
+            new() { CueOptional = true, NoFallback = true, Output = speakers },
+        })
+            Assert.Throws<ArgumentException>(() => engine.CreateDjMixer(options));
+
+        foreach (var cue in new[] { null, speakers })
+        {
+            using var mixer = engine.CreateDjMixer(new DjMixerOptions { NoFallback = true, CueOptional = true, Output = speakers, Cue = CueOutput.Device(cue) });
+            Assert.True(mixer.Output.IsStarted);
+            Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<AudioException>(() => mixer.SetCueDevice(speakers)).ErrorCode);
+            mixer.SetCueDevice(headphones);
+        }
+    }
+
+    [Fact]
     public async Task SetOutputDevice_MovesTheMaster_AndTheDecksPlayOn()
     {
         using var engine = CreateHeadless();

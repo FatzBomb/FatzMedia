@@ -1021,6 +1021,9 @@ reference from Core) behind `IAudioEngine` and Core's internal seams. The code l
   `IPushAudioOutputSource` the outputs that video audio, soundtracks and network audio through FFmpeg
   play on (`VideoAudioEngine` keeps the FFmpeg side; `FatzAudioPushAudioOutput` is the FatzAudio side).
   An engine without them leaves video silent; without any engine CD+G is not shown (`UnavailableCdgEngine` raises one Warning).
+- **Shared mixer:** `FatzAudioMixerHost` owns one FatzAudio engine and a two-deck `DjMixer`; each `FatzAudioMixerDeck` is an
+  `IAudioEngineFactory`. A `FatzAudioEngine` made by one holds a `MixerDeckLease` instead of its own engine, output and bus:
+  its file streams and push outputs go on that deck. Details: `docs/site/articles/audio/mixer-host.md`.
 - **Seams:** `IAudioFadeGainTarget` (fades), `IAudioFilterHost` (equalizer), `IAudioAnalysisOpenControl`
   and `IAudioTrimWindowProvider` (trim), `IAudioLoopControl`, `IAudioVolumeSlide`, the normalization
   members of `IAudioEngine`, `IAudioDeviceChangeSource` (device events), `ICdgEngineSource`, `IPushAudioOutputSource`.
@@ -1057,6 +1060,8 @@ cache drops the payload). `FatzAudioCdgEngine` builds each snapshot as immutable
 ## Sidecar and Archive Background Policy
 
 - Automatic image/video sidecar backgrounds apply to every non-video, non-image playable main: audio (MP3, FLAC, etc.), MIDI/KAR/MID with or without lyrics, MOD/tracker, CDG, audio+CDG pairs, and future non-visual content.
+- The `FileTypes` sets are shared by every player in the process. All engine code changes them, looks extensions up and
+  copies them for enumeration through `FileTypes` (one lock), so players can be built at the same moment.
 - Sidecar discovery is format-agnostic: it checks `FileTypes.Video` and `FileTypes.Image` extensions beside the main file (same base name).
 - `ignoreSidecar: true` or `PlayerCore.AutoBackground = false` disables automatic discovery without disabling an explicitly supplied image/video background.
 - Image main files never auto-detect a background. Their background must be explicitly supplied through a load overload.

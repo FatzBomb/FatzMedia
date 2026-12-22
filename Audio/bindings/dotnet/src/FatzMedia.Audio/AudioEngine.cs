@@ -336,7 +336,8 @@ public sealed partial class AudioEngine : IDisposable
     /// <param name="options">The decks, the output and the cue; null uses the defaults (2 decks, the default device, no cue).</param>
     /// <returns>The mixer; dispose it when done.</returns>
     /// <exception cref="ArgumentException"><see cref="DjMixerOptions.Output"/> is not a playback device, or with
-    /// <see cref="DjMixerOptions.NoFallback"/> the output or the headphones have no id of their own, or are one device.</exception>
+    /// <see cref="DjMixerOptions.NoFallback"/> the output or the headphones have no id of their own, or are one device (the
+    /// headphones may with <see cref="DjMixerOptions.CueOptional"/>, which needs both that and <see cref="CueOutput.Device"/>).</exception>
     /// <exception cref="AudioException"><see cref="ErrorCode.NotEnoughChannels"/> when the cue asks for channels the device
     /// does not have; <see cref="ErrorCode.NotImplemented"/> for more than 2 decks, or <see cref="LatencyMode.Exclusive"/> off Windows;
     /// <see cref="ErrorCode.Device"/> when the device cannot be opened.</exception>
@@ -355,11 +356,13 @@ public sealed partial class AudioEngine : IDisposable
         if (options.NoFallback)
         {
             var headphones = options.Cue.Headphones?.Id;
-            if (string.IsNullOrEmpty(options.Output?.Id) || (options.Cue.Mode == 2 && string.IsNullOrEmpty(headphones)))
+            if (string.IsNullOrEmpty(options.Output?.Id) || (options.Cue.Mode == 2 && !options.CueOptional && string.IsNullOrEmpty(headphones)))
                 throw new ArgumentException("A mixer without fallback needs devices with an id of their own, not the system default.", nameof(options));
-            if (options.Cue.Mode == 2 && headphones == options.Output.Id)
+            if (options.Cue.Mode == 2 && !options.CueOptional && headphones == options.Output.Id)
                 throw new ArgumentException("A mixer without fallback needs headphones on another device than its output.", nameof(options));
         }
+        if (options.CueOptional && (!options.NoFallback || options.Cue.Mode != 2))
+            throw new ArgumentException("CueOptional is for headphones on a second device of a mixer without fallback.", nameof(options));
         var h = Handle;
         FaMixerConfig c;
         NativeMethods.fa_mixer_config_init(&c);
@@ -368,7 +371,8 @@ public sealed partial class AudioEngine : IDisposable
         c.CueChannel = (uint)options.Cue.FirstChannel;
         c.Latency = (int)options.Latency;
         c.Flags = (options.Cue.Mode == 2 && !options.Cue.LineUp ? 1u : 0u)   // FA_MIXER_CUE_LOWEST_LATENCY
-            | (options.NoFallback ? 2u : 0u);                                // FA_MIXER_NO_FALLBACK
+            | (options.NoFallback ? 2u : 0u)                                 // FA_MIXER_NO_FALLBACK
+            | (options.CueOptional ? 4u : 0u);                               // FA_MIXER_CUE_OPTIONAL
         var id = options.Output?.Id is { } devId ? (byte*)Marshal.StringToCoTaskMemUTF8(devId) : null;
         var cueId = options.Cue.Headphones?.Id is { } cueDev ? (byte*)Marshal.StringToCoTaskMemUTF8(cueDev) : null;
         nint native;

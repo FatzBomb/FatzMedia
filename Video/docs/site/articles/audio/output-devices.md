@@ -1,6 +1,6 @@
 # Audio output devices
 
-The player plays on one output device, chosen when the player is created. By default that is the system default device, and the player follows it when the system changes it. This article covers listing the devices, selecting one, what happens when the default device is rerouted or a device disappears, and what your application can do about it.
+The player plays on one output device, chosen when the player is created. By default that is the system default device, and the player follows it when the system changes it. Players can also share one output, with headphones beside it: see [Players on a shared mixer](mixer-host.md). This article covers listing the devices, selecting one, what happens when the default device is rerouted or a device disappears, and what your application can do about it.
 
 ## Listing devices
 

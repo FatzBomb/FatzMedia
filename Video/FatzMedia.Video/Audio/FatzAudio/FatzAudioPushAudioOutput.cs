@@ -18,6 +18,8 @@ namespace FatzMedia.Video.Audio;
 /// (<see cref="Fa.StreamOptions.SourceIdentity"/>), so FatzAudio's loudness cache applies; a local file of up to
 /// <see cref="MaxScanSeconds"/> is also scanned by path in the background (a film is left to the running
 /// estimate: its scan would cost minutes of CPU).</para>
+/// <para>On a mixer deck the stream is on the deck instead of a bus: the deck's fader is the user volume, the stream's
+/// pan the balance.</para>
 /// <para>After a seek or stop FatzAudio's clock holds where it was until audio of the new position is queued or
 /// heard; until then the position is the restart target.</para>
 /// </remarks>
@@ -35,7 +37,9 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
 
     readonly FatzAudioEngine _owner;
     readonly Fa.AudioEngine _engine;
-    readonly Fa.MixBus _bus;
+    // One of the two: this output's bus on the player's device, or the player's mixer deck.
+    readonly Fa.MixBus? _bus;
+    readonly MixerDeckLease? _deck;
     readonly NormalizationOptions _normalization;
     readonly bool _decodesPackets;
     readonly object? _diagnosticOwner;
@@ -60,14 +64,15 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
     double _clockAtRestart;
     bool _disposed;
 
-    internal FatzAudioPushAudioOutput(FatzAudioEngine owner, Fa.AudioEngine engine, Fa.OutputDevice device, NormalizationOptions normalization, bool decodesPackets = false)
+    internal FatzAudioPushAudioOutput(FatzAudioEngine owner, Fa.AudioEngine engine, Fa.OutputDevice device, NormalizationOptions normalization, bool decodesPackets = false, MixerDeckLease? deck = null)
     {
         _owner = owner;
         _decodesPackets = decodesPackets;
         _engine = engine;
         _normalization = normalization;
         _diagnosticOwner = DiagnosticRouter.Owner;
-        _bus = device.CreateBus();
+        _deck = deck;
+        _bus = deck is null ? device.CreateBus() : null;
         _owner.OutputLost += OnOwnerOutputLost;
     }
 
@@ -235,13 +240,31 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
                 _stream = stream;
                 stream = null;
                 // Attached and paused: nothing plays until Play.
-                _stream.PlayOn(_bus);
+                if (_deck is not null)
+                {
+                    _deck.Load(_stream);
+                    _stream.Play();
+                }
+                else
+                {
+                    _stream.PlayOn(_bus!);
+                }
+
                 _stream.Pause();
                 _stream.Pitch = Math.Clamp(_pitch, -60, 60);
                 _stream.Tempo = FatzAudioMappings.ToTempo(_tempo);
                 _stream.SetEqualizer(FatzAudioMappings.ToEqualizerBands(_equalizer));
                 FatzAudioMappings.ApplyKaraoke(_stream, _karaoke);
-                _bus.Volume = (float)_volume;
+                if (_deck is not null)
+                {
+                    _stream.Pan = (float)_karaoke.Balance;
+                    _deck.SetVolume((float)_volume, TimeSpan.Zero);
+                }
+                else
+                {
+                    _bus!.Volume = (float)_volume;
+                }
+
                 StartTimelineLocked(0);
             }
 
@@ -328,7 +351,11 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
-    public bool Play() => !IsOutputLost && Try(static stream => stream.Play(), "Play");
+    public bool Play() => !IsOutputLost && Try(stream =>
+    {
+        _deck?.Load(stream);
+        stream.Play();
+    }, "Play");
 
     public bool Resume() => Play();
 
@@ -428,7 +455,10 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             _karaoke = settings;
             try
             {
-                _bus.Pan = (float)settings.Balance;
+                if (_deck is not null)
+                    _stream?.Pan = (float)settings.Balance;
+                else
+                    _bus!.Pan = (float)settings.Balance;
             }
             catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
             {
@@ -438,6 +468,9 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             return _stream is null || TryLocked(stream => FatzAudioMappings.ApplyKaraoke(stream, settings), "Karaoke audio");
         }
     }
+
+    public bool SetBeatGrid(AudioBeatGrid? grid) =>
+        Try(stream => stream.BeatGrid = FatzAudioMappings.ToBeatGrid(grid), "Beat grid");
 
     public int BeginFadeSession()
     {
@@ -535,7 +568,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         lock (_gate)
             scans = [.. _scans];
         Task.WaitAll(scans);
-        _bus.Dispose();
+        _bus?.Dispose();
     }
 
     // FatzAudio's event thread. Value 2: the no-fallback output's device went away.
@@ -575,10 +608,12 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             _volume = Math.Clamp(double.IsFinite(volume01) ? volume01 : 0, 0, 1);
             try
             {
-                if (ramp > TimeSpan.Zero)
-                    _bus.Ramp(Fa.AudioParameter.Volume, (float)_volume, ramp);
+                if (_deck is not null)
+                    _deck.SetVolume((float)_volume, ramp);
+                else if (ramp > TimeSpan.Zero)
+                    _bus!.Ramp(Fa.AudioParameter.Volume, (float)_volume, ramp);
                 else
-                    _bus.Volume = (float)_volume;
+                    _bus!.Volume = (float)_volume;
             }
             catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
             {

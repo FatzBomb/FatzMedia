@@ -15,7 +15,7 @@ namespace FatzMedia.Video.Core.Audio;
 /// 037A slice 5). Seeks, gapless loops, the push throttle and the position bookkeeping live here, the
 /// same for every output.
 /// </summary>
-sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide
+sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioBeatGridHost
 {
     const double AudioBufferHighWatermarkSeconds = 4.0;
     const double AudioBufferLowWatermarkSeconds = 2.0;
@@ -822,6 +822,8 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
     AudioKaraokeSettings IAudioKaraokeHost.Karaoke => _output.Karaoke;
 
     bool IAudioKaraokeHost.SetKaraoke(AudioKaraokeSettings settings) => _output.SetKaraoke(settings);
+
+    bool IAudioBeatGridHost.SetBeatGrid(AudioBeatGrid? grid) => _output.SetBeatGrid(grid);
 
     int IAudioFadeGainTarget.BeginFadeSession() => _output.BeginFadeSession();
 

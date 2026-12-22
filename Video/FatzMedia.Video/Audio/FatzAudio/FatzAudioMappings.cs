@@ -47,6 +47,24 @@ static class FatzAudioMappings
         stream.SetVocalRemoval((float)settings.VocalRemoval, (float)settings.VocalBassHz);
     }
 
+    /// <summary>Our beat grid, in time, as FatzAudio's, in frames; null for none.</summary>
+    public static Fa.BeatGrid? ToBeatGrid(AudioBeatGrid? grid)
+    {
+        if (grid is null)
+            return null;
+
+        const int Rate = 48000; // the frames are the grid's own: any rate does
+        static long Frames(TimeSpan time) => (long)Math.Round(time.TotalSeconds * Rate);
+        return new Fa.BeatGrid(
+            grid.Bpm,
+            Frames(grid.FirstBeat),
+            Rate,
+            grid.TempoChanges.Select(static change => new Fa.TempoSegment(Frames(change.Start), change.Bpm, change.Beat)),
+            grid.BeatsPerBar,
+            grid.BarOffset,
+            (float)grid.Confidence);
+    }
+
     /// <summary>Q of a peaking band <paramref name="octaves"/> wide (RBJ cookbook): sqrt(2^N) / (2^N - 1).</summary>
     public static double BandwidthToQ(double octaves)
     {

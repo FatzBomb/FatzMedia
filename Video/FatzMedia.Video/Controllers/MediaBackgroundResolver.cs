@@ -128,7 +128,7 @@ static class MediaBackgroundResolver
     }
 
     static HashSet<string> GetExtensions(MediaBackgroundKind kind) =>
-        kind == MediaBackgroundKind.Video ? FileTypes.Video : FileTypes.Image;
+        FileTypes.Snapshot(kind == MediaBackgroundKind.Video ? FileTypes.Video : FileTypes.Image);
 
     readonly record struct MediaBackgroundMatch(
         MediaBackgroundKind Kind,

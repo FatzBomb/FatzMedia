@@ -33,7 +33,7 @@ namespace FatzMedia.Video.Pipeline;
 /// rest.
 /// </para>
 /// </remarks>
-sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilterHost, IAudioKaraokeHost, IAudioFadeGainTarget, IAudioVolumeSlide
+sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilterHost, IAudioKaraokeHost, IAudioFadeGainTarget, IAudioVolumeSlide, IAudioBeatGridHost
 {
     internal const double EndToleranceSeconds = 0.05;
     internal const double EndStallSeconds = 1.0;
@@ -294,6 +294,8 @@ sealed class SoundtrackAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFilt
     AudioKaraokeSettings IAudioKaraokeHost.Karaoke => ((IAudioKaraokeHost)_audio).Karaoke;
 
     bool IAudioKaraokeHost.SetKaraoke(AudioKaraokeSettings settings) => ((IAudioKaraokeHost)_audio).SetKaraoke(settings);
+
+    bool IAudioBeatGridHost.SetBeatGrid(AudioBeatGrid? grid) => ((IAudioBeatGridHost)_audio).SetBeatGrid(grid);
 
     int IAudioFadeGainTarget.BeginFadeSession() => ((IAudioFadeGainTarget)_audio).BeginFadeSession();
 

@@ -14,6 +14,8 @@ public partial class PlayerCore
     /// Reads the player's live output levels for a level meter: everything its audio engine plays (audio files, archive
     /// entries, MIDI and KAR, CD+G songs, video soundtracks), after volume, fades and normalization. Cheap enough to
     /// call 10-30 times a second from the UI thread: it allocates nothing and never waits for a load.
+    /// A player on a mixer deck (<c>FatzAudioMixerDeck</c>) reads its deck: after its own volume, fades and normalization,
+    /// before the mixer's master volume and limiter, and without the other deck.
     /// </summary>
     /// <param name="levels">The levels; silence when nothing plays (stopped, paused, between songs) or on false.</param>
     /// <returns>
