@@ -17,8 +17,8 @@ namespace FatzMedia.Video.Linux.Tests;
 /// A player's sound on a FatzAudio mixer deck, on the null output: a real video file through the whole
 /// <see cref="VideoPipeline"/> (FFmpeg decoding, the picture following the sound's clock), and a CD+G song through the
 /// file engine and <see cref="FatzAudioCdgEngine"/>. The stream the player made is put on the deck; everything else is
-/// the player's own code. The video tests need FFmpeg as <see cref="FatzAudioVideoAudioNativeTests"/> does, and return at
-/// once without it. Real time, so the bounds are generous.
+/// the player's own code. The tests need FFmpeg as <see cref="FatzAudioVideoAudioNativeTests"/> does: without the libraries they are
+/// reported as skipped (<see cref="NativeDeckFactAttribute"/>). Real time, so the bounds are generous.
 /// </summary>
 [Collection(FatzAudioNativeGroup.Name)]
 public sealed class FatzAudioDeckNativeTests : IDisposable
@@ -42,7 +42,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch { }
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void Video_IsHeardThroughTheDeck_AndThePictureFollowsTheDecksClock()
     {
         if (OpenVideo() is not { } video)
@@ -56,7 +56,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         Follow(rate: 1);
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void Video_PauseHoldsThePicture_AndResumeGoesOnFromThere()
     {
         if (OpenVideo() is not { } video)
@@ -79,7 +79,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         FollowOnceRunning(rate: 1);
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void Video_SeekPlayingAndPaused_TakesSoundAndPictureToTheTarget()
     {
         if (OpenVideo() is not { } video)
@@ -106,7 +106,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         FollowOnceRunning(rate: 1);
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void Video_TempoChangedWhilePlaying_KeepsThePictureWithTheSound()
     {
         if (OpenVideo() is not { } video)
@@ -148,7 +148,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         Follow(rate: 1); // and after it
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void Video_SwappedForAnother_PlaysTheNextOneFromItsStart()
     {
         if (OpenVideo() is not { } video)
@@ -200,7 +200,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         WaitFor(() => audio.Position > dry + 0.5, $"The clock stands still at {dry:F2} s after the stall.");
     }
 
-    [Fact]
+    [NativeDeckFact]
     public void CdgSong_OnADeck_ThePictureFollowsThePlayersPosition()
     {
         if (!Start())
@@ -304,7 +304,11 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
     bool Start()
     {
         if (!FatzAudioNativeGroup.CanRun || FatzAudioVideoAudioNativeTests.FfmpegDirectory() is not { } ffmpegDirectory)
+        {
+            // Skipped, not passed, where the libraries are missing (NativeDeckFact); a job that must have them fails here.
+            Assert.False(NativeDeckFactAttribute.Required, "A job that requires the native tests has no FatzAudio native library or no FFmpeg libraries.");
             return false;
+        }
 
         FatzAudioVideoAudioNativeTests.ActivateFfmpeg(ffmpegDirectory);
         _player = (FatzAudioEngine)new FatzAudioEngineFactory(nullOutput: true).Create(new MediaPlayerConfiguration
