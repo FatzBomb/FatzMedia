@@ -90,6 +90,11 @@ public sealed class LinuxNativeLibraryLocatorTests : IDisposable
         Assert.Matches("^linux-[a-z0-9]+$", LinuxNativeLibraryLocator.CurrentRuntimeIdentifier);
 }
 
+/// <summary>The extension sets are process-wide: tests that fill or change them run beside no others.</summary>
+[CollectionDefinition("File type registry", DisableParallelization = true)]
+public sealed class FileTypeRegistryGroup
+{
+}
 
 [Collection("File type registry")]
 public sealed class LinuxNativeLibraryBootstrapperTests : IDisposable

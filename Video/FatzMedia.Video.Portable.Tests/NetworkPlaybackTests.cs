@@ -55,7 +55,7 @@ public sealed class NetworkPipelineTests
     [InlineData("https://cdn.example/stream", MediaNetworkContent.Video)]
     public void NetworkVideo_WithNoPlayableVideoStream_IsRejectedWithUnsupportedFormat(string address, MediaNetworkContent hint)
     {
-        FileTypes.Video.Add(".mp4");
+        FileTypes.Add(FileTypes.Video, ".mp4");
         try
         {
             var audio = new TestAudioEngine();
@@ -70,7 +70,7 @@ public sealed class NetworkPipelineTests
         }
         finally
         {
-            _ = FileTypes.Video.Remove(".mp4");
+            _ = FileTypes.Remove(FileTypes.Video, ".mp4");
         }
     }
 

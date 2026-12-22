@@ -119,3 +119,4 @@ static FatzMedia.Video.AudioTempoChange.operator !=(FatzMedia.Video.AudioTempoCh
 static FatzMedia.Video.AudioTempoChange.operator ==(FatzMedia.Video.AudioTempoChange left, FatzMedia.Video.AudioTempoChange right) -> bool
 ~override FatzMedia.Video.AudioTempoChange.Equals(object obj) -> bool
 ~override FatzMedia.Video.AudioTempoChange.ToString() -> string
+static FatzMedia.Video.Core.Files.FileTypes.RegisterVideo(System.Collections.Generic.IEnumerable<string!>! extensions) -> void

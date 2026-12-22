@@ -1497,6 +1497,9 @@ Fix:
 - `FileTypes`: not changed. The sets are written once, under the bootstrap lock, before any
   player loads media, and re-adding an existing extension does not mutate a `HashSet`, so
   concurrent readers never see a write in progress.
+  Corrected 2026-12-22: FatzAudio registers its extensions when the first engine starts, while another player may be
+  building, and that enumeration then threw and the player or mode switch failed. `FileTypes` now has one lock for every
+  change, lookup and copy (`FileTypeRegistryConcurrencyTests`).
 
 Tests: `DiagnosticOwnershipTests`, `PlayerCoreTests.MediaDiagnostic_ReachesOnlyTheOwningPlayer_UnownedReachesAll`,
 `MediaPresentationCoordinatorTests.DeviceLostDiagnostic_FromAnotherOwner_IsIgnored`.

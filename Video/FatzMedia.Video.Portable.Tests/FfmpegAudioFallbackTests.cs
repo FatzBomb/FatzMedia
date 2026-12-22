@@ -8,8 +8,9 @@ namespace FatzMedia.Video.Portable.Tests;
 
 /// <summary>
 /// Stage 033A slice 2: audio formats the audio engine does not claim open through an FFmpeg conversion.
-/// The extension sets are process-wide, so each test registers its own made-up extension.
+/// The extension sets are process-wide, so each test registers its own made-up extension, and none runs beside other tests.
 /// </summary>
+[Collection("File type registry")]
 public sealed class FfmpegAudioFallbackTests
 {
     [Fact]
@@ -118,7 +119,7 @@ public sealed class FfmpegAudioFallbackTests
     public void ExtensionOnlyFfmpegDecodes_RequiresConversionAndIsPlayable()
     {
         const string Extension = ".fbfallbacka";
-        _ = FileTypes.FfmpegAudio.Add(Extension);
+        _ = FileTypes.Add(FileTypes.FfmpegAudio, Extension);
         try
         {
             Assert.True(FfmpegAudioFallback.RequiresConversion($"song{Extension}"));
@@ -129,7 +130,7 @@ public sealed class FfmpegAudioFallbackTests
         }
         finally
         {
-            _ = FileTypes.FfmpegAudio.Remove(Extension);
+            _ = FileTypes.Remove(FileTypes.FfmpegAudio, Extension);
         }
     }
 
@@ -137,8 +138,8 @@ public sealed class FfmpegAudioFallbackTests
     public void ExtensionTheEngineClaims_StaysOnTheEngineButCanRetryWithFfmpeg()
     {
         const string Extension = ".fbfallbackb";
-        _ = FileTypes.Audio.Add(Extension);
-        _ = FileTypes.FfmpegAudio.Add(Extension);
+        _ = FileTypes.Add(FileTypes.Audio, Extension);
+        _ = FileTypes.Add(FileTypes.FfmpegAudio, Extension);
         try
         {
             Assert.False(FfmpegAudioFallback.RequiresConversion($"song{Extension}"));
@@ -146,8 +147,8 @@ public sealed class FfmpegAudioFallbackTests
         }
         finally
         {
-            _ = FileTypes.Audio.Remove(Extension);
-            _ = FileTypes.FfmpegAudio.Remove(Extension);
+            _ = FileTypes.Remove(FileTypes.Audio, Extension);
+            _ = FileTypes.Remove(FileTypes.FfmpegAudio, Extension);
         }
     }
 
@@ -163,7 +164,7 @@ public sealed class FfmpegAudioFallbackTests
     public void FileTree_RoutesFallbackAudioAndPairsItWithCdg()
     {
         const string Extension = ".fbfallbackc";
-        _ = FileTypes.FfmpegAudio.Add(Extension);
+        _ = FileTypes.Add(FileTypes.FfmpegAudio, Extension);
         var directory = Directory.CreateTempSubdirectory("fatzbomb-fallback-");
         try
         {
@@ -182,7 +183,7 @@ public sealed class FfmpegAudioFallbackTests
         }
         finally
         {
-            _ = FileTypes.FfmpegAudio.Remove(Extension);
+            _ = FileTypes.Remove(FileTypes.FfmpegAudio, Extension);
             directory.Delete(recursive: true);
         }
     }
@@ -192,7 +193,7 @@ public sealed class FfmpegAudioFallbackTests
     {
         // A zip of audio only FFmpeg decodes + song.cdg once played as a silent CD+G.
         const string Extension = ".fbfallbackd";
-        _ = FileTypes.FfmpegAudio.Add(Extension);
+        _ = FileTypes.Add(FileTypes.FfmpegAudio, Extension);
         var archive = Path.Combine(Path.GetTempPath(), $"fatzbomb-fallback-{Guid.NewGuid():N}.zip");
         File.WriteAllBytes(archive, [1]);
         try
@@ -205,7 +206,7 @@ public sealed class FfmpegAudioFallbackTests
         }
         finally
         {
-            _ = FileTypes.FfmpegAudio.Remove(Extension);
+            _ = FileTypes.Remove(FileTypes.FfmpegAudio, Extension);
             File.Delete(archive);
         }
     }
@@ -215,8 +216,8 @@ public sealed class FfmpegAudioFallbackTests
     {
         const string Fallback = ".fbfallbacke";
         const string Native = ".fbfallbackf";
-        _ = FileTypes.FfmpegAudio.Add(Fallback);
-        _ = FileTypes.Audio.Add(Native);
+        _ = FileTypes.Add(FileTypes.FfmpegAudio, Fallback);
+        _ = FileTypes.Add(FileTypes.Audio, Native);
         var archive = Path.Combine(Path.GetTempPath(), $"fatzbomb-Fallback-{Guid.NewGuid():N}.zip");
         File.WriteAllBytes(archive, [1]);
         try
@@ -231,8 +232,8 @@ public sealed class FfmpegAudioFallbackTests
         }
         finally
         {
-            _ = FileTypes.FfmpegAudio.Remove(Fallback);
-            _ = FileTypes.Audio.Remove(Native);
+            _ = FileTypes.Remove(FileTypes.FfmpegAudio, Fallback);
+            _ = FileTypes.Remove(FileTypes.Audio, Native);
             File.Delete(archive);
         }
     }

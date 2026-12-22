@@ -48,7 +48,7 @@ public sealed class AudioOnlyVideoFallbackTests
         File.WriteAllBytes(path, [0]);
         var messages = new ConcurrentQueue<string>();
         void Record(MediaDiagnosticInfo info) => messages.Enqueue(info.Message);
-        _ = FileTypes.Video.Add(Extension);
+        _ = FileTypes.Add(FileTypes.Video, Extension);
         DiagnosticRouter.DiagnosticOccurred += Record;
         try
         {
@@ -75,7 +75,7 @@ public sealed class AudioOnlyVideoFallbackTests
         finally
         {
             DiagnosticRouter.DiagnosticOccurred -= Record;
-            _ = FileTypes.Video.Remove(Extension);
+            _ = FileTypes.Remove(FileTypes.Video, Extension);
             File.Delete(path);
         }
 
