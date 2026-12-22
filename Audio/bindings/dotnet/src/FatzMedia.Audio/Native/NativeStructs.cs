@@ -950,6 +950,7 @@ unsafe struct FaMixerEvent
     public uint Index;
     public nint Mic;
     public long Value;
+    public int Reached;
 }
 
 [StructLayout(LayoutKind.Sequential)]

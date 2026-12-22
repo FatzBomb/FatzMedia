@@ -778,6 +778,14 @@ void fa_mixer_service(struct fa_mixer* m)
     }
     fa_mutex_unlock(&m->lock);
     deliver(m, ev, n);
+    do {   /* the tagged ramps that are over */
+        n = 0;
+        if (fa_load32(&m->doomed)) break;
+        fa_mutex_lock(&m->lock);
+        if (!m->closing) n = fa_mixer_take_ramps(m, ev, MIXER_EVENTS_MAX);
+        fa_mutex_unlock(&m->lock);
+        deliver(m, ev, n);
+    } while (n == MIXER_EVENTS_MAX);
     fa_mixer_release(m);
 }
 

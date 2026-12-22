@@ -301,6 +301,29 @@ static void deck_process(struct fa_mixer* m, struct fa_deck* d, const mix_edges*
     memset(buf, 0, (size_t)frames * FA_DEVICE_CHANNELS * sizeof(float));   /* ready for the next block */
 }
 
+/* The event thread has ramp events to deliver. Lock-free: also from the audio thread. */
+static void ramps_wake(struct fa_mixer* m)
+{
+    fa_store32(&m->device->mixer_events, 1);
+    fa_wake_signal(&m->engine->event_wake);
+}
+
+/* fa_lanes_end, noting the tagged ramps that reached their targets. Returns whether any did. */
+static int lanes_end(fa_lane* lanes, fa_ramp_watch* ramps, int n, int64_t clock, int64_t frames)
+{
+    int i, done = 0;
+    for (i = 0; i < n; i++) {
+        fa_param_voice* v = &lanes[i].v;
+        int ended = fa_lane_advance(v, clock, frames);
+        fa_store_float(&lanes[i].current, v->value);   /* before `done`: the event finds the target */
+        if (ended && v->tag) {
+            fa_store64(&ramps[i].done, v->tag);
+            done = 1;
+        }
+    }
+    return done;
+}
+
 void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t frames)
 {
     int64_t clock = fa_load64(&dev->clock);
@@ -348,8 +371,11 @@ void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t f
             }
         }
     }
-    fa_lanes_end(m->lanes, MIX_LANES, clock, frames);
-    for (i = 0; i < m->deck_count; i++) fa_lanes_end(m->decks[i].lanes, DECK_LANES, clock, frames);
+    {
+        int done = lanes_end(m->lanes, m->ramps, MIX_LANES, clock, frames);
+        for (i = 0; i < m->deck_count; i++) done |= lanes_end(m->decks[i].lanes, m->decks[i].ramps, DECK_LANES, clock, frames);
+        if (done) ramps_wake(m);
+    }
 }
 
 
@@ -436,6 +462,7 @@ static void free_mixer(struct fa_mixer* m)
     fa_mutex_destroy(&m->lock);
     free(m->cue);
     free(m->cue_master);
+    free(m->ramp_ev);
     free(m);
 }
 
@@ -748,6 +775,71 @@ FA_API fa_result FA_CALL fa_mixer_get_latency_mode(fa_mixer* mixer, fa_latency_m
     return FA_OK;
 }
 
+/* ---- tagged ramps (mixer lock) ---- */
+
+/* The ramp `w` watches is over: its event. There is room (fa_mixer_lane_post). */
+static void settle(struct fa_mixer* m, fa_ramp_watch* w, uint32_t index)
+{
+    fa_mixer_event* ev = &m->ramp_ev[m->ramp_ev_count++];
+    memset(ev, 0, sizeof(*ev));
+    ev->type = FA_EVENT_RAMP_DONE;
+    ev->mixer = m;
+    ev->index = index;
+    ev->value = w->tag;
+    ev->reached = fa_load64(&w->done) == w->id;
+    w->id = 0;
+    m->ramps_open--;
+}
+
+fa_result fa_mixer_lane_post(struct fa_mixer* m, struct fa_deck* d, int lane, float target, int64_t ns,
+                             const fa_shape* shape, int ramp, int64_t at, int64_t tag)
+{
+    fa_ramp_watch* w = d ? &d->ramps[lane] : &m->ramps[lane];
+    int64_t id = 0;
+    if (tag) {
+        uint32_t need = m->ramp_ev_count + m->ramps_open + 1;
+        if (need > m->ramp_ev_cap) {
+            uint32_t cap = need < 16 ? 16 : need * 2;
+            fa_mixer_event* p = (fa_mixer_event*)realloc(m->ramp_ev, cap * sizeof(*p));
+            if (!p) return FA_ERROR_OUT_OF_MEMORY;
+            m->ramp_ev = p;
+            m->ramp_ev_cap = cap;
+        }
+        id = ++m->ramp_id;
+    }
+    if (w->id) {
+        settle(m, w, d ? d->index : FA_MIXER_EVENT_MASTER);
+        ramps_wake(m);
+    }
+    if (tag) {
+        w->id = id;
+        w->tag = tag;
+        m->ramps_open++;
+    }
+    fa_lane_post(d ? &d->lanes[lane] : &m->lanes[lane], target, ns, shape, id, ramp, at, 0, NULL);
+    return FA_OK;
+}
+
+uint32_t fa_mixer_take_ramps(struct fa_mixer* m, fa_mixer_event* ev, uint32_t max)
+{
+    uint32_t i, n;
+    int l;
+    for (l = 0; l < MIX_LANES; l++)
+        if (m->ramps[l].id && fa_load64(&m->ramps[l].done) == m->ramps[l].id) settle(m, &m->ramps[l], FA_MIXER_EVENT_MASTER);
+    for (i = 0; i < m->deck_count; i++)
+        for (l = 0; l < DECK_LANES; l++) {
+            fa_ramp_watch* w = &m->decks[i].ramps[l];
+            if (w->id && fa_load64(&w->done) == w->id) settle(m, w, i);
+        }
+    n = m->ramp_ev_count < max ? m->ramp_ev_count : max;
+    if (n) {
+        memcpy(ev, m->ramp_ev, n * sizeof(*ev));
+        m->ramp_ev_count -= n;
+        memmove(m->ramp_ev, m->ramp_ev + n, m->ramp_ev_count * sizeof(*ev));
+    }
+    return n;
+}
+
 static fa_result mix_range(fa_mix_param p, float* v)
 {
     if (*v != *v) return FA_ERROR_INVALID_ARG;
@@ -770,7 +862,7 @@ FA_API fa_result FA_CALL fa_mixer_set_param(fa_mixer* mixer, fa_mix_param param,
         return FA_OK;
     }
     fa_mutex_lock(&mixer->lock);
-    fa_lane_post(&mixer->lanes[param], value, MIXER_DEZIPPER_NS, NULL, 0, 0, -1, 0, NULL);
+    fa_mixer_lane_post(mixer, NULL, (int)param, value, MIXER_DEZIPPER_NS, NULL, 0, -1, 0);
     fa_mutex_unlock(&mixer->lock);
     return FA_OK;
 }
@@ -798,9 +890,10 @@ FA_API fa_result FA_CALL fa_mixer_ramp_param(fa_mixer* mixer, fa_mix_param param
     if ((r = fa_shape_from_ramp(ramp, FA_CURVE_LINEAR, &shape)) != FA_OK) return r;
     if ((r = mix_range(param, &target)) != FA_OK) return r;
     fa_mutex_lock(&mixer->lock);
-    fa_lane_post(&mixer->lanes[param], target, duration, &shape, 0, 1, fa_ramp_frame(mixer->device->rate, device_time), 0, NULL);
+    r = fa_mixer_lane_post(mixer, NULL, (int)param, target, duration, &shape, 1, fa_ramp_frame(mixer->device->rate, device_time),
+                           ramp ? ramp->tag : 0);
     fa_mutex_unlock(&mixer->lock);
-    return FA_OK;
+    return r;
 }
 
 FA_API fa_result FA_CALL fa_mixer_set_crossfader_curve(fa_mixer* mixer, fa_xfader_curve curve)
@@ -1014,17 +1107,16 @@ static fa_result deck_range(fa_deck_param p, float* v)
     }
 }
 
-/* The lane behind a rampable deck parameter. */
-static fa_lane* deck_lane(struct fa_deck* d, fa_deck_param p)
+/* The lane behind a deck parameter that has one (deck_range has checked it). */
+static int deck_lane(fa_deck_param p)
 {
     switch (p) {
-    case FA_DECK_GAIN: return &d->lanes[DL_GAIN];
-    case FA_DECK_TRIM_DB: return &d->lanes[DL_TRIM];
-    case FA_DECK_EQ_LOW_DB: return &d->lanes[DL_LOW];
-    case FA_DECK_EQ_MID_DB: return &d->lanes[DL_MID];
-    case FA_DECK_EQ_HIGH_DB: return &d->lanes[DL_HIGH];
-    case FA_DECK_CUE: return &d->lanes[DL_CUE];
-    default: return NULL;
+    case FA_DECK_TRIM_DB: return DL_TRIM;
+    case FA_DECK_EQ_LOW_DB: return DL_LOW;
+    case FA_DECK_EQ_MID_DB: return DL_MID;
+    case FA_DECK_EQ_HIGH_DB: return DL_HIGH;
+    case FA_DECK_CUE: return DL_CUE;
+    default: return DL_GAIN;
     }
 }
 
@@ -1042,7 +1134,7 @@ FA_API fa_result FA_CALL fa_deck_set_param(fa_deck* deck, fa_deck_param param, f
         return FA_OK;
     }
     fa_mutex_lock(&deck->mixer->lock);
-    fa_lane_post(deck_lane(deck, param), value, MIXER_DEZIPPER_NS, NULL, 0, 0, -1, 0, NULL);
+    fa_mixer_lane_post(deck->mixer, deck, deck_lane(param), value, MIXER_DEZIPPER_NS, NULL, 0, -1, 0);
     fa_mutex_unlock(&deck->mixer->lock);
     return FA_OK;
 }
@@ -1054,7 +1146,7 @@ FA_API fa_result FA_CALL fa_deck_get_param(fa_deck* deck, fa_deck_param param, f
     if (param == FA_DECK_XFADER_SIDE) { *out_value = (float)fa_load32(&deck->side); return FA_OK; }
     if (param == FA_DECK_SYNC_RANGE) { *out_value = fa_load_float(&deck->sync_range); return FA_OK; }
     fa_mutex_lock(&deck->mixer->lock);
-    *out_value = fa_lane_get(deck_lane(deck, param));
+    *out_value = fa_lane_get(&deck->lanes[deck_lane(param)]);
     fa_mutex_unlock(&deck->mixer->lock);
     return FA_OK;
 }
@@ -1070,9 +1162,10 @@ FA_API fa_result FA_CALL fa_deck_ramp_param(fa_deck* deck, fa_deck_param param, 
     if ((r = fa_shape_from_ramp(ramp, FA_CURVE_LINEAR, &shape)) != FA_OK) return r;
     if ((r = deck_range(param, &target)) != FA_OK) return r;
     fa_mutex_lock(&deck->mixer->lock);
-    fa_lane_post(deck_lane(deck, param), target, duration, &shape, 0, 1, fa_ramp_frame(deck->mixer->device->rate, device_time), 0, NULL);
+    r = fa_mixer_lane_post(deck->mixer, deck, deck_lane(param), target, duration, &shape, 1,
+                           fa_ramp_frame(deck->mixer->device->rate, device_time), ramp ? ramp->tag : 0);
     fa_mutex_unlock(&deck->mixer->lock);
-    return FA_OK;
+    return r;
 }
 
 /* The cue point in force. Caller holds the mixer lock and the deck has a stream. */
@@ -1180,9 +1273,13 @@ FA_API fa_result FA_CALL fa_deck_slip_return(fa_deck* deck)
 FA_API fa_result FA_CALL fa_deck_get_levels(fa_deck* deck, fa_time window, float* out_peak, float* out_rms, uint32_t channels)
 {
     fa_result r;
+    fa_device* dev;
     if (!deck) return FA_ERROR_INVALID_ARG;
-    fa_mutex_lock(&deck->mixer->lock);   /* serializes fa_tap_fit with other readers */
-    r = fa_tap_levels(&deck->tap, deck->mixer->device, window, out_peak, out_rms, channels);
-    fa_mutex_unlock(&deck->mixer->lock);
+    dev = deck->mixer->device;
+    /* The device's lock, as fa_device_get_levels: it serializes fa_tap_fit with other
+     * readers. Not the mixer's, which a move to another device holds while it opens. */
+    fa_mutex_lock(&dev->lock);
+    r = fa_tap_levels(&deck->tap, dev, window, out_peak, out_rms, channels);
+    fa_mutex_unlock(&dev->lock);
     return r;
 }

@@ -52,13 +52,24 @@ sealed class DeviceHandle : SafeHandle
         NativeMethods.fa_device_close(handle);
         lock (_pins)
         {
-            foreach (var h in _pins) h.Free();
+            foreach (var h in _pins)
+            {
+                (h.Target as IDeviceState)?.DeviceClosed();
+                h.Free();
+            }
             _pins.Clear();
         }
         _engine?.DangerousRelease();
         _engine = null;
         return true;
     }
+}
+
+/// <summary>A callback state (<see cref="DeviceHandle.Pin"/>) that wants to know when its device is closed.</summary>
+interface IDeviceState
+{
+    /// <summary>Called once the native device is closed: no callback comes any more. Must not throw or wait.</summary>
+    void DeviceClosed();
 }
 
 /// <summary>

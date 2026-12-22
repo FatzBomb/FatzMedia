@@ -239,6 +239,7 @@ public sealed partial class DjMixer : IDisposable
 {
     readonly DjDeck[] _decks;
     readonly List<Mic> _mics = [];
+    readonly EventState _events;
 
     internal unsafe DjMixer(AudioEngine engine, nint mixer, OutputDevice output)
     {
@@ -254,7 +255,8 @@ public sealed partial class DjMixer : IDisposable
         Crossfader = new DjCrossfader(this);
         AutoMix = new DjAutoMix(this);
         // The state lives until the device closes (fa_mixer_destroy waits for running callbacks).
-        var gc = output.Handle.Pin(new EventState(this));
+        _events = new EventState(this);
+        var gc = output.Handle.Pin(_events);
         var rc = NativeMethods.fa_mixer_set_event_callback(mixer, &OnNativeEvent, (void*)GCHandle.ToIntPtr(gc));
         if (rc < 0)
         {
@@ -703,10 +705,53 @@ public sealed partial class DjMixer : IDisposable
     /// </summary>
     public event EventHandler? OutputLost;
 
-    sealed class EventState
+    sealed class EventState : IDeviceState
     {
+        readonly Dictionary<long, TaskCompletionSource<bool>> _ramps = [];
+        long _lastTag;
+        bool _closed;
+
         public EventState(DjMixer m) => Mixer = new WeakReference<DjMixer>(m);
         public WeakReference<DjMixer> Mixer { get; }
+
+        /// <summary>A tag for a ramp whose end is awaited, and the task of its end.</summary>
+        public (long Tag, Task<bool> Task) AddRamp()
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_ramps)
+            {
+                ObjectDisposedException.ThrowIf(_closed, typeof(DjMixer));
+                _ramps[++_lastTag] = tcs;
+                return (_lastTag, tcs.Task);
+            }
+        }
+
+        public void RemoveRamp(long tag)
+        {
+            lock (_ramps) _ramps.Remove(tag);
+        }
+
+        public void EndRamp(long tag, bool reached)
+        {
+            TaskCompletionSource<bool>? tcs;
+            lock (_ramps)
+            {
+                if (!_ramps.Remove(tag, out tcs)) return;
+            }
+            tcs.TrySetResult(reached);
+        }
+
+        public void DeviceClosed()
+        {
+            List<TaskCompletionSource<bool>> pending;
+            lock (_ramps)
+            {
+                _closed = true;
+                pending = [.. _ramps.Values];
+                _ramps.Clear();
+            }
+            foreach (var tcs in pending) tcs.TrySetCanceled();
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -715,7 +760,9 @@ public sealed partial class DjMixer : IDisposable
         try
         {
             if (ev == null || user == null) return;
-            if (NativeUser.From<EventState>(user) is { } st && st.Mixer.TryGetTarget(out var mixer))
+            if (NativeUser.From<EventState>(user) is not { } st) return;
+            if (ev->Type == NativeConstants.EventRampDone) st.EndRamp(ev->Value, ev->Reached != 0);
+            else if (st.Mixer.TryGetTarget(out var mixer))
                 mixer.Raise(ev->Type, ev->Index, ev->Mic);
         }
         catch (Exception ex)
@@ -774,6 +821,59 @@ public sealed partial class DjMixer : IDisposable
                 durationNs, startNs, &ramp));
         }
         GC.KeepAlive(c);
+    }
+
+    /// <summary>
+    /// Starts a ramp and completes when it is over. It runs in the mixer on the device clock, exact to the sample and
+    /// whatever is on the decks, and starts from the value the parameter has now, also in the middle of another ramp.
+    /// It stands still only while the output is stopped or lost.
+    /// </summary>
+    /// <param name="parameter">The parameter.</param>
+    /// <param name="target">The target value (clamped to the parameter's range).</param>
+    /// <param name="duration">The ramp's length.</param>
+    /// <param name="curve">The ramp's shape; defaults to <see cref="Curve.Linear"/>.</param>
+    /// <param name="startAt">When to start on the <see cref="OutputDevice.Time"/> clock of <see cref="Output"/>; null starts now.</param>
+    /// <param name="cancellationToken">Cancels the wait (the ramp continues).</param>
+    /// <returns>True when the parameter reached <paramref name="target"/>; false when a set, another ramp or auto-mix
+    /// took over before. Canceled when the mixer is disposed first.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> or <paramref name="startAt"/> is negative.</exception>
+    /// <example>
+    /// <code>
+    /// if (await mixer.RampAsync(MixerParameter.MasterGain, 0f, TimeSpan.FromSeconds(3), Curve.EqualPower))
+    ///     song.Stop();     // the room is silent
+    /// </code>
+    /// </example>
+    public unsafe Task<bool> RampAsync(MixerParameter parameter, float target, TimeSpan duration, Curve? curve = null,
+        TimeSpan? startAt = null, CancellationToken cancellationToken = default) =>
+        RunRamp(ramp => NativeMethods.fa_mixer_ramp_param(Native, (int)parameter, target, ramp.DurationNs, ramp.StartNs, ramp.Native),
+            duration, curve, startAt, cancellationToken);
+
+    internal readonly unsafe struct RampCall(long durationNs, long startNs, FaRamp* native)
+    {
+        public long DurationNs { get; } = durationNs;
+        public long StartNs { get; } = startNs;
+        public FaRamp* Native { get; } = native;
+    }
+
+    /// <summary>Posts a ramp with a tag of its own through <paramref name="post"/>; the task of its end.</summary>
+    internal unsafe Task<bool> RunRamp(Func<RampCall, int> post, TimeSpan duration, Curve? curve, TimeSpan? startAt, CancellationToken cancellationToken)
+    {
+        var (durationNs, startNs, c) = TimeConvert.RampArgs(duration, startAt, curve);
+        using var lease = Lease();
+        var (tag, task) = _events.AddRamp();
+        try
+        {
+            var ramp = c.ToNative();
+            ramp.Tag = tag;
+            AudioException.ThrowIfFailed(post(new RampCall(durationNs, startNs, &ramp)));
+            GC.KeepAlive(c);
+        }
+        catch
+        {
+            _events.RemoveRamp(tag);
+            throw;
+        }
+        return cancellationToken.CanBeCanceled ? task.WaitAsync(cancellationToken) : task;
     }
 
     internal float Get(MixerParameter p)
@@ -991,6 +1091,30 @@ public sealed partial class DjDeck
         }
         GC.KeepAlive(c);
     }
+
+    /// <summary>
+    /// Starts a ramp and completes when it is over, as <see cref="DjMixer.RampAsync"/>. It goes on while the deck is
+    /// empty, paused or loaded anew.
+    /// </summary>
+    /// <param name="parameter">The parameter.</param>
+    /// <param name="target">The target value (clamped to the parameter's range).</param>
+    /// <param name="duration">The ramp's length.</param>
+    /// <param name="curve">The ramp's shape; defaults to <see cref="Curve.Linear"/>.</param>
+    /// <param name="startAt">When to start on the device clock; null starts now.</param>
+    /// <param name="cancellationToken">Cancels the wait (the ramp continues).</param>
+    /// <returns>True when the parameter reached <paramref name="target"/>; false when a set, another ramp or auto-mix
+    /// took over before. Canceled when the mixer is disposed first.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> or <paramref name="startAt"/> is negative.</exception>
+    /// <example>
+    /// <code>
+    /// if (await deck.RampAsync(DeckParameter.Gain, 0f, TimeSpan.FromSeconds(5)))
+    ///     deck.Unload(force: true);
+    /// </code>
+    /// </example>
+    public unsafe Task<bool> RampAsync(DeckParameter parameter, float target, TimeSpan duration, Curve? curve = null,
+        TimeSpan? startAt = null, CancellationToken cancellationToken = default) =>
+        _mixer.RunRamp(ramp => NativeMethods.fa_deck_ramp_param(_deck, (int)parameter, target, ramp.DurationNs, ramp.StartNs, ramp.Native),
+            duration, curve, startAt, cancellationToken);
 
     /// <summary>
     /// The cue point in source frames (CDJ style; see <see cref="ReturnToCuePoint"/>). Default: the stream's

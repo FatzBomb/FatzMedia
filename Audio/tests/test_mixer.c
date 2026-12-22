@@ -1058,6 +1058,275 @@ static void test_deck_meter(void)
     free(buf);
 }
 
+/* What the meters read against a sine of known size: left and right, a deck after its
+ * fader, the master after its volume, silence as zero. */
+static void test_meter_accuracy(void)
+{
+    rig r;
+    float* buf = (float*)malloc(sizeof(float) * 2 * 1024);
+    float peak[2] = { 9.0f, 9.0f }, rms[2] = { 9.0f, 9.0f };
+    fa_stream* s;
+    uint32_t done;
+    int c;
+    CHECK(buf && rig_open(&r, FA_CUE_NONE));
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_XFADER_SIDE, 0.0f), FA_OK);
+    for (done = 0; done < 8192; done += 1024) {   /* an empty mixer: silence, not nothing */
+        rig_render(&r, buf, 1024);
+        CHECK_EQ(fa_deck_get_levels(r.a, 50000000, peak, rms, 2), FA_OK);
+        CHECK(peak[0] == 0.0f && peak[1] == 0.0f && rms[0] == 0.0f && rms[1] == 0.0f);
+        CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+        CHECK(peak[0] == 0.0f && peak[1] == 0.0f && rms[0] == 0.0f && rms[1] == 0.0f);
+    }
+    s = load_sine(r.a, 1000.0);
+    CHECK(s);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_GAIN, 0.5f), FA_OK);
+    CHECK_EQ(fa_mixer_set_param(r.m, FA_MIX_MASTER_GAIN, 0.4f), FA_OK);
+    for (done = 0; done < g_rate; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_deck_get_levels(r.a, 50000000, peak, rms, 2), FA_OK);
+    for (c = 0; c < 2; c++) {
+        CHECK_NEAR(peak[c], 0.125, 0.0005);
+        CHECK_NEAR(rms[c], 0.125 / 1.41421356, 0.0005);
+    }
+    CHECK_EQ(fa_deck_get_levels(r.b, 50000000, peak, rms, 2), FA_OK);
+    CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+    for (c = 0; c < 2; c++) {
+        CHECK_NEAR(peak[c], 0.05, 0.0005);
+        CHECK_NEAR(rms[c], 0.05 / 1.41421356, 0.0005);
+    }
+    for (done = 0; done < 8192; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_deck_get_levels(r.b, 50000000, peak, rms, 2), FA_OK);   /* the other deck is not in it */
+    CHECK(peak[0] == 0.0f && peak[1] == 0.0f);
+    /* A move to another device holds the mixer's lock while it opens: a meter does not wait. */
+    fa_mutex_lock(&r.m->lock);
+    CHECK_EQ(fa_deck_get_levels(r.a, 50000000, peak, rms, 2), FA_OK);
+    fa_mutex_unlock(&r.m->lock);
+    CHECK_EQ(fa_stream_pause(s), FA_OK);
+    for (done = 0; done < g_rate / 2; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_deck_get_levels(r.a, 50000000, peak, rms, 2), FA_OK);
+    CHECK(peak[0] < 1e-6f && rms[0] < 1e-6f);
+    CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+    CHECK(peak[0] < 1e-6f && rms[0] < 1e-6f);
+    fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+    fa_stream_close(s);
+    fa_mixer_destroy(r.m);
+    free(buf);
+}
+
+/* The FA_EVENT_RAMP_DONE a mixer raised, by tag (1..MAX_TAG). */
+#define MAX_TAG 1000
+typedef struct ramp_log {
+    fa_atomic32 count[MAX_TAG + 1];
+    fa_atomic32 reached[MAX_TAG + 1];
+    fa_atomic32 index[MAX_TAG + 1];
+    fa_atomic32 bad;                /* a ramp event without one of the test's tags */
+    uint32_t delay;                 /* ramped: the limiter's look-ahead in frames */
+} ramp_log;
+
+static void FA_CALL on_ramp(const fa_mixer_event* ev, void* user)
+{
+    ramp_log* l = (ramp_log*)user;
+    if (ev->type != FA_EVENT_RAMP_DONE) return;
+    if (ev->value < 1 || ev->value > MAX_TAG || ev->mic) { fa_fetch_add32(&l->bad, 1); return; }
+    fa_store32(&l->reached[ev->value], ev->reached);
+    fa_store32(&l->index[ev->value], (int32_t)ev->index);
+    fa_fetch_add32(&l->count[ev->value], 1);
+}
+
+/* Waits (up to 20 s, for a slow machine) for the ramp's event. */
+static int ramp_told(ramp_log* l, int tag)
+{
+    int i;
+    for (i = 0; i < 20000 && !fa_load32(&l->count[tag]); i++) fa_sleep_ms(1);
+    return fa_load32(&l->count[tag]);
+}
+
+/* A second of a sine on deck A into `out` (stereo), a ramp of `len` frames to `target`
+ * posted at frame 4096 (len 0: none). */
+static void ramped(float* out, int master, float from, float target, uint32_t len, fa_curve curve, ramp_log* log)
+{
+    rig r;
+    fa_stream* s;
+    uint32_t at;
+    fa_ramp ramp;
+    CHECK(rig_open(&r, FA_CUE_NONE));
+    fa_mixer_set_event_callback(r.m, on_ramp, log);
+    log->delay = r.dev->limiter.delay;
+    if (master) fa_mixer_set_param(r.m, FA_MIX_MASTER_GAIN, from);
+    else fa_deck_set_param(r.a, FA_DECK_GAIN, from);
+    s = load_sine(r.a, 1000.0);
+    CHECK(s);
+    for (at = 0; at < 49152; at += 512) {
+        if (at == 4096 && len) {
+            fa_time ns = (fa_time)((double)len * 1e9 / g_rate + 0.5);
+            memset(&ramp, 0, sizeof(ramp));
+            ramp.curve = curve;
+            ramp.tag = 1;
+            CHECK_EQ(master ? fa_mixer_ramp_param(r.m, FA_MIX_MASTER_GAIN, target, ns, 0, &ramp)
+                            : fa_deck_ramp_param(r.a, FA_DECK_GAIN, target, ns, 0, &ramp), FA_OK);
+        }
+        rig_render(&r, out + (size_t)at * 2, 512);
+    }
+    if (len) {
+        CHECK_EQ(ramp_told(log, 1), 1);
+        CHECK_EQ(fa_load32(&log->reached[1]), 1);
+        CHECK_EQ(fa_load32(&log->index[1]), master ? -1 : 0);
+    }
+    fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+    fa_stream_close(s);
+    fa_mixer_destroy(r.m);
+}
+
+/* Volume moves run in the mixer, on their exact frames, with their curve: what is heard,
+ * divided by the same sound without the move. */
+static void test_ramp_is_sample_accurate(void)
+{
+    const uint32_t frames = 49152, len = 24000, delay_max = 2048;
+    float* ref = (float*)malloc(sizeof(float) * 2 * frames);
+    float* out = (float*)malloc(sizeof(float) * 2 * frames);
+    int k;
+    CHECK(ref && out);
+    for (k = 0; k < 6; k++) {
+        static const fa_curve curves[] = { FA_CURVE_LINEAR, FA_CURVE_EQUAL_POWER, FA_CURVE_LOG };
+        int master = k / 3, down = k % 2;
+        fa_curve curve = curves[k % 3];
+        ramp_log log;
+        fa_ramp ramp;
+        fa_shape shape;
+        uint32_t i, start = 4096, last = 0;
+        double worst = 0.0;
+        memset(&log, 0, sizeof(log));
+        memset(&ramp, 0, sizeof(ramp));
+        ramp.curve = curve;
+        CHECK_EQ(fa_shape_from_ramp(&ramp, FA_CURVE_LINEAR, &shape), FA_OK);
+        /* Down: 1 to 0. Up: 0.25 to 1. */
+        ramped(ref, master, 1.0f, 1.0f, 0, FA_CURVE_LINEAR, &log);
+        ramped(out, master, down ? 1.0f : 0.25f, down ? 0.0f : 1.0f, len, curve, &log);
+        /* The limiter's look-ahead delays both by the same few frames: the best fit is it. */
+        {
+            uint32_t d, best = 0;
+            double best_err = 1e9;
+            for (d = 0; d < delay_max; d++) {
+                double err = 0.0;
+                for (i = start + d + 5; i < start + d + len; i += 97) {
+                    double t = (double)(i - start - d) / len, a = down ? 1.0 : 0.25, b = down ? 0.0 : 1.0, g;
+                    if (fabs(ref[i * 2]) < 0.05) continue;
+                    g = a + (b - a) * fa_shape_eval(&shape, (float)t, b >= a);
+                    err += fabs(out[i * 2] / ref[i * 2] - g);
+                }
+                if (err < best_err) { best_err = err; best = d; }
+            }
+            CHECK_EQ(best, (uint32_t)log.delay);
+            start += best;
+        }
+        for (i = start; i < start + len; i++) {
+            double t = (double)(i - start) / len, a = down ? 1.0 : 0.25, b = down ? 0.0 : 1.0, g, e;
+            if (fabs(ref[i * 2]) < 0.05) continue;
+            g = a + (b - a) * fa_shape_eval(&shape, (float)t, b >= a);
+            e = fabs(out[i * 2] / ref[i * 2] - g);
+            if (e > worst) worst = e;
+        }
+        for (i = 0; i < frames; i++)
+            if (fabs(out[i * 2] - (down ? 0.0 : ref[i * 2])) > 1e-6) last = i;
+        CHECK(worst < 0.0001);
+        CHECK(last + 1 <= start + len);
+        if (curve == FA_CURVE_LINEAR) CHECK(last + 1 >= start + len - 16);   /* the others end flat */
+    }
+    free(ref);
+    free(out);
+}
+
+/* One event for every tagged ramp: at its target, or replaced by whatever comes next on
+ * the same parameter. A new ramp starts from the value reached, without a step. */
+static void test_ramp_events(void)
+{
+    rig r;
+    static ramp_log log;
+    float* buf = (float*)malloc(sizeof(float) * 2 * 49152);
+    float v = 0.0f;
+    fa_ramp ramp;
+    fa_stream* s;
+    uint32_t done;
+    int i;
+    memset(&log, 0, sizeof(log));
+    memset(&ramp, 0, sizeof(ramp));
+    CHECK(buf && rig_open(&r, FA_CUE_NONE));
+    CHECK_EQ(fa_mixer_set_event_callback(r.m, on_ramp, &log), FA_OK);
+    s = load_sine(r.a, 1000.0);
+    CHECK(s);
+    for (done = 0; done < 4096; done += 512) rig_render(&r, buf, 512);
+
+    /* Half way down, then up again from there. */
+    ramp.tag = 1;
+    CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, 0.0f, 200000000, 0, &ramp), FA_OK);
+    for (done = 0; done < g_rate / 10; done += 480) rig_render(&r, buf + (size_t)done * 2, 480);
+    CHECK_EQ(fa_deck_get_param(r.a, FA_DECK_GAIN, &v), FA_OK);
+    CHECK_NEAR(v, 0.5, 0.01);
+    CHECK_EQ(fa_load32(&log.count[1]), 0);
+    ramp.tag = 2;
+    CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, 1.0f, 100000000, 0, &ramp), FA_OK);
+    CHECK_EQ(ramp_told(&log, 1), 1);
+    CHECK_EQ(fa_load32(&log.reached[1]), 0);
+    for (; done < g_rate / 4; done += 480) rig_render(&r, buf + (size_t)done * 2, 480);
+    CHECK_EQ(ramp_told(&log, 2), 1);
+    CHECK_EQ(fa_load32(&log.reached[2]), 1);
+    CHECK_EQ(fa_load32(&log.index[2]), 0);
+    CHECK_EQ(fa_deck_get_param(r.a, FA_DECK_GAIN, &v), FA_OK);
+    CHECK_NEAR(v, 1.0, 1e-6);
+    CHECK(max_step(buf, 1, (int)done) < 0.25 * 0.7072 * 2.0 * 3.1416 * 1000.0 / g_rate * 1.02);   /* the sine's own steepest step */
+
+    /* Without a tag: none, and it ends a tagged one like a set does. */
+    ramp.tag = 3;
+    CHECK_EQ(fa_mixer_ramp_param(r.m, FA_MIX_MASTER_GAIN, 0.0f, 1000000000, 0, &ramp), FA_OK);
+    rig_render(&r, buf, 480);
+    CHECK_EQ(fa_mixer_ramp_param(r.m, FA_MIX_MASTER_GAIN, 1.0f, 10000000, 0, NULL), FA_OK);
+    CHECK_EQ(ramp_told(&log, 3), 1);
+    CHECK_EQ(fa_load32(&log.reached[3]), 0);
+    CHECK_EQ(fa_load32(&log.index[3]), -1);
+    ramp.tag = 4;
+    CHECK_EQ(fa_deck_ramp_param(r.b, FA_DECK_EQ_LOW_DB, -20.0f, 1000000000, 0, &ramp), FA_OK);
+    CHECK_EQ(fa_deck_set_param(r.b, FA_DECK_EQ_LOW_DB, 0.0f), FA_OK);
+    CHECK_EQ(ramp_told(&log, 4), 1);
+    CHECK_EQ(fa_load32(&log.reached[4]), 0);
+    CHECK_EQ(fa_load32(&log.index[4]), 1);
+
+    /* The song leaves the deck in the middle: the move goes on to its end. */
+    ramp.tag = 5;
+    CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, 0.25f, 100000000, 0, &ramp), FA_OK);
+    rig_render(&r, buf, 480);
+    CHECK_EQ(fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE), FA_OK);
+    for (done = 0; done < g_rate / 5; done += 480) rig_render(&r, buf, 480);
+    CHECK_EQ(ramp_told(&log, 5), 1);
+    CHECK_EQ(fa_load32(&log.reached[5]), 1);
+    /* Of no length: at its target with the next block. */
+    ramp.tag = 6;
+    CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, 1.0f, 0, 0, &ramp), FA_OK);
+    rig_render(&r, buf, 480);
+    CHECK_EQ(ramp_told(&log, 6), 1);
+    CHECK_EQ(fa_load32(&log.reached[6]), 1);
+
+    /* A slider: hundreds before and between blocks, none lost, none twice. */
+    for (i = 100; i <= MAX_TAG; i++) {
+        ramp.tag = i;
+        CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, (float)i / MAX_TAG, 50000000, 0, &ramp), FA_OK);
+        if (i % 7 == 0) rig_render(&r, buf, 64);
+    }
+    for (done = 0; done < g_rate / 5; done += 480) rig_render(&r, buf, 480);
+    for (i = 100; i <= MAX_TAG; i++) {
+        CHECK_EQ(ramp_told(&log, i), 1);
+        CHECK_EQ(fa_load32(&log.reached[i]), i == MAX_TAG);
+    }
+
+    /* One that waits for its time, or runs, when the mixer goes: no event, nothing left behind. */
+    ramp.tag = 7;
+    CHECK_EQ(fa_deck_ramp_param(r.a, FA_DECK_GAIN, 0.0f, 1000000000, 0, &ramp), FA_OK);
+    rig_render(&r, buf, 480);
+    fa_mixer_destroy(r.m);
+    for (i = 1; i <= MAX_TAG; i++) CHECK_EQ(fa_load32(&log.count[i]), i <= 6 || i >= 100);
+    CHECK_EQ(fa_load32(&log.bad), 0);
+    fa_stream_close(s);
+    free(buf);
+}
+
 /* Pushes `seconds` of a 440 Hz tone. */
 static fa_result push_tone(fa_stream* s, double seconds)
 {
@@ -1394,6 +1663,7 @@ typedef struct pinned {
     fa_stream* s;
     fa_mutex lock;
     int gone, cue_lost, other;   /* the mixer's events */
+    int ramps, ramps_reached;
     int stream_gone;             /* the stream's DEVICE_CHANGED value 2 */
 } pinned;
 
@@ -1403,6 +1673,7 @@ static void FA_CALL on_pinned_event(const fa_mixer_event* ev, void* user)
     fa_mutex_lock(&p->lock);
     if (ev->type == FA_EVENT_DEVICE_CHANGED && ev->value == 2 && !ev->mic && ev->mixer == p->m) p->gone++;
     else if (ev->type == FA_EVENT_CUE_LOST) p->cue_lost++;
+    else if (ev->type == FA_EVENT_RAMP_DONE) { p->ramps++; p->ramps_reached += ev->reached; }
     else p->other++;
     fa_mutex_unlock(&p->lock);
 }
@@ -1761,6 +2032,48 @@ static void test_no_fallback_cue_lost(void)
     }
 }
 
+/* The headphones go while the room is on its way down, and with nothing on the decks at all:
+ * told once each time; the moves and the meters go on for the room. */
+static void test_cue_lost_during_moves(void)
+{
+    pinned p;
+    fa_ramp ramp;
+    float peak = 0.0f, rms = 0.0f, v = 1.0f;
+    int i;
+    CHECK(pinned_open(&p, FA_CUE_DEVICE));
+    CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK(heard(&g_ears_loud[0]));
+    memset(&ramp, 0, sizeof(ramp));
+    ramp.tag = 1;
+    CHECK_EQ(fa_deck_ramp_param(p.a, FA_DECK_GAIN, 0.5f, 1000000000, 0, &ramp), FA_OK);
+    CHECK_EQ(fa_mixer_ramp_param(p.m, FA_MIX_MASTER_GAIN, 0.5f, 1000000000, 0, &ramp), FA_OK);
+    lose_ears(&p, 0);
+    CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);
+    for (i = 0; i < 10; i++) if (pinned_count(&p, &p.ramps, 2) == 2) break;
+    CHECK_EQ(p.ramps, 2);
+    CHECK_EQ(p.ramps_reached, 2);
+    CHECK_EQ(fa_deck_get_param(p.a, FA_DECK_GAIN, &v), FA_OK);
+    CHECK_NEAR(v, 0.5, 1e-6);
+    for (i = 0; i < 2000 && peak < 0.05f; i++) { fa_deck_get_levels(p.a, 50000000, &peak, &rms, 1); fa_sleep_ms(5); }
+    CHECK(peak > 0.05f && rms > 0.0f);
+    peak = 0.0f;
+    for (i = 0; i < 2000 && peak < 0.02f; i++) { fa_device_get_levels(p.dev, 50000000, &peak, &rms, 1); fa_sleep_ms(5); }
+    CHECK(peak > 0.02f);
+    CHECK(heard(&g_room_loud[0]));
+
+    /* Idle: the decks empty. */
+    CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+    CHECK_EQ(fa_deck_load(p.a, NULL, FA_DECK_LOAD_FORCE), FA_OK);
+    lose_ears(&p, 0);
+    CHECK_EQ(pinned_count(&p, &p.cue_lost, 2), 2);
+    CHECK_EQ(fa_deck_ramp_param(p.a, FA_DECK_GAIN, 1.0f, 50000000, 0, &ramp), FA_OK);
+    for (i = 0; i < 10; i++) if (pinned_count(&p, &p.ramps, 3) == 3) break;
+    CHECK_EQ(p.ramps_reached, 3);
+    CHECK_EQ(p.gone, 0);
+    CHECK_EQ(p.other, 0);
+    pinned_close(&p);
+}
+
 /* Lost headphones are silent before the event thread closes them. */
 static void test_no_fallback_cue_silent_at_once(void)
 {
@@ -1913,6 +2226,9 @@ int main(void)
     RUN(test_cue_channels);
     RUN(test_cue_split);
     RUN(test_deck_meter);
+    RUN(test_meter_accuracy);
+    RUN(test_ramp_is_sample_accurate);
+    RUN(test_ramp_events);
     RUN(test_tempo_deck_resumes_after_stall);
     RUN(test_unload_turned_loop);
     RUN(test_decks_and_lifetime);
@@ -1924,6 +2240,7 @@ int main(void)
     RUN(test_no_fallback_master_lost);
 #if PIN_CUE_DEVICE
     RUN(test_no_fallback_cue_lost);
+    RUN(test_cue_lost_during_moves);
     RUN(test_no_fallback_cue_silent_at_once);
     RUN(test_no_fallback_both_lost);
 #endif

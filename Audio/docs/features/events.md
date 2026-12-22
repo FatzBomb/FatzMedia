@@ -34,6 +34,7 @@ The [DJ mixer](dj-mixer.md) has its own callback, `fa_mixer_set_event_callback`,
 | `FA_EVENT_AUTOMIX_STARTED` | the incoming deck | `NULL` | the incoming deck | `AutoMix.Started` | an auto-mix transition starts and the incoming deck is heard |
 | `FA_EVENT_AUTOMIX_DONE` | the incoming deck | `NULL` | the incoming deck | `AutoMix.Done` | the crossfader is across |
 | `FA_EVENT_DECK_EMPTY` | the idle deck | `NULL` | 0 | `AutoMix.DeckEmpty` | a transition is over and the idle deck needs its next song |
+| `FA_EVENT_RAMP_DONE` | the deck, or `FA_MIXER_EVENT_MASTER` | `NULL` | the `fa_ramp.tag` | `DjDeck.RampAsync`, `DjMixer.RampAsync` | a ramp with a tag got to its target (`reached` 1) or was replaced (0): [volume moves](dj-mixer.md#volume-moves) |
 | `FA_EVENT_INPUT_LOST` | the mic's slot | the mic (valid only during the call) | 0 | `DjMixer.InputLost` | a mic's input device went away; it goes silent and the mix carries on |
 | `FA_EVENT_CUE_LOST` | 0 | `NULL` | 0 | `DjMixer.CueLost` | the headphone device (`FA_CUE_DEVICE`) went away; the master plays on |
 

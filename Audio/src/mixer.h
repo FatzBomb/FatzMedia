@@ -33,6 +33,14 @@ static inline float fa_biquad_run(const biquad* q, float* z, float x)
     return y;
 }
 
+/* A tagged ramp on a deck or mixer lane that still owes its FA_EVENT_RAMP_DONE. At most
+ * one per lane: whatever is posted next on the lane settles it (fa_mixer_lane_post). */
+typedef struct fa_ramp_watch {
+    int64_t id;                  /* mixer lock: the ramp's fa_param_voice.tag, 0 = none */
+    int64_t tag;                 /* mixer lock: the app's fa_ramp.tag */
+    fa_atomic64 done;            /* audio thread: the id of the ramp that last reached its target */
+} fa_ramp_watch;
+
 struct fa_deck {
     struct fa_mixer* mixer;
     uint32_t index;
@@ -40,6 +48,7 @@ struct fa_deck {
     fa_atomic_ptr stream;        /* fa_stream*; written under the mixer lock, or cleared when it leaves */
     fa_frames cue_point;         /* mixer lock; FA_FRAMES_UNSET = the stream's CUE_IN */
     fa_lane lanes[DECK_LANES];
+    fa_ramp_watch ramps[DECK_LANES];
     fa_atomic32 side;            /* FA_DECK_XFADER_SIDE */
     fa_atomic_ptr tap;           /* fa_tap*, the channel meter (post fader) */
     fa_atomic32 sync_range;      /* FA_DECK_SYNC_RANGE, float bits */
@@ -106,6 +115,7 @@ struct fa_mixer {
     uint32_t deck_count;
     struct fa_deck decks[MIXER_MAX_DECKS];
     fa_lane lanes[MIX_LANES];
+    fa_ramp_watch ramps[MIX_LANES];
     fa_atomic32 curve;           /* fa_xfader_curve */
     float curve_w;               /* audio thread: blend toward the linear curve (0..1), glides 5 ms */
     float xf_in[2], xf_out[2];   /* audio thread: the last crossfader gains (curve blend, position -> A, B) */
@@ -147,6 +157,12 @@ struct fa_mixer {
     fa_mutex cb_lock;
     fa_mixer_event_callback callback;
     void* callback_user;
+    /* Tagged ramps, mixer lock. ramp_ev always has room for the ramps still running too
+     * (reserved when they are posted), so settling one can't fail. */
+    fa_mixer_event* ramp_ev;                          /* FA_EVENT_RAMP_DONE not delivered yet */
+    uint32_t ramp_ev_count, ramp_ev_cap;
+    uint32_t ramps_open;                              /* watches with an id */
+    int64_t ramp_id;                                  /* the last id given out */
     fa_automix am;                                    /* automix.c, mixer lock */
     int64_t test_now;                                 /* tests: the time sync reads; 0 = the monotonic clock */
     int test_ticks;                                   /* tests: sync and auto-mix ticks run by hand */
@@ -380,6 +396,16 @@ void fa_mixer_release(struct fa_mixer* m);
 
 /* ---- sync and auto-mix (sync.c, automix.c), event thread and API, mixer lock ---- */
 #define MIXER_TICK_NS 50000000   /* sync locks and auto-mix look 20 times a second */
+/* Every command for a deck's lane (d) or the mixer's own (d NULL) goes through here: it
+ * settles the tagged ramp the command replaces. `ramp` 1 = a ramp (`tag` 0 = no event), 0 =
+ * a set; `at` as in fa_lane_post. FA_ERROR_OUT_OF_MEMORY (tagged ramps only) changes
+ * nothing. Mixer lock. */
+fa_result fa_mixer_lane_post(struct fa_mixer* m, struct fa_deck* d, int lane, float target, int64_t ns,
+                             const fa_shape* shape, int ramp, int64_t at, int64_t tag);
+/* Event thread, mixer lock: settles the ramps that reached their targets and moves up to
+ * `max` ramp events to ev[]. Returns how many. */
+uint32_t fa_mixer_take_ramps(struct fa_mixer* m, fa_mixer_event* ev, uint32_t max);
+
 #define MIXER_EVENTS_MAX (FA_MIC_MAX + 9)
 /* A deck's grid as read from its stream, in grid frames (scale = grid frames per source frame). */
 typedef struct fa_grid_view {
