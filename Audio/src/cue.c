@@ -48,9 +48,9 @@ static void cue_read(fa_cue_dev* q, float* out, uint32_t frames)
 
 static void cue_callback(ma_device* d, void* out, const void* in, ma_uint32 frames)
 {
-    fa_cue_dev* q = (fa_cue_dev*)d->pUserData;
+    fa_cue_out* o = (fa_cue_out*)d->pUserData;
     (void)in;
-    if (q) cue_read(q, (float*)out, frames);
+    if (o && fa_load32(&o->live)) cue_read(o->cue, (float*)out, frames);
     else memset(out, 0, (size_t)frames * FA_DEVICE_CHANNELS * sizeof(float));
 }
 
@@ -65,44 +65,78 @@ static void cue_flag_lost(fa_cue_dev* q)
 /* The backend's thread: headphones that stop without being asked to have gone away.
  * Default-output headphones the backend moved to the new default (after stopping them)
  * play on: not lost any more, and the event thread forgets the report (take_loss). With
- * FA_MIXER_NO_FALLBACK a move is a loss. */
+ * FA_MIXER_NO_FALLBACK a move is a loss. Headphones that are not the mixer's yet only note
+ * it: cue_install looks after making them live. */
 static void cue_notification(const ma_device_notification* n)
 {
-    fa_cue_dev* q = (fa_cue_dev*)n->pDevice->pUserData;
-    if (!q || fa_load32(&q->stopping)) return;
+    fa_cue_out* o = (fa_cue_out*)n->pDevice->pUserData;
+    if (!o || fa_load32(&o->stopping)) return;
     if (n->type == ma_device_notification_type_stopped ||
-        (n->type == ma_device_notification_type_rerouted && fa_mixer_pinned(q->mixer))) {
-        cue_flag_lost(q);
+        (n->type == ma_device_notification_type_rerouted && fa_mixer_pinned(o->cue->mixer))) {
+        fa_store32(&o->lost, 1);
+        if (fa_load32(&o->live)) cue_flag_lost(o->cue);
     } else if (n->type == ma_device_notification_type_rerouted) {
-        fa_device* dev = q->mixer->device;
-        fa_store32(&q->lost, 0);
-        fa_store32(&dev->mixer_events, 1);
-        fa_wake_signal(&dev->engine->event_wake);
+        fa_store32(&o->lost, 0);
+        if (fa_load32(&o->live)) {
+            fa_device* dev = o->cue->mixer->device;
+            fa_store32(&o->cue->lost, 0);
+            fa_store32(&dev->mixer_events, 1);
+            fa_wake_signal(&dev->engine->event_wake);
+        }
     }
 }
 
-/* ---- opening and closing (mixer lock, or the mixer not published yet) -------------- */
+/* ---- opening and closing (cue_gate, or the mixer not published yet) ----------------- */
 
-static void cue_close(fa_cue_dev* q)
+void fa_mixer_cue_enter(struct fa_mixer* m)
 {
-    fa_store32(&q->running, 0);
-    fa_store32(&q->stopping, 1);
-    if (q->device_ok) ma_device_uninit(&q->device);   /* waits for its callback */
-    q->device_ok = 0;
-    q->test_owned = 0;
+    fa_fetch_add32(&m->cue_calls, 1);
+    fa_mutex_lock(&m->cue_gate);
 }
 
-/* Opens and starts q->id in the period of `mode` (exclusive mode keeps the headphones
- * shared, with the low-latency period: they are not what the singer hears). */
-static fa_result cue_open(fa_cue_dev* q, fa_latency_mode mode)
+void fa_mixer_cue_leave(struct fa_mixer* m)
+{
+    fa_mutex_unlock(&m->cue_gate);
+    fa_mixer_cue_tidy(m);   /* headphones lost meanwhile */
+    fa_fetch_add32(&m->cue_calls, -1);
+}
+
+/* Closes headphones the mixer no longer has. Slow: never under the mixer lock (but for a
+ * latency mode switch). */
+static void out_close(fa_cue_out* o)
+{
+    if (!o) return;
+    fa_store32(&o->stopping, 1);
+    ma_device_uninit(&o->device);   /* waits for its callback */
+    free(o);
+}
+
+/* Takes the open headphones from the mixer (mixer lock, or not published yet); the caller closes them. */
+static fa_cue_out* cue_detach(fa_cue_dev* q)
+{
+    fa_cue_out* o = q->out;
+    fa_store32(&q->running, 0);
+    q->out = NULL;
+    q->test_owned = 0;
+    return o;
+}
+
+/* Opens and starts the output `id` (when has_id) in the period of `mode` (exclusive mode keeps
+ * the headphones shared, with the low-latency period: they are not what the singer hears). It
+ * plays silence until cue_install. */
+static fa_result out_open(fa_cue_dev* q, const ma_device_id* id, int has_id, fa_latency_mode mode, fa_cue_out** out)
 {
     struct fa_mixer* m = q->mixer;
     fa_engine* e = m->engine;
     ma_device_config cfg;
-    uint32_t rate, period, irate;
-    fa_result r;
+    fa_cue_out* o;
+    fa_result r = fa_simulated_open(&e->sim_cue_open);
+    if (r != FA_OK) return r;
+    o = (fa_cue_out*)calloc(1, sizeof(*o));
+    if (!o) return FA_ERROR_OUT_OF_MEMORY;
+    o->cue = q;
     cfg = ma_device_config_init(ma_device_type_playback);
-    cfg.playback.pDeviceID = q->has_id ? &q->id : NULL;
+    cfg.playback.pDeviceID = has_id ? id : NULL;
     cfg.playback.format = ma_format_f32;
     cfg.playback.channels = FA_DEVICE_CHANNELS;
     cfg.sampleRate = 0;                  /* their own rate: the bridge converts, not the OS */
@@ -117,47 +151,75 @@ static fa_result cue_open(fa_cue_dev* q, fa_latency_mode mode)
     }
     cfg.dataCallback = cue_callback;
     cfg.notificationCallback = cue_notification;
-    cfg.pUserData = q;
+    cfg.pUserData = o;
     cfg.noPreSilencedOutputBuffer = MA_TRUE;   /* the callback fills it all */
     cfg.wasapi.usage = ma_wasapi_usage_pro_audio;
     if (fa_mixer_pinned(m)) {   /* no rerouting by the backend itself, as the master (device.c) */
         cfg.wasapi.noAutoStreamRouting = MA_TRUE;
         cfg.aaudio.noAutoStartAfterReroute = MA_TRUE;
     }
-    if (ma_device_init(&e->context, &cfg, &q->device) != MA_SUCCESS) return FA_ERROR_DEVICE;
-    q->device_ok = 1;
-    rate = q->device.sampleRate;
-    irate = q->device.playback.internalSampleRate ? q->device.playback.internalSampleRate : rate;
-    period = (uint32_t)((double)q->device.playback.internalPeriodSizeInFrames * rate / irate + 0.5);
-    fa_store32(&q->rate, (int32_t)rate);
-    fa_store32(&q->period, (int32_t)period);
-    fa_store64(&q->os_ns, (int64_t)((double)q->device.playback.internalPeriodSizeInFrames *
-                                    (double)q->device.playback.internalPeriods * 1e9 / (double)irate));
-    /* No reader runs yet; the master may be writing (positions are its business): the
-     * first read drops what is there and fills up anew. */
-    r = fa_bridge_reserve(&q->br, rate);
-    fa_store32(&q->br.reset, 1);
-    fa_store64(&q->br.held_ns, 0);   /* known again once they read: the alignment waits */
-    fa_store32(&q->stopping, 0);
-    fa_store32(&q->lost, 0);
-    q->lost_reported = 0;
-    if (r == FA_OK && ma_device_start(&q->device) != MA_SUCCESS) r = FA_ERROR_DEVICE;
-    if (r != FA_OK) {
-        cue_close(q);
-        return r;
+    if (ma_device_init(&e->context, &cfg, &o->device) != MA_SUCCESS) {
+        free(o);
+        return FA_ERROR_DEVICE;
     }
-    fa_store32(&q->running, 1);
+    if (ma_device_start(&o->device) != MA_SUCCESS) {
+        out_close(o);
+        return FA_ERROR_DEVICE;
+    }
+    *out = o;
     return FA_OK;
 }
 
-/* The headphones `id` names. With FA_MIXER_NO_FALLBACK they are named, and not the master's. */
+/* Readies the bridge for headphones about to be installed (it allocates: not under the mixer
+ * lock). No reader runs; the master may be writing (positions are its business): the first
+ * read drops what is there and fills up anew. */
+static fa_result cue_ready(fa_cue_dev* q, const fa_cue_out* o)
+{
+    fa_result r = fa_bridge_reserve(&q->br, o->device.sampleRate);
+    fa_store32(&q->br.reset, 1);
+    fa_store64(&q->br.held_ns, 0);   /* known again once they read: the alignment waits */
+    return r;
+}
+
+/* Makes open headphones the mixer's (mixer lock, or not published yet), after cue_ready. */
+static void cue_install(fa_cue_dev* q, fa_cue_out* o)
+{
+    const ma_device* d = &o->device;
+    uint32_t rate = d->sampleRate, irate = d->playback.internalSampleRate ? d->playback.internalSampleRate : rate;
+    double frames = (double)d->playback.internalPeriodSizeInFrames;
+    fa_store32(&q->rate, (int32_t)rate);
+    fa_store32(&q->period, (int32_t)(frames * rate / irate + 0.5));
+    fa_store64(&q->os_ns, (int64_t)(frames * (double)d->playback.internalPeriods * 1e9 / (double)irate));
+    fa_store32(&q->lost, 0);
+    q->lost_reported = 0;
+    q->out = o;
+    fa_store32(&o->live, 1);
+    fa_store32(&q->running, 1);
+    if (fa_load32(&o->lost)) cue_flag_lost(q);   /* gone before they were live */
+}
+
+/* Opens q->id as the mixer's headphones, which has none open (mixer lock, or not published yet). */
+static fa_result cue_open(fa_cue_dev* q, fa_latency_mode mode)
+{
+    fa_cue_out* o = NULL;
+    fa_result r = out_open(q, &q->id, q->has_id, mode, &o);
+    if (r != FA_OK) return r;
+    r = cue_ready(q, o);
+    if (r != FA_OK) out_close(o);
+    else cue_install(q, o);
+    return r;
+}
+
+/* The headphones `id` names (mixer lock, or not published yet). With FA_MIXER_NO_FALLBACK
+ * they are named, and not the master's. */
 static fa_result read_id(struct fa_mixer* m, const char* id, ma_device_id* out_id, int* out_has)
 {
     fa_result r;
     memset(out_id, 0, sizeof(*out_id));
     r = fa_device_parse_id(m->engine, FA_DEVICE_PLAYBACK, id, out_id, out_has);
     if (r != FA_OK || !fa_mixer_pinned(m)) return r;
-    if (!*out_has || memcmp(out_id, &m->device->open_id, sizeof(*out_id)) == 0) return FA_ERROR_INVALID_ARG;
+    if (!*out_has || memcmp(out_id, &m->master_id, sizeof(*out_id)) == 0) return FA_ERROR_INVALID_ARG;
+    if (m->moving && memcmp(out_id, &m->move_id, sizeof(*out_id)) == 0) return FA_ERROR_INVALID_ARG;
     return FA_OK;
 }
 
@@ -228,12 +290,18 @@ fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id)
 
 void fa_mixer_cue_free(struct fa_mixer* m)
 {
-    fa_cue_dev* q = m->cue_dev;
-    if (!q) return;
-    cue_close(q);
-    fa_bridge_free(&q->br);
-    free(q);
+    fa_cue_dev* q;
+    fa_mutex_lock(&m->cue_gate);   /* the event thread may be closing lost ones (fa_mixer_cue_tidy) */
+    fa_mutex_lock(&m->lock);
+    q = m->cue_dev;
     m->cue_dev = NULL;
+    fa_mutex_unlock(&m->lock);
+    if (q) {
+        out_close(cue_detach(q));
+        fa_bridge_free(&q->br);
+        free(q);
+    }
+    fa_mutex_unlock(&m->cue_gate);
     free(m->mdelay.buf);
     m->mdelay.buf = NULL;
 }
@@ -242,11 +310,11 @@ void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode)
 {
     fa_cue_dev* q = m->cue_dev;
     int was_lost;
-    if (!q || q->test_owned) return;
+    if (!q || q->test_owned || q->closed) return;
     /* FA_MIXER_NO_FALLBACK: headphones that are gone come back only when the app says so. */
     if (fa_mixer_pinned(m) && (fa_load32(&q->lost) || !fa_load32(&q->running))) return;
     was_lost = fa_load32(&q->lost) && q->lost_reported;
-    cue_close(q);
+    out_close(cue_detach(q));
     if (cue_open(q, cue_mode_for(mode)) != FA_OK) {
         if (was_lost) {             /* still gone: not reported again */
             fa_store32(&q->lost, 1);
@@ -257,27 +325,99 @@ void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode)
     }
 }
 
+/* The device is opened and closed under cue_gate alone; the mixer lock is held only to read
+ * and to change what the mixer has. Meanwhile the headphones it had play on, unless they are
+ * the same ones (some systems open a device only once) or gone. */
 FA_API fa_result FA_CALL fa_mixer_set_cue_device(fa_mixer* mixer, const char* device_id)
 {
     fa_cue_dev* q;
+    fa_cue_out *old = NULL, *o = NULL;
+    fa_latency_mode mode;
     fa_result r;
     ma_device_id did;
-    int has_id;
+    int has_id, keep;
     if (!mixer) return FA_ERROR_INVALID_ARG;
+    fa_mixer_cue_enter(mixer);
     fa_mutex_lock(&mixer->lock);
     q = mixer->cue_dev;
     /* A malformed or refused id leaves the headphones playing as they are. */
-    r = q ? read_id(mixer, device_id, &did, &has_id) : FA_ERROR_INVALID_ARG;
+    r = q && !mixer->closing ? read_id(mixer, device_id, &did, &has_id) : FA_ERROR_INVALID_ARG;
     if (r != FA_OK) {
         fa_mutex_unlock(&mixer->lock);
+        fa_mixer_cue_leave(mixer);
         return r;
     }
-    cue_close(q);
-    q->id = did;
-    q->has_id = has_id;
-    r = cue_open(q, cue_mode_for(mixer->device->open_mode));
+    keep = q->out && !fa_load32(&q->lost) && (has_id != q->has_id || (has_id && memcmp(&did, &q->id, sizeof(did)) != 0));
+    if (!keep) {
+        old = cue_detach(q);
+        q->id = did;
+        q->has_id = has_id;
+        q->closed = 0;
+        q->lost_reported = 1;   /* a loss not told yet is this call's to mend */
+    }
+    q->opening_id = did;
+    q->opening = has_id;
+    mode = cue_mode_for(mixer->device->open_mode);   /* changed under cue_gate too */
     fa_mutex_unlock(&mixer->lock);
+    out_close(old);
+
+    r = out_open(q, &did, has_id, mode, &o);
+    if (r == FA_OK && keep) {   /* the bridge has one reader: the old headphones go first */
+        fa_mutex_lock(&mixer->lock);
+        old = cue_detach(q);
+        q->lost_reported = 1;
+        fa_mutex_unlock(&mixer->lock);
+        out_close(old);
+    }
+    if (r == FA_OK && (r = cue_ready(q, o)) != FA_OK) {
+        out_close(o);
+        keep = 0;
+    }
+    fa_mutex_lock(&mixer->lock);
+    q->opening = 0;
+    if (r == FA_OK || !keep || fa_load32(&q->lost)) {   /* else they stay the ones they were */
+        q->id = did;
+        q->has_id = has_id;
+        q->closed = 0;
+    }
+    if (r == FA_OK) cue_install(q, o);
+    fa_mutex_unlock(&mixer->lock);
+    fa_mixer_cue_leave(mixer);
     return r;
+}
+
+FA_API fa_result FA_CALL fa_mixer_close_cue_device(fa_mixer* mixer)
+{
+    fa_cue_dev* q;
+    fa_cue_out* old = NULL;
+    fa_result r;
+    if (!mixer) return FA_ERROR_INVALID_ARG;
+    fa_mixer_cue_enter(mixer);
+    fa_mutex_lock(&mixer->lock);
+    q = mixer->cue_dev;
+    if (q) {
+        old = cue_detach(q);
+        memset(&q->id, 0, sizeof(q->id));   /* no longer the headphones': the master may have it */
+        q->has_id = 0;
+        q->closed = 1;
+        /* As after a loss that was reported: silent, and no event. */
+        q->lost_reported = 1;
+        fa_store32(&q->lost, 1);
+    }
+    r = q ? FA_OK : FA_ERROR_INVALID_ARG;
+    fa_mutex_unlock(&mixer->lock);
+    out_close(old);
+    fa_mixer_cue_leave(mixer);
+    return r;
+}
+
+FA_API fa_result FA_CALL fa_mixer_is_cue_open(fa_mixer* mixer, int32_t* out_is_open)
+{
+    if (!mixer || !out_is_open) return FA_ERROR_INVALID_ARG;
+    fa_mutex_lock(&mixer->lock);
+    *out_is_open = mixer->cue_dev && mixer->cue_dev->out && !fa_load32(&mixer->cue_dev->lost);
+    fa_mutex_unlock(&mixer->lock);
+    return FA_OK;
 }
 
 int fa_mixer_cue_take_loss(struct fa_mixer* m)
@@ -290,9 +430,26 @@ int fa_mixer_cue_take_loss(struct fa_mixer* m)
     }
     if (q->lost_reported) return 0;
     q->lost_reported = 1;
-    /* Nothing can start them again on another output. */
-    if (fa_mixer_pinned(m)) cue_close(q);
+    /* Closed, so that nothing can start them again on another output: once the mixer lock is
+     * free (fa_mixer_cue_tidy). They are silent already. */
+    if (fa_mixer_pinned(m)) fa_store32(&m->cue_close_wanted, 1);
     return 1;
+}
+
+void fa_mixer_cue_tidy(struct fa_mixer* m)
+{
+    /* Whoever has the gate looks here after leaving it, so nothing is forgotten. */
+    while (fa_load32(&m->cue_close_wanted)) {
+        fa_cue_out* old = NULL;
+        if (!fa_mutex_trylock(&m->cue_gate)) return;
+        if (fa_exchange32(&m->cue_close_wanted, 0)) {
+            fa_mutex_lock(&m->lock);
+            if (m->cue_dev && fa_load32(&m->cue_dev->lost)) old = cue_detach(m->cue_dev);
+            fa_mutex_unlock(&m->lock);
+            out_close(old);
+        }
+        fa_mutex_unlock(&m->cue_gate);
+    }
 }
 
 void fa_mixer_cue_latency(struct fa_mixer* m, fa_time* cue, fa_time* alignment, int32_t* kind)
@@ -408,23 +565,9 @@ static void delay_run(fa_master_delay* d, fa_device* dev, float* x, uint32_t fra
     }
 }
 
-void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames, float mute0, float mute1)
+void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames)
 {
-    fa_cue_dev* q = m->cue_dev;
-    float mute = mute0;
-    uint32_t i;
-    /* The cue as channels 3-4 would carry it: the sends (silenced with the device's mute,
-     * gliding as the master did) and the master's share, before the master's delay. */
-    for (i = 0; i < frames; i++) {
-        const float* cs = m->cue + (size_t)i * 2;
-        const float* mm = master + (size_t)i * 2;
-        float audible;
-        if (mute != mute1) mute = fa_glide(mute, mute1, 1, dev->rate);
-        audible = 1.0f - mute;
-        q->cue[i * 2] = clip1(cs[0] * audible + m->cue_master[i] * mm[0]);
-        q->cue[i * 2 + 1] = clip1(cs[1] * audible + m->cue_master[i] * mm[1]);
-    }
-    fa_bridge_write(&q->br, q->cue, frames);
+    fa_bridge_write(&m->cue_dev->br, m->cue, frames);   /* as channels 3-4 would carry it, before the master's delay */
     align(m, dev);
     if (m->mdelay.buf) delay_run(&m->mdelay, dev, master, frames);
 }
@@ -435,8 +578,10 @@ void fa_mixer_test_cue_take_over(fa_mixer* m, uint32_t rate, uint32_t period, fa
 {
     fa_cue_dev* q = m->cue_dev;
     fa_mutex_lock(&m->lock);
-    fa_store32(&q->stopping, 1);
-    if (q->device_ok) ma_device_stop(&q->device);
+    if (q->out) {
+        fa_store32(&q->out->stopping, 1);
+        ma_device_stop(&q->out->device);
+    }
     q->test_owned = 1;   /* a latency mode switch leaves it alone */
     fa_store32(&q->rate, (int32_t)rate);
     fa_store32(&q->period, (int32_t)period);

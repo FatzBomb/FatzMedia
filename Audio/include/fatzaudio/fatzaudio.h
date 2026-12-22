@@ -216,6 +216,12 @@ FA_API void FA_CALL fa_engine_config_init(fa_engine_config* config);
 FA_API fa_result FA_CALL fa_engine_create(const fa_engine_config* config, fa_engine** out_engine);
 /* Close every stream and device of the engine before destroying it. */
 FA_API void FA_CALL fa_engine_destroy(fa_engine* engine);
+/* For automated tests only: devices that take their time, as Bluetooth headphones do. On an
+ * engine with FA_ENGINE_NULL_OUTPUT (else FA_ERROR_INVALID_ARG) every fa_device_move and
+ * fa_mixer_set_device from now on takes `output` longer, and every opening of a mixer's
+ * headphones (fa_mixer_set_cue_device, fa_mixer_create) `headphones`. A negative time takes as
+ * long and then fails with FA_ERROR_DEVICE. 0 (the default) is no delay. */
+FA_API fa_result FA_CALL fa_engine_simulate_open_time(fa_engine* engine, fa_time output, fa_time headphones);
 
 /* How busy the engine is, for a diagnostics panel: cheap enough to
  * call from a UI timer. Set struct_size (sizeof(fa_engine_stats)) first. */
@@ -2146,17 +2152,36 @@ FA_API fa_result FA_CALL fa_mixer_get_latency_mode(fa_mixer* mixer, fa_latency_m
  * FA_ERROR_DEVICE when it can't be opened: the output stays on the device it had, or stays
  * silent when that is gone (call it again); also when it opens but won't start, and is then
  * on the new device, silent. FA_ERROR_BUSY while fa_mixer_measure_latency runs.
- * fa_device_move on the mixer's device has the same checks. */
+ * fa_device_move on the mixer's device has the same checks.
+ * Opening a device can take seconds. Only this call waits for it: the other calls on the mixer
+ * and its decks, and the headphones, don't (but for fa_mixer_set_latency_mode and
+ * fa_mixer_measure_latency). */
 FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device_id);
 /* FA_CUE_DEVICE: opens other headphones (fa_device_info.id, NULL = the default output), or
- * the same again after FA_EVENT_CUE_LOST; the cue is silent meanwhile and is lined up
- * anew. A malformed id is FA_ERROR_INVALID_ARG and changes nothing; when the device won't
- * open the cue stays silent and the result is the open error.
+ * the same again after FA_EVENT_CUE_LOST; they are lined up anew. Other headphones than the
+ * open ones are opened first: those play on until then, and when the device won't open they
+ * stay (the result is the open error). The same ones again are closed first, and are then
+ * closed and silent when they won't open. A malformed id is FA_ERROR_INVALID_ARG and changes
+ * nothing.
+ * Opening headphones can take seconds (Bluetooth). Only this call waits for it, and what opens
+ * or closes the headphones too (fa_mixer_close_cue_device, fa_mixer_set_latency_mode,
+ * fa_mixer_destroy); every other call on the mixer and its decks, fa_mixer_set_device
+ * included, returns as always. Until they are open their device is not the master's to take
+ * (FA_MIXER_NO_FALLBACK).
  * FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE; on a
- * FA_MIXER_NO_FALLBACK mixer also for NULL, "" or the master's device (changing nothing). The headphones
+ * FA_MIXER_NO_FALLBACK mixer also for NULL, "" or the master's device (changing nothing;
+ * fa_mixer_close_cue_device is how to have none). The headphones
  * follow the latency mode (fa_mixer_set_latency_mode), with FA_LATENCY_LOW's period in
  * exclusive mode: they are reopened with the master. */
 FA_API fa_result FA_CALL fa_mixer_set_cue_device(fa_mixer* mixer, const char* device_id);
+/* FA_CUE_DEVICE: closes the headphones and forgets their device, which the master may then
+ * move to. The cue is silent, with no event and nothing changed for the master, until
+ * fa_mixer_set_cue_device opens headphones again; nothing else does. FA_OK also when there
+ * are none open; FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE. */
+FA_API fa_result FA_CALL fa_mixer_close_cue_device(fa_mixer* mixer);
+/* Whether headphones of FA_CUE_DEVICE are open: 0 also after a loss, told or not yet, and on a
+ * mixer made without them. While others are being opened, whether the ones before still are. */
+FA_API fa_result FA_CALL fa_mixer_is_cue_open(fa_mixer* mixer, int32_t* out_is_open);
 
 typedef enum fa_mix_param {
     FA_MIX_CROSSFADER = 0, /* 0 = side A only, 0.5 = the middle (default), 1 = side B only */
@@ -2169,9 +2194,10 @@ typedef enum fa_mix_param {
                               effect at once; not rampable */
 } fa_mix_param;
 
-/* Sets glide over 5 ms; ramps take the curve in `ramp` and start at `device_time` on
- * the device clock (0 = at once), as fa_stream_ramp_param does. Out-of-range values
- * are clamped.
+/* Sets glide over 5 ms (a deck's apply at once while it has no sound: a fader closed before
+ * the song starts lets nothing of it through); ramps take the curve in `ramp` and start
+ * at `device_time` on the device clock (0 = at once), as fa_stream_ramp_param does.
+ * Out-of-range values are clamped.
  * A mixer or deck ramp runs on the device clock, whatever is on the decks: it goes on while
  * a deck is empty, paused or loaded anew, and stands still only while the master output is
  * stopped or lost. A new ramp starts from the value the old one reached.
@@ -2272,6 +2298,12 @@ FA_API fa_result FA_CALL fa_deck_slip_return(fa_deck* deck);
  * Neither waits for a device that is being opened. */
 FA_API fa_result FA_CALL fa_deck_get_levels(fa_deck* deck, fa_time window, float* out_peak, float* out_rms,
                                             uint32_t channels);
+/* The headphones' meter: what the cue sends them, after FA_MIX_CUE_MIX and FA_MIX_CUE_GAIN (in
+ * stereo, also with FA_CUE_SPLIT), otherwise as fa_deck_get_levels. A deck's own meter is after
+ * its fader, so this one shows a deck that is in the headphones only. Zeros without
+ * headphones: none asked for, not open, closed or gone. */
+FA_API fa_result FA_CALL fa_mixer_get_cue_levels(fa_mixer* mixer, fa_time window, float* out_peak, float* out_rms,
+                                                 uint32_t channels);
 
 /* ---- Sync, beat loops and auto-mix ----
  *

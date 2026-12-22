@@ -183,6 +183,10 @@ public class DjMixerTests
             Assert.True(mixer.Output.IsStarted);
             Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<AudioException>(() => mixer.SetCueDevice(speakers)).ErrorCode);
             mixer.SetCueDevice(headphones);
+            mixer.CloseCueDevice();
+            mixer.CloseCueDevice();
+            Assert.Equal(0, mixer.GetCueLevels().Peak[0]);
+            mixer.SetCueDevice(headphones);
         }
     }
 
@@ -223,6 +227,40 @@ public class DjMixerTests
         Assert.Equal((1, 0), (output, cue));
         mixer.Raise(17, 0, 0);   // FA_EVENT_CUE_LOST
         Assert.Equal((1, 1), (output, cue));
+    }
+
+    [Fact]
+    public async Task HeadphonesThatTakeLongToOpen_KeepNoOtherCallWaiting()
+    {
+        // The native test times every call; here the binding holds nothing of its own around the open.
+        using var engine = CreateHeadless();
+        using var mixer = engine.CreateDjMixer(new DjMixerOptions { Cue = CueOutput.Device(null) });
+        Assert.True(mixer.IsCueOpen);
+        engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(-1));
+        using var started = new ManualResetEventSlim();
+        var headphones = new AudioDeviceInfo("02", "Headphones", DeviceKind.Playback, false, 48000, 2);
+        var open = Task.Run(() =>
+        {
+            started.Set();
+            mixer.SetCueDevice(headphones);
+        });
+        started.Wait();
+        await Task.Delay(100);
+        mixer.Decks[0].Gain = 0.5f;
+        mixer.MasterGain = 0.5f;
+        mixer.CueGain = 0.5f;
+        Assert.True(mixer.IsCueOpen);           // the ones before
+        Assert.False(open.IsCompleted);
+        var ex = await Assert.ThrowsAsync<AudioException>(() => open);
+        Assert.Equal(ErrorCode.Device, ex.ErrorCode);
+        Assert.True(mixer.IsCueOpen);
+        engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.Zero);
+        mixer.SetCueDevice(headphones);
+        Assert.True(mixer.IsCueOpen);
+        mixer.CloseCueDevice();
+        Assert.False(mixer.IsCueOpen);
+        mixer.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => mixer.IsCueOpen);
     }
 
     [Fact]

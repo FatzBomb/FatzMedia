@@ -115,7 +115,9 @@ mixer.CueLost += (_, _) => Console.WriteLine("headphones gone; call SetCueDevice
 - **Trim.** The latencies the system reports are not exact. `FA_MIX_CUE_TRIM_MS` (`CueTrim`, −250..250 ms) is added to the master's: raise it when the headphones sound early against the speakers, lower it when late. It takes effect at once and can't be ramped.
 - **Changes.** A change of alignment (a trim, a mic turned to monitored, other headphones) makes a short gap in the output it delays (5 ms fades on the master); changes under 5 ms in the headphones glide in.
 - **Mode.** The headphones open in the mixer's latency mode (low when it is exclusive, which a second device can't share) and move with `fa_mixer_set_latency_mode` (`fa_mixer_get_latency_mode`, `LatencyMode`).
-- **Lost headphones.** Headphones that go away go silent and raise `FA_EVENT_CUE_LOST` (`CueLost`) once; the master plays on untouched, keeping any delay. `fa_mixer_set_cue_device` (`SetCueDevice`) opens the same or other headphones (lined up anew). It is `FA_ERROR_INVALID_ARG` on a mixer made without `FA_CUE_DEVICE`.
+- **Lost headphones.** Headphones that go away go silent and raise `FA_EVENT_CUE_LOST` (`CueLost`) once; the master plays on untouched, keeping any delay. `fa_mixer_set_cue_device` (`SetCueDevice`) opens the same or other headphones (lined up anew). `fa_mixer_is_cue_open` (`IsCueOpen`) says whether any are open. It is `FA_ERROR_INVALID_ARG` on a mixer made without `FA_CUE_DEVICE`.
+- **No headphones any more.** `fa_mixer_close_cue_device` (`CloseCueDevice`) closes them without an event and forgets their device, which the master may then move to; the master plays on. Only `fa_mixer_set_cue_device` opens headphones again.
+- **What waits for a slow device.** Bluetooth headphones can take seconds to open. Only the call that opens them waits, so make it on a thread of its own, together with other calls that open or close the headphones: `fa_mixer_close_cue_device`, `fa_mixer_set_latency_mode` (`LatencyMode`) and `fa_mixer_destroy`. Every other call on the mixer, its decks and their streams returns as always, `fa_mixer_set_device` included, and the master plays on. Other headphones than the open ones are opened first: those play on until then, and stay when the new ones won't open. The same ones again are closed first. A master device that opens slowly (`fa_mixer_set_device`) keeps only that call, a latency mode change and a setup check (`fa_mixer_measure_latency`) waiting; the room is silent meanwhile. A latency mode change reopens everything, and adding a mic opens its input: other mixer calls wait for those two. `fa_engine_simulate_open_time` (`AudioEngine.SimulateOpenTime`) makes devices of the null output slow, for tests.
 - **Systems.** Windows, macOS, Linux and Android (where the system may route both outputs to one place). iOS is `FA_ERROR_NOT_IMPLEMENTED`: use `FA_CUE_SPLIT`.
 
 ### No fallback: the sound stays where it was put
@@ -201,7 +203,7 @@ Every parameter has a getter: `fa_mixer_get_param`, `fa_deck_get_param` and `fa_
 
 ## Rules
 
-- Sets glide over 5 ms; ramps take any curve and an optional start time on the device clock, like stream ramps ([ramps](ramps.md)). Out-of-range values are clamped. Side and cue switch at once and can't be ramped. The end of a ramp can be awaited: [volume moves](#volume-moves).
+- Sets glide over 5 ms, or apply at once on a deck that has no sound (a fader closed before the song starts lets nothing of it through); ramps take any curve and an optional start time on the device clock, like stream ramps ([ramps](ramps.md)). Out-of-range values are clamped. Side and cue switch at once and can't be ramped. The end of a ramp can be awaited: [volume moves](#volume-moves).
 - The isolator splits the deck at 250 Hz and 2.5 kHz with fourth-order Linkwitz-Riley crossovers, so with every band at 0 dB the bands add back to the original exactly in level (the phase turns gently around the crossovers, as on hardware isolators). It runs always, so moving a knob never clicks.
 - `fa_deck_load` attaches the stream to the mixer's device through the deck, from wherever it was, keeping its position. Loading over a stream that is playing and heard (fader up and the crossfader not closed on its side) is `FA_ERROR_BUSY` unless `FA_DECK_LOAD_FORCE` (`force: true`). Loading a stream that isn't playing also shortens its decode-ahead to 60 ms, so tempo and pitch moves are heard quickly.
 - A deck holds one stream. `fa_crossfade` or `fa_stream_set_next` from a deck's stream to a stream that isn't attached yet is `FA_ERROR_INVALID_ARG`: load the next song on the other deck and use the crossfader. A crossfade between the streams of two decks works.
@@ -248,20 +250,23 @@ await mixer.RampAsync(MixerParameter.MasterGain, 1f, TimeSpan.FromSeconds(2));
 | Meter | Reads |
 |---|---|
 | `fa_deck_get_levels` / `deck.GetLevels` | One deck after trim, EQ and fader, before the crossfader and the master gain. |
+| `fa_mixer_get_cue_levels` / `mixer.GetCueLevels` | What the headphones get, after the cue mix and gain. A deck with its fader down and its cue on shows here only. |
 | `fa_device_get_levels` on the mixer's device / `mixer.Output.GetLevels` | The master after the crossfader, the mics, the master gain and the limiter. |
 
-Both give the peak and the RMS of left and right over the last 50 ms (or a window of your own), linear with 1 = full scale, as heard now, and zero for silence. The first call starts the meter and reads silence. They are cheap enough to call for every frame of a user interface, and don't wait while the mixer opens a device. More in [levels](levels-spectrum.md).
+All give the peak and the RMS of left and right over the last 50 ms (or a window of your own), linear with 1 = full scale, as heard now, and zero for silence. The first call starts the meter and reads silence. They are cheap enough to call for every frame of a user interface, and don't wait while the mixer opens a device. More in [levels](levels-spectrum.md).
 
 ```c
 float peak[2], rms[2];
 fa_deck_get_levels(deck, 50000000, peak, rms, 2);
 fa_device_get_levels(device, 50000000, peak, rms, 2);   /* fa_mixer_get_device */
+fa_mixer_get_cue_levels(mixer, 50000000, peak, rms, 2); /* the headphones */
 ```
 
 ```csharp
 Span<float> peak = stackalloc float[2], rms = stackalloc float[2];
 deck.GetLevels(peak, rms);                             // no allocation
 mixer.Output.GetLevels(peak, rms);
+mixer.GetCueLevels(peak, rms);                         // the headphones
 ```
 
 ## Deck loops

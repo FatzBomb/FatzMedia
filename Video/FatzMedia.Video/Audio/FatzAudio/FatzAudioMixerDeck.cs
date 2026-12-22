@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using FatzMedia.Video.Core.Abstractions;
 using FatzMedia.Video.Core.Configuration;
 using Fa = global::FatzMedia.Audio;
@@ -40,9 +41,47 @@ public sealed class FatzAudioMixerDeck : IAudioEngineFactory
 
     /// <summary>
     /// Gets where the deck's fader is, 0 to 1: the player's volume, unless <see cref="FadeVolumeAsync"/> moved it. Follows a
-    /// running move.
+    /// running move. 0 while the deck is in the headphones only (<see cref="AudioMixerDeckRoute.CueOnly"/>).
     /// </summary>
     public double Volume => _host.Fader(Index).Volume;
+
+    /// <summary>
+    /// Gets where the deck is heard; <see cref="AudioMixerDeckRoute.Room"/> until <see cref="TrySetRoute"/>, and again after the
+    /// player on it is disposed or reset. It stays the same when a device is lost: a deck in the headphones only never opens to
+    /// the room by itself.
+    /// </summary>
+    public AudioMixerDeckRoute Route => _host.GetRoute(Index);
+
+    /// <summary>
+    /// Sends the deck to the room, to the headphones, or to both. The song plays on, or stays stopped, where it is.
+    /// </summary>
+    /// <remarks>
+    /// <para><see cref="AudioMixerDeckRoute.CueOnly"/> is for listening to a song before the room hears it. Choose it before
+    /// <c>Play</c>, with or without a song on the deck: from then on nothing of the deck reaches the room, also when the player's
+    /// volume is set or another song is loaded. The headphones hear it before the fader: at
+    /// <see cref="FatzAudioMixerHost.CueVolume"/>, with the player's fades, tempo and key, but not its volume.</para>
+    /// <para>To let the room hear it from the same place, choose <see cref="AudioMixerDeckRoute.Room"/>: the fader goes to the
+    /// player's volume at once, without a click. (After a <see cref="FadeVolumeAsync"/> it goes where that left it, also to 0,
+    /// until the volume is set or a song is loaded.) Or call <see cref="FadeVolumeAsync"/>, which brings it up from silence; the
+    /// deck then stays in the headphones too until <see cref="AudioMixerDeckRoute.Room"/> is chosen.</para>
+    /// </remarks>
+    /// <param name="route">Where the deck is to be heard.</param>
+    /// <param name="problem">Why it can't be heard in the headphones, as a sentence to show; <see langword="null"/> on success.
+    /// The deck then stays where it was, so don't start a song that only the headphones should hear.</param>
+    /// <returns>Whether the deck is heard there. Always true for <see cref="AudioMixerDeckRoute.Room"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An unknown <paramref name="route"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <example>
+    /// <code>
+    /// if (mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out string? problem))
+    ///     await right.PlayAsync();                                  // in the headphones only
+    /// else
+    ///     ShowWarning(problem);
+    /// // ...
+    /// mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out _);  // now the room hears it, from the same place
+    /// </code>
+    /// </example>
+    public bool TrySetRoute(AudioMixerDeckRoute route, [NotNullWhen(false)] out string? problem) => _host.TrySetRoute(Index, route, out problem);
 
     /// <summary>
     /// Reads the deck's live levels for a level meter: after normalization, fades and the fader, before the master volume and
@@ -70,6 +109,8 @@ public sealed class FatzAudioMixerDeck : IAudioEngineFactory
     /// was. The next song that is loaded, or a new value of that volume, puts the fader back and ends a move that still runs, so
     /// a deck is never left silent for the next song. To fade a song and keep the volume, use
     /// <see cref="PlayerCore.FadeOutAsync"/> and <see cref="PlayerCore.FadeInAsync"/>.</para>
+    /// <para>A deck in the headphones only (<see cref="AudioMixerDeckRoute.CueOnly"/>) opens to the room with it and moves up
+    /// from silence; its route is then <see cref="AudioMixerDeckRoute.RoomAndCue"/>. A move to 0 leaves it closed.</para>
     /// <para>While the room's output is lost the move stands still with the songs, and goes on once it is opened again.</para>
     /// </remarks>
     /// <param name="volume">The volume to move to, 0 to 1.</param>
@@ -115,16 +156,17 @@ public sealed class FatzAudioMixerDeck : IAudioEngineFactory
 
 /// <summary>
 /// One player's hold on a deck, shared by its file engine and its push outputs (video audio, soundtracks), of which one
-/// plays at a time. Disposing it leaves the deck empty with its fader up.
+/// plays at a time. Disposing it leaves the deck empty with its fader up, heard in the room only.
 /// </summary>
 sealed class MixerDeckLease : IDisposable
 {
     readonly FatzAudioMixerHost _host;
     readonly Fa.DjMixer _mixer;
-    // Guards what is on the deck: the player's engines may load it from different threads.
-    readonly Lock _loadGate = new();
+    // Guards the deck: the player's engines may load it and set its volume from different threads, and what comes from them
+    // after Dispose must not reach the next player's song.
+    readonly Lock _deckGate = new();
     readonly MixerFader _fader;
-    int _disposed;
+    bool _disposed;
     volatile bool _mixerClosed;
 
     internal MixerDeckLease(FatzAudioMixerHost host, Fa.AudioEngine engine, Fa.DjMixer mixer, MixerFader fader, int index, NormalizationOptions normalization)
@@ -159,15 +201,25 @@ sealed class MixerDeckLease : IDisposable
     internal bool Normalize { get; set; } = true;
 
     /// <summary>Puts a stream on the deck, in place of the one there; nothing when it is on it already.</summary>
-    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <exception cref="ObjectDisposedException">The player gave the deck back, or the mixer was disposed.</exception>
     public void Load(Fa.AudioStream stream)
     {
-        lock (_loadGate)
+        lock (_deckGate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Deck.Load(stream, force: true);
+        }
     }
 
-    /// <summary>The player's volume: the deck's fader.</summary>
-    public void SetVolume(float volume, TimeSpan ramp) => _fader.Set(volume, ramp);
+    /// <summary>The player's volume: the deck's fader. Nothing once the player gave the deck back.</summary>
+    public void SetVolume(float volume, TimeSpan ramp)
+    {
+        lock (_deckGate)
+        {
+            if (!_disposed)
+                _fader.Set(volume, ramp);
+        }
+    }
 
     public void SetNormalize(bool on) => _host.SetNormalize(this, on);
 
@@ -179,18 +231,22 @@ sealed class MixerDeckLease : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return;
+        lock (_deckGate)
+        {
+            if (_disposed)
+                return;
 
-        try
-        {
-            lock (_loadGate)
+            _disposed = true;
+            try
+            {
                 Deck.Unload(force: true);
-            _fader.Set(1);
-        }
-        catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
-        {
-            // The mixer went first and emptied its decks.
+                _fader.Set(1);
+                _host.ResetRoute(Index);
+            }
+            catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+            {
+                // The mixer went first and emptied its decks.
+            }
         }
 
         _host.Release(this);

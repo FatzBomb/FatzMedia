@@ -14,15 +14,45 @@ sealed class MixerFader(Func<float> read, Action<float> set, Func<float, TimeSpa
     // Held during the short native calls that change this volume, so a move's end can't hit the one that followed it.
     readonly Lock _gate = new();
     double _volume = 1;
+    // Down whatever volume is set (a deck in the headphones only): _volume is where it goes when it opens.
+    bool _closed;
     TaskCompletionSource<bool>? _move;
 
-    /// <summary>The volume as it was set or moved to; while a move runs, where it is.</summary>
+    /// <summary>The volume as it was set or moved to; while a move runs, where it is. 0 while closed.</summary>
     public double Volume
     {
         get
         {
             lock (_gate)
-                return _move is null ? _volume : ReadLocked();
+                return _closed ? 0 : _move is null ? _volume : ReadLocked();
+        }
+    }
+
+    /// <summary>
+    /// Whether the fader is held down. Closing ends a running move; from then on <see cref="Set"/> only notes the volume, and
+    /// only opening it, or <see cref="MoveAsync"/>, lets sound through.
+    /// </summary>
+    public bool IsClosed
+    {
+        get
+        {
+            lock (_gate)
+                return _closed;
+        }
+
+        set
+        {
+            lock (_gate)
+            {
+                if (_closed == value)
+                    return;
+
+                if (value && _move is not null)
+                    _volume = ReadLocked();
+                set(value ? 0 : (float)_volume);
+                _closed = value;
+                EndLocked();
+            }
         }
     }
 
@@ -32,6 +62,12 @@ sealed class MixerFader(Func<float> read, Action<float> set, Func<float, TimeSpa
         volume = Clamp(volume);
         lock (_gate)
         {
+            if (_closed)
+            {
+                _volume = volume;
+                return;
+            }
+
             if (duration > TimeSpan.Zero)
                 _ = ramp((float)volume, duration, Fa.Curve.Linear);
             else
@@ -41,7 +77,10 @@ sealed class MixerFader(Func<float> read, Action<float> set, Func<float, TimeSpa
         }
     }
 
-    /// <summary>Moves the volume; false when cancelled (it then stays where it is) or taken over.</summary>
+    /// <summary>
+    /// Moves the volume; false when cancelled (it then stays where it is) or taken over. A closed fader opens with it and moves
+    /// up from 0; a move to 0 leaves it closed.
+    /// </summary>
     public Task<bool> MoveAsync(double volume, TimeSpan duration, AudioVolumeCurve curve, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(duration, TimeSpan.Zero);
@@ -56,18 +95,31 @@ sealed class MixerFader(Func<float> read, Action<float> set, Func<float, TimeSpa
         if (cancellationToken.IsCancellationRequested)
             return Task.FromResult(false);
 
+        volume = Clamp(volume);
         if (duration == TimeSpan.Zero)
         {
-            Set(volume);
+            lock (_gate)
+            {
+                Set(volume);
+                if (volume > 0)
+                    IsClosed = false;
+            }
+
             return Task.FromResult(true);
         }
 
-        volume = Clamp(volume);
         var move = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<bool> native;
         lock (_gate)
         {
+            if (_closed && volume == 0)
+            {
+                _volume = 0;
+                return Task.FromResult(true);
+            }
+
             native = ramp((float)volume, duration, shape);
+            _closed = false;
             EndLocked();
             _move = move;
             _volume = volume;

@@ -60,6 +60,18 @@ public sealed partial class AudioEngine : IDisposable
         { Underruns = st.Underruns, WorkerLatePeak = TimeSpan.FromMilliseconds(st.WorkerLatePeak) };
     }
 
+    /// <summary>
+    /// For automated tests only: devices that take their time to open, as Bluetooth headphones do. Applies from now on to every
+    /// move of an output (<see cref="DjMixer.SetOutputDevice"/>) and to every opening of a mixer's headphones
+    /// (<see cref="DjMixer.SetCueDevice"/>).
+    /// </summary>
+    /// <param name="output">How much longer a move of an output takes; negative = as long, and then it fails. Zero is no delay.</param>
+    /// <param name="headphones">The same for headphones.</param>
+    /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> on an engine without <see cref="AudioEngineOptions.NullOutput"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The engine was disposed.</exception>
+    public void SimulateOpenTime(TimeSpan output, TimeSpan headphones) =>
+        AudioException.ThrowIfFailed(NativeMethods.fa_engine_simulate_open_time(Handle, output.Ticks * 100, headphones.Ticks * 100));
+
     /// <summary>Creates an engine.</summary>
     /// <param name="options">Optional configuration; null uses the defaults.</param>
     /// <returns>A new engine that must be disposed.</returns>
