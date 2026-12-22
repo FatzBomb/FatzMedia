@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using FatzMedia.Video.Audio;
+using FatzMedia.Video.Core.Abstractions;
 using FatzMedia.Video.Core.Audio;
 using FatzMedia.Video.Core.Configuration;
 using Fa = global::FatzMedia.Audio;
@@ -59,9 +60,9 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
     }
 
     [NativeAudioTheory]
-    [InlineData(null, null)]   // both the system default
+    [InlineData(null, "01")]   // the system default is it
     [InlineData("01", "01")]
-    [InlineData("01", null)]
+    [InlineData("01", "speakers 01")]
     public void HeadphonesOnTheRoomsDevice_TheRoomPlaysWithoutThem(string? room, string? cue)
     {
         using var host = Create(Second(room, cue));
@@ -433,7 +434,116 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
             player.Dispose();
             Assert.False(deck.IsInUse);
             Assert.Null(host.Mixer.Decks[0].Stream);
-            Assert.Equal(1, host.Mixer.Decks[0].Gain);
+            WaitForGain(host, 1);
+        }
+    }
+
+    [NativeAudioFact]
+    public void ANewPlayerOnAFreedDeck_FindsNothingOfTheOneBefore_AndIsHeardAtItsOwnVolumeFromTheStart()
+    {
+        using var host = Create(Second("01", "02"));
+        var (deck, native) = (host.Decks[0], host.Mixer.Decks[0]);
+        for (var i = 0; i < 6; i++)
+        {
+            var old = Play(host, 0);
+            old.Normalize = false;
+            old.SetTempo(20);
+            old.SetPitch(3);
+            Assert.True(((IAudioFilterHost)old).SetEqualizer(AudioEqualizerSettings.CreateGraphic10Band(-12, -12, -12, -12, -12, -12, -12, -12, -12, -12)));
+            Assert.True(((IAudioKaraokeHost)old).SetKaraoke(new AudioKaraokeSettings { Balance = -1 }));
+            Assert.True(deck.TrySetRoute(i % 2 == 0 ? AudioMixerDeckRoute.CueOnly : AudioMixerDeckRoute.RoomAndCue, out var problem), problem);
+            ((IAudioVolumeSlide)old).SlideVolume(0.1, TimeSpan.FromMinutes(10)); // still running when it goes
+            old.Dispose();
+
+            using var player = (FatzAudioEngine)deck.Create(new MediaPlayerConfiguration());
+            Assert.Equal(AudioMixerDeckRoute.Room, deck.Route);
+            Assert.Equal(1, deck.Volume);
+            WaitForGain(host, 1);
+            WaitFor(() => !native.Cue, "The deck is still in the headphones.");
+            Assert.Equal((0f, 0f, 0f, 0f), (native.TrimDb, native.Eq.Low, native.Eq.Mid, native.Eq.High));
+
+            player.Normalize = false;
+            Assert.True(player.Open(FatzAudioTestMedia.WriteWav(_root, "next.wav", new FatzAudioTestMedia.Section(30))));
+            var stream = native.Stream!;
+            Assert.Equal((0f, 1f, 0f, 1f), (stream.Pan, stream.Tempo, stream.Pitch, stream.Volume));
+            player.SetVolume(0.4);
+            WaitForGain(host, 0.4f);                     // before its first sound
+            WaitFor(() => DeckPeak(host, 0) == 0, "The old song is still heard.");
+            Assert.True(player.Play());
+            float left = 0, right = 0;
+            WaitFor(
+                () =>
+                {
+                    Assert.True(deck.TryGetLevels(out var levels));
+                    (left, right) = (levels.PeakLeft, levels.PeakRight);
+                    Assert.True(Math.Max(left, right) < 0.25f, $"Too loud: {left}, {right}.");
+                    return Near(left, 0.2f) && Near(right, 0.2f); // a sine of 0.5 (its first moment, resampled, peaks at 0.587), flat and centered
+                },
+                "The new song is not at its own volume.");
+        }
+    }
+
+    [NativeAudioFact]
+    public void ADisposedPlayersPushOutput_CannotTouchTheDeckOfTheNext()
+    {
+        using var host = Create(new FatzAudioMixerOptions());
+        var native = host.Mixer.Decks[0];
+        var old = (FatzAudioEngine)host.Decks[0].Create(new MediaPlayerConfiguration());
+        using var late = ((IPushAudioOutputSource)old).CreatePushAudioOutput();
+        old.Dispose();
+        late.SetVolume(0.25);
+        Assert.Equal(1, host.Decks[0].Volume);           // free
+
+        using var player = Play(host, 0);
+        var song = native.Stream;
+        player.SetVolume(0.5);
+        late.SetVolume(0.25);
+        late.SlideVolume(0, TimeSpan.FromMinutes(10));
+        Assert.Equal(0.5, host.Decks[0].Volume);
+        WaitForGain(host, 0.5f);
+        Assert.False(late.Create(48000, 2, sourcePath: null));
+        Assert.Same(song, native.Stream);
+        Assert.Equal(0.5, host.Decks[0].Volume);
+    }
+
+    [NativeAudioFact]
+    public void ASongThatOpensWhileItsPlayerIsDisposed_IsNotPutOnTheDeckOfTheNext()
+    {
+        using var host = Create(new FatzAudioMixerOptions());
+        var path = FatzAudioTestMedia.WriteWav(_root, "slow.wav", new FatzAudioTestMedia.Section(2));
+        var old = (FatzAudioEngine)host.Decks[0].Create(new MediaPlayerConfiguration { SilenceTrim = new SilenceTrimOptions { Enabled = true } });
+        FatzAudioEngine? player = null;
+        Fa.AudioStream? song = null;
+
+        // Its silence was looked for, the deck comes next: here the player goes and another one takes the deck.
+        void Meanwhile(MediaDiagnosticInfo info)
+        {
+            if (player is not null || info.SourcePath != path || !info.Message.StartsWith("Silence detection complete", StringComparison.Ordinal))
+                return;
+
+            old.Dispose();
+            player = Play(host, 0);
+            player.SetVolume(0.5);
+            song = host.Mixer.Decks[0].Stream;
+        }
+
+        DiagnosticRouter.DiagnosticOccurred += Meanwhile;
+        try
+        {
+            Assert.False(old.Open(path));
+        }
+        finally
+        {
+            DiagnosticRouter.DiagnosticOccurred -= Meanwhile;
+        }
+
+        using (player)
+        {
+            Assert.NotNull(song);
+            Assert.Same(song, host.Mixer.Decks[0].Stream);
+            Assert.Equal(0.5, host.Decks[0].Volume);
+            Assert.NotEqual(AudioEngineState.Playing, old.State);
+            Assert.Equal(AudioEngineState.Playing, player!.State);
         }
     }
 
@@ -513,6 +623,10 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
         WaitFor(() => (found = _events.LastOrDefault(e => e.Output == output && e.Change == change)) is not null, $"No {change} event for {output}.");
         return found!;
     }
+
+    /// <summary>FatzAudio reports a set volume once the block of sound that takes it over is done, up to then the one before.</summary>
+    static void WaitForGain(FatzAudioMixerHost host, float gain) =>
+        WaitFor(() => host.Mixer.Decks[0].Gain == gain, $"The deck's fader did not get to {gain}.");
 
     static void WaitForSound(FatzAudioMixerHost host) => WaitFor(() => host.Mixer.Output.GetLevels().Peak[0] > 0.05f, "The room has no sound.");
 

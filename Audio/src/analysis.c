@@ -25,11 +25,12 @@
  * callbacks clear of what the next ones write (view_open). */
 static uint32_t tap_frames(fa_device* dev, uint32_t seconds)
 {
-    uint32_t rate = dev ? dev->rate : 48000, frames = 65536, cb = 0;
+    uint32_t rate = dev ? dev->rate : 48000, frames = 65536, cb = 0, prev;
     int64_t need = (int64_t)rate * seconds, latency = 0;
     if (dev) {
         cb = (uint32_t)fa_load32(&dev->period_frames);
-        if (dev->cb_prev_frames > cb) cb = dev->cb_prev_frames;   /* the callbacks seen, if bigger */
+        prev = (uint32_t)fa_load32(&dev->cb_prev_frames);
+        if (prev > cb) cb = prev;   /* the callbacks seen, if bigger */
         latency = (int64_t)((double)fa_load64(&dev->latency_ns) * rate / 1e9 + 0.5) + dev->align_max;
     }
     need += latency + 3 * (int64_t)cb + 1024;
@@ -140,7 +141,7 @@ typedef struct tap_view {
 static int view_open(tap_view* v, fa_tap* t, fa_device* dev, int64_t speaker, fa_time window, int64_t frames)
 {
     int64_t end = fa_load64(&t->end), start = fa_load64(&t->start);
-    int64_t guard = 2 * (int64_t)dev->cb_prev_frames + 1024;   /* the next callbacks write this far past `end` */
+    int64_t guard = 2 * (int64_t)fa_load32(&dev->cb_prev_frames) + 1024;   /* the next callbacks write this far past `end` */
     int64_t n = window > 0 ? (int64_t)((double)window * dev->rate / 1e9) : frames;
     int64_t max_n = (int64_t)t->frames - (end > speaker ? end - speaker : 0) - guard;
     if (n < 1) n = 1;
@@ -168,7 +169,7 @@ static void view_frame(const tap_view* v, int64_t f, float* l, float* r)
 static int device_live(fa_device* dev)
 {
     int64_t last = fa_load64(&dev->cb_time);
-    int64_t period_ns = (int64_t)((double)dev->cb_prev_frames * 1e9 / (dev->rate ? dev->rate : 48000));
+    int64_t period_ns = (int64_t)((double)fa_load32(&dev->cb_prev_frames) * 1e9 / (dev->rate ? dev->rate : 48000));
     return last != 0 && fa_monotonic_ns() - last < 250000000 + 3 * period_ns;
 }
 

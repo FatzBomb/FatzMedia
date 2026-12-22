@@ -16,6 +16,19 @@ public enum AudioMixerCueMode
     SecondDevice = 3,
 }
 
+/// <summary>Where a <see cref="FatzAudioMixerDeck"/> is heard.</summary>
+public enum AudioMixerDeckRoute
+{
+    /// <summary>In the room only, at the deck's volume.</summary>
+    Room = 0,
+
+    /// <summary>In the room at the deck's volume, and in the headphones, whatever that volume is.</summary>
+    RoomAndCue = 1,
+
+    /// <summary>In the headphones only: the deck's fader is held down, whatever volume the player sets.</summary>
+    CueOnly = 2,
+}
+
 /// <summary>How small the output buffers of a <see cref="FatzAudioMixerHost"/> are.</summary>
 public enum AudioMixerLatencyMode
 {
@@ -46,7 +59,8 @@ public sealed class FatzAudioMixerOptions
     /// <summary>
     /// Gets the headphones of <see cref="AudioMixerCueMode.SecondDevice"/>, named as <see cref="OutputDeviceId"/> is. When
     /// they are missing, or are the room's own device, the mixer opens without them
-    /// (<see cref="FatzAudioMixerHost.CueProblem"/>).
+    /// (<see cref="FatzAudioMixerHost.CueProblem"/>). <see langword="null"/> is no headphones, never the system default:
+    /// <see cref="FatzAudioMixerHost.TrySetCueDevice"/> opens some later.
     /// </summary>
     public string? CueDeviceId { get; init; }
 
@@ -58,6 +72,12 @@ public sealed class FatzAudioMixerOptions
     /// <c>Normalization</c> of the configuration of a player on a deck.
     /// </summary>
     public NormalizationOptions Normalization { get; init; }
+
+    /// <summary>
+    /// For automated tests: made-up devices that make no sound, in place of the system's. <see langword="null"/>, the
+    /// default, is the real ones.
+    /// </summary>
+    public SimulatedAudioDevices? SimulatedDevices { get; init; }
 }
 
 /// <summary>One of the two outputs of a <see cref="FatzAudioMixerHost"/>.</summary>

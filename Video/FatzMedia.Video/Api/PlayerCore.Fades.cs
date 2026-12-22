@@ -82,10 +82,19 @@ public partial class PlayerCore
         if (mutedLead > TimeSpan.Zero)
             await Task.Delay(mutedLead).ConfigureAwait(false);
 
-        var transitioned = await EnqueueControlOperation(() =>
-            stillValid is not null && !stillValid()
-                ? Task.FromResult(false)
-                : TransitionToPreparedNextCoreAsync(expectedGeneration, isAutomatic, fade)).ConfigureAwait(false);
+        // The incoming fade starts in the same control operation, before anything queued behind it can stop the media: on a
+        // stopped song of a mixer deck the fade would wait for the next Play, and this task with it.
+        Task<bool>? fadeIn = null;
+        var transitioned = await EnqueueControlOperation(async () =>
+        {
+            if (stillValid is not null && !stillValid())
+                return false;
+
+            var loaded = await TransitionToPreparedNextCoreAsync(expectedGeneration, isAutomatic, fade).ConfigureAwait(false);
+            if (loaded && _mediaEngine.Audio is IAudioFadeGainTarget incoming)
+                fadeIn = _fadeRunner.RunAsync(incoming, fade.Incoming, fade.Duration, fade.Incoming.AudibleStart, CancellationToken.None);
+            return loaded;
+        }).ConfigureAwait(false);
 
         if (!transitioned)
         {
@@ -95,8 +104,8 @@ public partial class PlayerCore
             return false;
         }
 
-        if (_mediaEngine.Audio is IAudioFadeGainTarget incoming)
-            _ = await _fadeRunner.RunAsync(incoming, fade.Incoming, fade.Duration, fade.Incoming.AudibleStart, CancellationToken.None).ConfigureAwait(false);
+        if (fadeIn is not null)
+            _ = await fadeIn.ConfigureAwait(false);
 
         return true;
     }

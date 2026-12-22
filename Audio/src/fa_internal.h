@@ -1195,6 +1195,7 @@ struct fa_engine {
     char* temp_folder;           /* config.temp_directory + "/fatzaudio-tmp", NULL = none */
     ma_context context;
     ma_mutex lock;               /* guards device enumeration scratch (ma_context device lists) */
+    fa_atomic64 sim_output_open, sim_cue_open;   /* fa_engine_simulate_open_time (ns) */
 
     fa_mutex list_lock;          /* streams, devices, graveyard, pending events */
     fa_cond work_cond;           /* wakes decode workers */
@@ -1297,7 +1298,7 @@ struct fa_device {
     fa_atomic64 cb_slew, cb_slew_from, cb_slew_ns;   /* the step left to glide over (publish_callback_time) */
     uintptr_t null_thread;       /* audio thread: the null output's thread that was raised (data_callback) */
     int64_t cb_prev_time;        /* audio thread: smoothing state */
-    uint32_t cb_prev_frames;
+    fa_atomic32 cb_prev_frames;  /* frames of the last callback; the meters read it too */
     fa_atomic64 epoch;           /* odd while the audio callback runs */
     /* Callback load (fa_engine_get_stats), in percent of the audio each callback made:
      * written by the audio callback, read by any thread. */
@@ -1327,6 +1328,7 @@ struct fa_device {
     fa_atomic32 changed;         /* 1 + value of the FA_EVENT_DEVICE_CHANGED the next callback raises */
     fa_atomic64 latency_ns;      /* output latency of `device`, readable without life_lock */
     fa_atomic32 period_frames;   /* its period (frames per callback, about), the same */
+    fa_atomic32 channels;        /* its channels, the same; while a move runs, those of the device before */
     int64_t retry_at;            /* event thread: when to try reopening again */
     /* FA_DEVICE_NO_FALLBACK: the output never goes to another device. When its device goes
      * away (or the backend moves it), `gone` is 1: the callback writes silence at once and
@@ -1897,6 +1899,8 @@ fa_result fa_device_move_to(fa_device* device, const ma_device_id* id, int has_i
  * there), with the mode the device is about to open in; if that mode fails, it runs again
  * with the old one, the device goes back to it and the result is FA_ERROR_DEVICE.
  * A FA_DEVICE_NO_FALLBACK device that is gone only gets the mode, for when it is moved. */
+/* What fa_engine_simulate_open_time asked for: waits, and FA_ERROR_DEVICE when the open is to fail. */
+fa_result fa_simulated_open(fa_atomic64* time);
 fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*between)(void*, fa_latency_mode), void* user);
 
 /* ---- DJ mixer (mixer.c) -------------------------------------------------- */

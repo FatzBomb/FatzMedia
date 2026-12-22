@@ -146,7 +146,7 @@ static void publish_callback_time(fa_device* dev, int64_t frame, uint32_t frames
 {
     int64_t t = now_ns, slew = slew_bits(0.0), slew_ns = dev->rate ? (int64_t)((double)frames * 1e9 / (double)dev->rate) : 0;
     if (dev->cb_prev_time && dev->rate) {
-        int64_t expected = dev->cb_prev_time + (int64_t)((double)dev->cb_prev_frames * 1e9 / (double)dev->rate);
+        int64_t expected = dev->cb_prev_time + (int64_t)((double)fa_load32(&dev->cb_prev_frames) * 1e9 / (double)dev->rate);
         int64_t err = now_ns - expected;
         if (err > -20000000 && err < 20000000) {
             /* Only this thread writes these, so it reads them without the seqlock. */
@@ -181,7 +181,7 @@ static void render_block(fa_device* dev, float* out, uint32_t frames, int64_t no
     struct fa_mixer* mixer = (struct fa_mixer*)fa_load_ptr(&dev->mixer);
     uint32_t i;
     publish_callback_time(dev, fa_load64(&dev->clock), frames, now_ns);
-    dev->cb_prev_frames = frames;
+    fa_store32(&dev->cb_prev_frames, (int32_t)frames);
     dev->xf_busy = !fa_mutex_trylock(&dev->xf_lock);   /* never waits */
     memset(out, 0, (size_t)frames * FA_DEVICE_CHANNELS * sizeof(float));
     fa_buses_begin(dev);
@@ -313,6 +313,7 @@ static void store_latency(fa_device* d)
                (int64_t)((double)d->device.playback.internalPeriodSizeInFrames *
                          (double)d->device.playback.internalPeriods * 1e9 / (double)rate));
     fa_store32(&d->period_frames, (int32_t)d->device.playback.internalPeriodSizeInFrames);
+    fa_store32(&d->channels, (int32_t)d->device.playback.channels);
 }
 
 /* miniaudio's thread (or the audio thread): only flags here, the event thread acts. */
@@ -452,6 +453,7 @@ static void close_gone_locked(fa_device* d)
         fa_store32(&d->reopening, 0);
     }
     fa_store32(&d->gone, 2);
+    fa_store32(&d->channels, 0);
     if (fa_load_ptr(&d->mixer)) {   /* a FA_MIXER_NO_FALLBACK mixer tells the app too, decks or not */
         fa_store32(&d->gone_report, 1);
         fa_store32(&d->mixer_events, 1);
@@ -465,6 +467,21 @@ static void close_gone_locked(fa_device* d)
         for (i = 0; i < list->count; i++)
             fa_audio_post_event(d, list->items[i], FA_EVENT_DEVICE_CHANGED, fa_stream_position_now(list->items[i]), 2);
     fa_mutex_unlock(&d->lock);
+}
+
+FA_API fa_result FA_CALL fa_engine_simulate_open_time(fa_engine* engine, fa_time output, fa_time headphones)
+{
+    if (!engine || !(engine->config.flags & FA_ENGINE_NULL_OUTPUT)) return FA_ERROR_INVALID_ARG;
+    fa_store64(&engine->sim_output_open, output);
+    fa_store64(&engine->sim_cue_open, headphones);
+    return FA_OK;
+}
+
+fa_result fa_simulated_open(fa_atomic64* time)
+{
+    int64_t t = fa_load64(time), end = fa_monotonic_ns() + (t < 0 ? -t : t);
+    while (t != 0 && fa_monotonic_ns() < end) fa_sleep_ms(1);
+    return t < 0 ? FA_ERROR_DEVICE : FA_OK;
 }
 
 fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*between)(void*, fa_latency_mode), void* user)
@@ -568,7 +585,8 @@ fa_result fa_device_move_to(fa_device* device, const ma_device_id* to, int has_i
     }
     /* The same mix rate, so the streams keep their chains, positions and clock. */
     cfg = device_config(device, has_id ? &id : NULL, device->rate);
-    ok = ma_device_init(&device->engine->context, &cfg, &device->device) == MA_SUCCESS;
+    ok = fa_simulated_open(&device->engine->sim_output_open) == FA_OK &&
+         ma_device_init(&device->engine->context, &cfg, &device->device) == MA_SUCCESS;
     if (ok) {
         device->open_id = id;
         device->open_has_id = has_id;
