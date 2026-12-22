@@ -511,6 +511,7 @@ FA_API void FA_CALL fa_mic_remove(fa_mic* mic)
 fa_result fa_mixer_check_begin(struct fa_mixer* m, struct fa_mic* mic)
 {
     fa_result r = FA_OK;
+    fa_mixer_move_enter(m);   /* not while the master moves */
     fa_mutex_lock(&m->lock);
     if (fa_load32(&m->checking)) r = FA_ERROR_BUSY;
     else if (fa_load_ptr(&m->mics[mic->index]) != mic) r = FA_ERROR_INVALID_ARG;   /* removed */
@@ -521,6 +522,7 @@ fa_result fa_mixer_check_begin(struct fa_mixer* m, struct fa_mic* mic)
         mic->cap->users++;   /* its input stays open while the check reads it */
     }
     fa_mutex_unlock(&m->lock);
+    fa_mixer_move_leave(m);
     return r;
 }
 
@@ -777,6 +779,7 @@ void fa_mixer_service(struct fa_mixer* m)
         n++;
     }
     fa_mutex_unlock(&m->lock);
+    fa_mixer_cue_tidy(m);
     deliver(m, ev, n);
     do {   /* the tagged ramps that are over */
         n = 0;

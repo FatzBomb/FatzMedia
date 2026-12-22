@@ -124,6 +124,19 @@ struct fa_mixer {
     uint32_t cue_channel;
     uint32_t flags;              /* FA_MIXER_* */
     struct fa_cue_dev* cue_dev;  /* FA_CUE_DEVICE */
+    /* Opening a device takes as long as the system likes (Bluetooth: seconds), so it happens
+     * under these gates and never under `lock`, which every deck and mixer call takes. Taken
+     * in this order, before `lock`: move_gate, cue_gate. A latency mode switch takes both and,
+     * since it reopens everything, `lock` too. The counters are the calls in or before a gate:
+     * fa_mixer_destroy waits for them. */
+    fa_mutex move_gate;          /* the master moves, switches mode, or is about to be checked */
+    fa_mutex cue_gate;           /* the headphones open or close */
+    fa_atomic32 move_calls, cue_calls;
+    fa_atomic32 cue_close_wanted; /* lost FA_MIXER_NO_FALLBACK headphones to close (fa_mixer_cue_tidy) */
+    ma_device_id master_id;      /* the device the master is on, when master_has_id (lock) */
+    int master_has_id;
+    ma_device_id move_id;        /* the device it is moving to, while `moving` (lock) */
+    int moving;
     fa_master_delay mdelay;      /* FA_CUE_DEVICE: the master's alignment (audio thread) */
     fa_atomic32 cue_trim;        /* FA_MIX_CUE_TRIM_MS, float bits */
     fa_atomic64 align_ns;        /* published by the audio thread: fa_mixer_latency.cue_alignment */
@@ -289,17 +302,26 @@ typedef struct fa_capture {
 /* ---- the second-device cue (cue.c) -------------------------------------------------
  * The master callback lays the cue out into a bridge; the headphones' callback reads it.
  * Made once with the mixer (FA_CUE_DEVICE) and kept: only the device opens and closes. */
+/* Headphones as opened: made and closed under cue_gate, heard while `live`. */
+typedef struct fa_cue_out {
+    ma_device device;
+    struct fa_cue_dev* cue;
+    fa_atomic32 live;            /* the headphones of the mixer: its callback reads the cue (silence before) */
+    fa_atomic32 stopping;        /* closing it: not a loss */
+    fa_atomic32 lost;            /* it stopped by itself, live or not yet */
+} fa_cue_out;
+
 typedef struct fa_cue_dev {
     struct fa_mixer* mixer;
-    ma_device device;
-    int device_ok;               /* mixer lock */
+    fa_cue_out* out;             /* the open headphones, or NULL; changed under cue_gate and the mixer lock */
     int test_owned;              /* fa_mixer_test_cue_take_over: the test reads it */
     int lost_reported;           /* FA_EVENT_CUE_LOST raised (mixer lock) */
     ma_device_id id;             /* the headphones asked for, when has_id (else the default output); mixer lock */
     int has_id;
+    ma_device_id opening_id;     /* the ones being opened, while `opening`: not for the master either (mixer lock) */
+    int opening;
     int closed;                  /* fa_mixer_close_cue_device: only fa_mixer_set_cue_device opens it (mixer lock) */
-    fa_bridge br;
-    fa_atomic32 stopping;        /* closing it: not a loss */
+    fa_bridge br;                /* read by `out`'s callback alone */
     fa_atomic32 lost;
     fa_atomic32 running;         /* the headphones are open: the master lines up with them */
     fa_atomic32 rate, period;    /* the headphones as opened (frames, at their rate) */
@@ -380,7 +402,16 @@ static inline int fa_mixer_pinned(const struct fa_mixer* m) { return (m->flags &
 /* cue.c */
 fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id);   /* fa_mixer_create */
 void fa_mixer_cue_free(struct fa_mixer* m);                           /* the device closes */
-void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode);  /* master closed, mixer lock */
+void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode);  /* master closed, cue_gate and mixer lock */
+/* Around everything that opens or closes the headphones (cue_gate), outside the mixer lock.
+ * The mixer may be gone after fa_mixer_cue_leave. */
+void fa_mixer_cue_enter(struct fa_mixer* m);
+void fa_mixer_cue_leave(struct fa_mixer* m);
+/* Event thread, no lock held: closes lost headphones, or leaves it to the call that has cue_gate. */
+void fa_mixer_cue_tidy(struct fa_mixer* m);
+/* The same for the master (move_gate). */
+void fa_mixer_move_enter(struct fa_mixer* m);
+void fa_mixer_move_leave(struct fa_mixer* m);
 /* Master callback, FA_CUE_DEVICE: the cue (m->cue, finished) into the bridge, the alignment,
  * and the master's delay on `master` in place. */
 void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames);

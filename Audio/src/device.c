@@ -467,6 +467,21 @@ static void close_gone_locked(fa_device* d)
     fa_mutex_unlock(&d->lock);
 }
 
+FA_API fa_result FA_CALL fa_engine_simulate_open_time(fa_engine* engine, fa_time output, fa_time headphones)
+{
+    if (!engine || !(engine->config.flags & FA_ENGINE_NULL_OUTPUT)) return FA_ERROR_INVALID_ARG;
+    fa_store64(&engine->sim_output_open, output);
+    fa_store64(&engine->sim_cue_open, headphones);
+    return FA_OK;
+}
+
+fa_result fa_simulated_open(fa_atomic64* time)
+{
+    int64_t t = fa_load64(time), end = fa_monotonic_ns() + (t < 0 ? -t : t);
+    while (t != 0 && fa_monotonic_ns() < end) fa_sleep_ms(1);
+    return t < 0 ? FA_ERROR_DEVICE : FA_OK;
+}
+
 fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*between)(void*, fa_latency_mode), void* user)
 {
     ma_device_config cfg;
@@ -568,7 +583,8 @@ fa_result fa_device_move_to(fa_device* device, const ma_device_id* to, int has_i
     }
     /* The same mix rate, so the streams keep their chains, positions and clock. */
     cfg = device_config(device, has_id ? &id : NULL, device->rate);
-    ok = ma_device_init(&device->engine->context, &cfg, &device->device) == MA_SUCCESS;
+    ok = fa_simulated_open(&device->engine->sim_output_open) == FA_OK &&
+         ma_device_init(&device->engine->context, &cfg, &device->device) == MA_SUCCESS;
     if (ok) {
         device->open_id = id;
         device->open_has_id = has_id;

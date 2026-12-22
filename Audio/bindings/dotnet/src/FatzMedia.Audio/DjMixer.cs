@@ -303,14 +303,18 @@ public sealed partial class DjMixer : IDisposable
     const MixerParameter ParamCueTrimMs = (MixerParameter)4;   // FA_MIX_CUE_TRIM_MS: not rampable, so not public
 
     /// <summary>
-    /// Second-device cue: opens other headphones, or the same again after <see cref="CueLost"/>. The cue is silent
-    /// meanwhile and is lined up anew.
+    /// Second-device cue: opens other headphones, or the same again after <see cref="CueLost"/>; they are lined up anew.
     /// </summary>
+    /// <remarks>
+    /// Opening headphones can take seconds (Bluetooth). Only this call waits for it, and <see cref="CloseCueDevice"/> and
+    /// <see cref="LatencyMode"/>; no other call on the mixer and its decks does. The headphones that are open play on until the
+    /// others are, and stay when those won't open. The same ones again are closed first.
+    /// </remarks>
     /// <param name="headphones">A playback device; null = the system default output (not with <see cref="DjMixerOptions.NoFallback"/>).</param>
     /// <exception cref="ArgumentException"><paramref name="headphones"/> is not a playback device.</exception>
     /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> when the mixer was made without
     /// <see cref="CueOutput.Device"/>, or with <see cref="DjMixerOptions.NoFallback"/> for the default or the master's
-    /// device (the headphones stay as they are; <see cref="CloseCueDevice"/> is how to have none); the open error (the cue stays silent) when the device won't open.</exception>
+    /// device (the headphones stay as they are; <see cref="CloseCueDevice"/> is how to have none); the open error when the device won't open (<see cref="IsCueOpen"/> says whether the ones before still play).</exception>
     public unsafe void SetCueDevice(AudioDeviceInfo? headphones)
     {
         if (headphones is { Kind: not DeviceKind.Playback })
@@ -339,6 +343,21 @@ public sealed partial class DjMixer : IDisposable
     {
         using var lease = Lease();
         AudioException.ThrowIfFailed(NativeMethods.fa_mixer_close_cue_device(Native));
+    }
+
+    /// <summary>
+    /// Second-device cue: whether headphones are open. False also after a loss, before <see cref="CueLost"/> is raised for it, and
+    /// for a mixer made without them.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    public bool IsCueOpen
+    {
+        get
+        {
+            using var lease = Lease();
+            AudioException.ThrowIfFailed(NativeMethods.fa_mixer_is_cue_open(Native, out var open));
+            return open != 0;
+        }
     }
 
     /// <summary>

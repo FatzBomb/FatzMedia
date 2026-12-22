@@ -1195,6 +1195,7 @@ struct fa_engine {
     char* temp_folder;           /* config.temp_directory + "/fatzaudio-tmp", NULL = none */
     ma_context context;
     ma_mutex lock;               /* guards device enumeration scratch (ma_context device lists) */
+    fa_atomic64 sim_output_open, sim_cue_open;   /* fa_engine_simulate_open_time (ns) */
 
     fa_mutex list_lock;          /* streams, devices, graveyard, pending events */
     fa_cond work_cond;           /* wakes decode workers */
@@ -1897,6 +1898,8 @@ fa_result fa_device_move_to(fa_device* device, const ma_device_id* id, int has_i
  * there), with the mode the device is about to open in; if that mode fails, it runs again
  * with the old one, the device goes back to it and the result is FA_ERROR_DEVICE.
  * A FA_DEVICE_NO_FALLBACK device that is gone only gets the mode, for when it is moved. */
+/* What fa_engine_simulate_open_time asked for: waits, and FA_ERROR_DEVICE when the open is to fail. */
+fa_result fa_simulated_open(fa_atomic64* time);
 fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*between)(void*, fa_latency_mode), void* user);
 
 /* ---- DJ mixer (mixer.c) -------------------------------------------------- */

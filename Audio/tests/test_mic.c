@@ -1532,10 +1532,10 @@ static void test_cue_lost(void)
     CHECK_NEAR(last_rms(&s, 0, 0.25) / (k_sine_rms * 0.7071), 1.0, 0.02);   /* the master plays on */
     /* Open again (the null backend's default output). */
     CHECK_EQ(fa_mixer_set_cue_device(s.m, NULL), FA_OK);
-    CHECK(s.m->cue_dev->device_ok);
+    CHECK(s.m->cue_dev->out);
     CHECK_EQ(fa_load32(&s.m->cue_dev->lost), 0);
     CHECK_EQ(fa_mixer_set_cue_device(s.m, "zz"), FA_ERROR_INVALID_ARG);   /* not an id: nothing changes */
-    CHECK(s.m->cue_dev->device_ok);
+    CHECK(s.m->cue_dev->out);
     CHECK_EQ(fa_load32(&s.m->cue_dev->running), 1);
     CHECK_EQ(fa_mixer_set_event_callback(s.m, NULL, NULL), FA_OK);
     sim_close(&s);
@@ -1557,9 +1557,9 @@ static void test_cue_latency_mode(void)
     c.latency = FA_LATENCY_NORMAL;
     c.cue_mode = FA_CUE_DEVICE;
     CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_OK);
-    CHECK(m->cue_dev->device_ok);
+    CHECK(m->cue_dev->out);
     CHECK_EQ(fa_mixer_set_latency_mode(m, FA_LATENCY_LOW), FA_OK);
-    CHECK(m->cue_dev->device_ok);
+    CHECK(m->cue_dev->out);
     CHECK_EQ(fa_load32(&m->cue_dev->lost), 0);
     CHECK_EQ(fa_load32(&m->cue_dev->running), 1);
     fa_mixer_destroy(m);

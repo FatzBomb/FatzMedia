@@ -37,6 +37,11 @@ rule has not started yet: everything listed here, breaking changes included, wil
 - DJ mixer: the end of a deck or mixer ramp can be awaited. A ramp with a tag (`fa_ramp.tag` not 0) in `fa_deck_ramp_param` or `fa_mixer_ramp_param` raises exactly one `FA_EVENT_RAMP_DONE` to the mixer's event callback, with the new field `fa_mixer_event.reached` saying whether it got to its target or was replaced; ramps without a tag raise none, as before. .NET: `DjDeck.RampAsync` and `DjMixer.RampAsync`. ([DJ mixer](docs/features/dj-mixer.md#volume-moves))
 - DJ mixer: the headphones' meter, `fa_mixer_get_cue_levels` (.NET `DjMixer.GetCueLevels`): what the cue sends them after its mix and gain. It shows a deck that is in the headphones only, which the deck's own meter (after the fader) can't. ([DJ mixer](docs/features/dj-mixer.md#levels))
 - DJ mixer: `fa_mixer_close_cue_device` (.NET `DjMixer.CloseCueDevice`) closes the headphones of a second-device cue while the mixer plays on, and frees their device, until `fa_mixer_set_cue_device`. ([DJ mixer](docs/features/dj-mixer.md#second-device-cue))
+- DJ mixer: opening or closing headphones or the master's device (`fa_mixer_set_cue_device`, `fa_mixer_close_cue_device`,
+  `fa_mixer_set_device`) no longer holds the mixer's lock, so setting a volume, starting a fade or loading a deck never
+  waits for a slow device (Bluetooth: seconds). Other headphones are opened before the open ones are closed, and those stay
+  when the new ones won't open (they were closed). New: `fa_mixer_is_cue_open` (`DjMixer.IsCueOpen`) and, for tests,
+  `fa_engine_simulate_open_time` (`AudioEngine.SimulateOpenTime`).
 - DJ mixer: a deck parameter set while the deck has no sound applies at once instead of gliding for 5 ms, so a fader closed just before a song starts lets nothing of it into the room.
 - DJ mixer: `fa_deck_get_levels` no longer waits while the mixer opens a device.
 - DJ mixer: `fa_mixer_set_device` (.NET `DjMixer.SetOutputDevice`) moves the master output of any mixer to another device and starts it, the decks playing on from where they are. It is the way back after such a loss.

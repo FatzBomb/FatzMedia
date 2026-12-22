@@ -230,6 +230,40 @@ public class DjMixerTests
     }
 
     [Fact]
+    public async Task HeadphonesThatTakeLongToOpen_KeepNoOtherCallWaiting()
+    {
+        // The native test times every call; here the binding holds nothing of its own around the open.
+        using var engine = CreateHeadless();
+        using var mixer = engine.CreateDjMixer(new DjMixerOptions { Cue = CueOutput.Device(null) });
+        Assert.True(mixer.IsCueOpen);
+        engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(-1));
+        using var started = new ManualResetEventSlim();
+        var headphones = new AudioDeviceInfo("02", "Headphones", DeviceKind.Playback, false, 48000, 2);
+        var open = Task.Run(() =>
+        {
+            started.Set();
+            mixer.SetCueDevice(headphones);
+        });
+        started.Wait();
+        await Task.Delay(100);
+        mixer.Decks[0].Gain = 0.5f;
+        mixer.MasterGain = 0.5f;
+        mixer.CueGain = 0.5f;
+        Assert.True(mixer.IsCueOpen);           // the ones before
+        Assert.False(open.IsCompleted);
+        var ex = await Assert.ThrowsAsync<AudioException>(() => open);
+        Assert.Equal(ErrorCode.Device, ex.ErrorCode);
+        Assert.True(mixer.IsCueOpen);
+        engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.Zero);
+        mixer.SetCueDevice(headphones);
+        Assert.True(mixer.IsCueOpen);
+        mixer.CloseCueDevice();
+        Assert.False(mixer.IsCueOpen);
+        mixer.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => mixer.IsCueOpen);
+    }
+
+    [Fact]
     public void Planned_ModesReportNotImplemented()
     {
         using var engine = CreateHeadless();
