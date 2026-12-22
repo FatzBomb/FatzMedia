@@ -140,10 +140,15 @@ seen through, and `FA_MIX_CUE_MIX` still puts as much of the master in the headp
 fail to open the device again (`FA_ERROR_DEVICE`): it stays silent, so call it again. `fa_mixer_set_device` works on
 every mixer; without the flag, NULL puts it back on the default. The null output takes any id, for tests.
 
+Headphones that are not there when the show starts need not stop it: add `FA_MIXER_CUE_OPTIONAL` (.NET
+`DjMixerOptions.CueOptional`). When the headphones are not named, unknown, the master's own device, or won't open,
+`fa_mixer_create` still succeeds: the room plays, the cue is silent (no event), and `fa_mixer_set_cue_device`
+(`SetCueDevice`) opens headphones when there are some.
+
 ```c
 fa_mixer_config c;
 fa_mixer_config_init(&c);
-c.flags = FA_MIXER_NO_FALLBACK;
+c.flags = FA_MIXER_NO_FALLBACK;                /* | FA_MIXER_CUE_OPTIONAL: headphones may come later */
 c.device_id = speakers->id;                    /* both named, and not the same */
 c.cue_mode = FA_CUE_DEVICE;
 c.cue_device_id = headphones->id;
@@ -163,6 +168,7 @@ using var mixer = engine.CreateDjMixer(new DjMixerOptions
     Output = speakers,
     Cue = CueOutput.Device(headphones),
     NoFallback = true,
+    // CueOptional = true,      // the headphones may come later: SetCueDevice
 });
 mixer.OutputLost += (_, _) => ShowOutputLost();   // the room is silent; the headphones are too
 mixer.CueLost += (_, _) => ShowCueLost();         // the room plays on

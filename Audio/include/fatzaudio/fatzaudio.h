@@ -2080,6 +2080,12 @@ typedef struct fa_mixer_config {
  *   back; a change of latency mode does not.
  * FA_MIX_CUE_MIX still puts as much of the master in the headphones as you ask for. */
 #define FA_MIXER_NO_FALLBACK        (1u << 1)
+/* With FA_MIXER_NO_FALLBACK and FA_CUE_DEVICE: headphones that can't be had when the mixer is
+ * made (cue_device_id NULL or "", unknown, the master's own device, or it won't open) don't
+ * fail fa_mixer_create. The room plays and the cue is closed and silent, as after
+ * FA_EVENT_CUE_LOST but with no event, until fa_mixer_set_cue_device opens headphones. Without
+ * those two it is FA_ERROR_INVALID_ARG. Still FA_ERROR_NOT_IMPLEMENTED on iOS. */
+#define FA_MIXER_CUE_OPTIONAL       (1u << 2)
 
 /* The headphones on a second device (FA_CUE_DEVICE). They run on their own crystal, so
  * the cue reaches them through a small buffer that a resampler keeps at a steady fill,

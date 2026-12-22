@@ -484,11 +484,14 @@ FA_API fa_result FA_CALL fa_mixer_create(fa_engine* engine, const fa_mixer_confi
     if (c.deck_count > 2) return FA_ERROR_NOT_IMPLEMENTED;   /* 4 decks are planned */
     if (c.deck_count < 2) return FA_ERROR_INVALID_ARG;
     if ((uint32_t)c.cue_mode > FA_CUE_SPLIT || (uint32_t)c.latency > FA_LATENCY_EXCLUSIVE ||
-        (c.flags & ~(FA_MIXER_CUE_LOWEST_LATENCY | FA_MIXER_NO_FALLBACK)))
+        (c.flags & ~(FA_MIXER_CUE_LOWEST_LATENCY | FA_MIXER_NO_FALLBACK | FA_MIXER_CUE_OPTIONAL)))
         return FA_ERROR_INVALID_ARG;
     /* No fallback needs named devices: the default is whatever the system makes it. */
     if ((c.flags & FA_MIXER_NO_FALLBACK) &&
-        (!c.device_id || !c.device_id[0] || (c.cue_mode == FA_CUE_DEVICE && (!c.cue_device_id || !c.cue_device_id[0]))))
+        (!c.device_id || !c.device_id[0] ||
+         (c.cue_mode == FA_CUE_DEVICE && !(c.flags & FA_MIXER_CUE_OPTIONAL) && (!c.cue_device_id || !c.cue_device_id[0]))))
+        return FA_ERROR_INVALID_ARG;
+    if ((c.flags & FA_MIXER_CUE_OPTIONAL) && (!(c.flags & FA_MIXER_NO_FALLBACK) || c.cue_mode != FA_CUE_DEVICE))
         return FA_ERROR_INVALID_ARG;
     if (c.cue_channel == 0) c.cue_channel = 2;
     if (c.cue_channel < 2 || c.cue_channel > 30) return FA_ERROR_INVALID_ARG;
@@ -666,7 +669,7 @@ static fa_result move_locked(struct fa_mixer* m, const ma_device_id* id, int has
     if (m->closing) return FA_ERROR_INVALID_ARG;
     if (fa_load32(&m->checking)) return FA_ERROR_BUSY;   /* not under a latency check */
     if (fa_mixer_pinned(m) &&
-        (!has_id || (m->cue_dev && memcmp(id, &m->cue_dev->id, sizeof(*id)) == 0)))
+        (!has_id || (m->cue_dev && m->cue_dev->has_id && memcmp(id, &m->cue_dev->id, sizeof(*id)) == 0)))
         return FA_ERROR_INVALID_ARG;
     return fa_device_move_to(m->device, id, has_id);
 }
