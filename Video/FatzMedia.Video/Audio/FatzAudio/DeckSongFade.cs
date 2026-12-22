@@ -12,14 +12,18 @@ sealed class DeckSongFade
     TaskCompletionSource<bool>? _run;
 
     /// <summary>
-    /// Starts the fade; null when one ramp can't play the envelope, or nothing plays: the ramp would wait for the song, and a
-    /// fade takes its time without one too.
+    /// Starts the fade; null when one ramp can't play the envelope. The ramp waits while the song does not play. That is what a
+    /// fade in is for: asked for before the song starts, it begins with it, and the song is never heard above it. A fade out
+    /// without a playing song is null too: it takes its time all the same, and whoever waits for it goes on.
     /// </summary>
     public Task<bool>? Start(Fa.AudioStream stream, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain)
     {
         End();
+        if (FatzAudioMappings.ToFadeCurve(envelope, startPosition) is not { } fade)
+            return null;
+
         // Buffering is a song that plays and is out of sound for a moment (a video's, often): the ramp waits for it.
-        if (stream.State is not (Fa.StreamState.Playing or Fa.StreamState.Buffering) || FatzAudioMappings.ToFadeCurve(envelope, startPosition) is not { } fade)
+        if (stream.State is not (Fa.StreamState.Playing or Fa.StreamState.Buffering) && fade.To <= (fromCurrentGain ? stream.Volume : fade.From))
             return null;
 
         if (!fromCurrentGain)

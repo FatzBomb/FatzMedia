@@ -375,7 +375,9 @@ public interface IPlayerSession : IDisposable
 
     /// <summary>
     /// Fades the current audio with an incoming envelope (default: muted to full), starting
-    /// at the envelope's audible start. Same return and cancellation rules as <see cref="FadeOutAsync"/>.
+    /// at the envelope's audible start. Same return and cancellation rules as <see cref="FadeOutAsync"/>. On a deck of a
+    /// <see cref="Audio.FatzAudioMixerHost"/> it can be asked for before <c>Play</c>: the media is silent until it plays, and the
+    /// fade begins with it. The task is then not over before that, so don't await it before <c>Play</c>.
     /// </summary>
     Task<bool> FadeInAsync(TimeSpan duration, AudioFadeEnvelope? envelope = null, CancellationToken cancellationToken = default);
 

@@ -235,6 +235,81 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
     [NativeDeckTheory]
     [InlineData("wav")]
     [InlineData("avi")]
+    public async Task AFadeInAskedForBeforePlay_BeginsWithTheSong_AndWaitsWithItWhileTheOutputIsLost(string kind)
+    {
+        const double Seconds = 2;
+        var player = Create(0);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        var stream = Host.Mixer.Decks[0].Stream!;
+        var output = Host.Mixer.Output;
+        var straight = AudioFadeEnvelope.CreateIncoming([new AudioFadePoint(0, 0), new AudioFadePoint(1, 1)]);
+
+        var fade = core.FadeInAsync(TimeSpan.FromSeconds(Seconds), straight);
+        await Task.Delay(500);                               // no time of ours counts
+        Assert.False(fade.IsCompleted);
+        Assert.Equal(0, stream.Volume);
+        var start = output.Time;
+        Assert.True(core.Play(), player.Log);
+
+        // Never above the fade at that moment of the mixer's clock (which stands still while the output is lost).
+        void BelowTheFade()
+        {
+            var volume = stream.Volume;
+            var most = (output.Time - start).TotalSeconds / Seconds;
+            Assert.True(volume <= most + 0.05, $"The song is at {volume}, the fade at {most}.");
+        }
+
+        WaitFor(() => { BelowTheFade(); return stream.Volume > 0.2f; }, "The fade does not start.");
+        output.Stop();
+        Host.OnLost(AudioMixerOutput.Master);
+        await Task.Delay(100);
+        var held = stream.Volume;
+        Assert.InRange(held, 0.2f, 0.99f);
+        await Task.Delay((int)(Seconds * 1000) + 500);       // longer than the whole fade
+        Assert.Equal(held, stream.Volume, 3);
+        Assert.False(fade.IsCompleted);
+
+        Assert.True(Host.TryReopenOutput(out var problem), problem);
+        WaitFor(() => { BelowTheFade(); return fade.IsCompleted; }, "The fade does not end.");
+        Assert.True(await fade);
+        Assert.Equal(1, stream.Volume, 3);
+        WaitForSound(player);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    public async Task AFadeInWaitingForItsSong_EndsWithAnotherOne_AStop_OrTheNextSong(string kind)
+    {
+        var player = Create(0);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        var stream = Host.Mixer.Decks[0].Stream!;
+        var first = core.FadeInAsync(TimeSpan.FromMinutes(5));
+        var second = core.FadeInAsync(TimeSpan.FromSeconds(0.2));
+        Assert.False(await first.WaitAsync(Patience));
+        Assert.Equal(0, stream.Volume);                      // still silent for the start
+        Assert.True(core.Play(), player.Log);
+        Assert.True(await second.WaitAsync(Patience));
+        Assert.Equal(1, stream.Volume, 3);
+
+        Assert.True(core.Stop());
+        first = core.FadeInAsync(TimeSpan.FromMinutes(5));
+        Assert.True(core.Stop());
+        core.CancelFade();
+        first = core.FadeInAsync(TimeSpan.FromMinutes(5));
+        Assert.True(core.Load(Song(kind)), player.Log);
+        Assert.False(await first.WaitAsync(Patience));
+        Assert.Equal(1, Host.Mixer.Decks[0].Stream!.Volume, 3);
+
+        // A fade out has nothing to wait for: whoever awaits it goes on.
+        Assert.True(await core.FadeOutAsync(TimeSpan.FromSeconds(0.2)).WaitAsync(Patience));
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
     [InlineData("zip")]
     public void BeatGrid_IsTheDecks_UntilTheNextSong(string kind)
     {

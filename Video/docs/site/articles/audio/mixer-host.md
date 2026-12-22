@@ -47,6 +47,13 @@ normalization off. The loudness target, the ceiling and the cache folder are the
 
 The player's fades run in the mixer too, exact to the sample and free of the application's timers. They belong to the song,
 so a fade waits while the song is paused or its output is lost, and goes on with it; stopping or loading a song ends it.
+A fade in can be asked for before `Play`: the song is silent until then, and the fade begins with it. Its task is not over
+before that, so don't await it first:
+
+```csharp
+Task<bool> fadeIn = right.FadeInAsync(TimeSpan.FromSeconds(3));
+await right.PlayAsync();
+```
 
 ## Levels
 
