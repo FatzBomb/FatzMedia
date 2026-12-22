@@ -91,7 +91,7 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             var result = MediaBackgroundResolver.Resolve(path, new FakeArchiveService(), MediaContent.None);
 
@@ -101,7 +101,7 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 
@@ -231,8 +231,8 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Audio.Add(".testmod");
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Audio, ".testmod");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             using var tree = FileTreeBuilder.GetFileTree(archivePath, archiveService);
             var background = MediaBackgroundResolver.Resolve(
@@ -249,8 +249,8 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Audio.Remove(".testmod");
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Audio, ".testmod");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 
@@ -262,7 +262,7 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             using var tree = FileTreeBuilder.GetFileTree(archivePath, archiveService);
 
@@ -271,7 +271,7 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 
@@ -286,8 +286,8 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Audio.Add(".testaudio");
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Audio, ".testaudio");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             using var tree = FileTreeBuilder.GetFileTree(archivePath, archiveService);
 
@@ -298,8 +298,8 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Audio.Remove(".testaudio");
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Audio, ".testaudio");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 
@@ -311,7 +311,7 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             var result = MediaBackgroundResolver.Resolve(audioPath, new FakeArchiveService(), MediaContent.Audio);
 
@@ -321,7 +321,7 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 
@@ -334,7 +334,7 @@ public class MediaBackgroundResolverTests : IDisposable
 
         try
         {
-            _ = FileTypes.Video.Add(".testvideo");
+            _ = FileTypes.Add(FileTypes.Video, ".testvideo");
 
             var result = MediaBackgroundResolver.Resolve(audioPath, new FakeArchiveService(), MediaContent.Audio);
 
@@ -344,7 +344,7 @@ public class MediaBackgroundResolverTests : IDisposable
         }
         finally
         {
-            _ = FileTypes.Video.Remove(".testvideo");
+            _ = FileTypes.Remove(FileTypes.Video, ".testvideo");
         }
     }
 

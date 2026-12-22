@@ -55,7 +55,7 @@ static partial class Bootstrap
 
             if (ok)
             {
-                FileTypes.Video.UnionWith(supportedFileTypes);
+                FileTypes.RegisterVideo(supportedFileTypes);
                 FileTypes.RegisterFfmpegAudio();
                 DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, "FFmpeg", "All FFmpeg libraries loaded successfully");
                 return true;

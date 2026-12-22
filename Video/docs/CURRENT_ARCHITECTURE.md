@@ -1064,6 +1064,8 @@ cache drops the payload). `FatzAudioCdgEngine` builds each snapshot as immutable
 ## Sidecar and Archive Background Policy
 
 - Automatic image/video sidecar backgrounds apply to every non-video, non-image playable main: audio (MP3, FLAC, etc.), MIDI/KAR/MID with or without lyrics, MOD/tracker, CDG, audio+CDG pairs, and future non-visual content.
+- The `FileTypes` sets are shared by every player in the process. All engine code changes them, looks extensions up and
+  copies them for enumeration through `FileTypes` (one lock), so players can be built at the same moment.
 - Sidecar discovery is format-agnostic: it checks `FileTypes.Video` and `FileTypes.Image` extensions beside the main file (same base name).
 - `ignoreSidecar: true` or `PlayerCore.AutoBackground = false` disables automatic discovery without disabling an explicitly supplied image/video background.
 - Image main files never auto-detect a background. Their background must be explicitly supplied through a load overload.

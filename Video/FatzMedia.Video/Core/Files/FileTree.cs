@@ -42,7 +42,7 @@ public static class FileTreeBuilder
         }
 
         var ext = Path.GetExtension(path);
-        if (FileTypes.Archive.Contains(ext))
+        if (FileTypes.Has(FileTypes.Archive, ext))
         {
             if (!searchArchive)
             {
@@ -68,12 +68,12 @@ public static class FileTreeBuilder
                 var eExt = Path.GetExtension(key);
                 if (string.IsNullOrEmpty(eExt)) continue;
 
-                if (firstVideo == null && FileTypes.Video.Contains(eExt)) firstVideo = e;
-                if (firstImage == null && FileTypes.Image.Contains(eExt)) firstImage = e;
+                if (firstVideo == null && FileTypes.Has(FileTypes.Video, eExt)) firstVideo = e;
+                if (firstImage == null && FileTypes.Has(FileTypes.Image, eExt)) firstImage = e;
 
                 // Audio the audio engine decodes, or the FFmpeg fallback (as for loose files); an
                 // entry the engine decodes is preferred over one only FFmpeg does.
-                var engineAudio = FileTypes.Audio.Contains(eExt);
+                var engineAudio = FileTypes.Has(FileTypes.Audio, eExt);
                 if (FileTypes.IsPlayableAudio(key))
                 {
                     if (firstAudio == null || (engineAudio && !FileTypes.IsAudio(firstAudio.Key))) firstAudio = e;
@@ -81,7 +81,7 @@ public static class FileTreeBuilder
                     if (!string.IsNullOrWhiteSpace(b) && (!audioByBase.TryGetValue(b, out var earlier) || (engineAudio && !FileTypes.IsAudio(earlier.Key))))
                         audioByBase[b] = e;
                 }
-                else if (FileTypes.Cdg.Contains(eExt))
+                else if (FileTypes.Has(FileTypes.Cdg, eExt))
                 {
                     firstCdg ??= e;
                     var b = Path.GetFileNameWithoutExtension(key);
@@ -134,12 +134,12 @@ public static class FileTreeBuilder
         }
 
         // Non-archive file
-        if (FileTypes.Video.Contains(ext))
+        if (FileTypes.Has(FileTypes.Video, ext))
         {
             tree.VideoPath = path;
             if (searchCompanionFile)
             {
-                foreach (var extension in FileTypes.Subtitle)
+                foreach (var extension in FileTypes.Snapshot(FileTypes.Subtitle))
                 {
                     var subtitlePath = Path.ChangeExtension(path, extension);
                     if (File.Exists(subtitlePath))
@@ -154,7 +154,7 @@ public static class FileTreeBuilder
             tree.Type = FileType.Video;
             return tree;
         }
-        if (FileTypes.Image.Contains(ext))
+        if (FileTypes.Has(FileTypes.Image, ext))
         {
             tree.ImagePath = path;
             tree.Type = FileType.Image;
@@ -176,13 +176,14 @@ public static class FileTreeBuilder
             tree.Type = FileType.Audio;
             return tree;
         }
-        if (FileTypes.Cdg.Contains(ext))
+        if (FileTypes.Has(FileTypes.Cdg, ext))
         {
             tree.CdgPath = path;
             if (searchCompanionFile)
             {
                 // find first existing audio companion by trying known audio extensions
-                foreach (var aExt in FileTypes.Audio.Concat(FileTypes.FfmpegAudio.Except(FileTypes.Audio, StringComparer.OrdinalIgnoreCase)))
+                var engineAudio = FileTypes.Snapshot(FileTypes.Audio);
+                foreach (var aExt in engineAudio.Concat(FileTypes.Snapshot(FileTypes.FfmpegAudio).Except(engineAudio, StringComparer.OrdinalIgnoreCase)))
                 {
                     var audioPath = Path.ChangeExtension(path, aExt);
                     if (File.Exists(audioPath))

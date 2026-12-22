@@ -564,7 +564,7 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
         sealed class Services : IPlatformServices
         {
             public void EnsureNativeLibrariesLoaded(IReadOnlyList<string> nativeLibraryPaths) =>
-                FileTypes.Video.Add(".avi"); // as the platforms do; this group runs with nothing beside it
+                FileTypes.Add(FileTypes.Video, ".avi"); // as the platforms do; this group runs with nothing beside it
 
             public void AddPlatformServices(IServiceCollection services, MediaPlayerConfiguration configuration)
             {
