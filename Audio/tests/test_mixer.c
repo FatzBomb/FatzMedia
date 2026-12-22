@@ -1058,6 +1058,101 @@ static void test_deck_meter(void)
     free(buf);
 }
 
+/* Pushes `seconds` of a 440 Hz tone. */
+static fa_result push_tone(fa_stream* s, double seconds)
+{
+    fa_frames n = (fa_frames)(seconds * g_rate), i;
+    float* pcm = (float*)malloc((size_t)n * 2 * sizeof(float));
+    const void* planes[1];
+    fa_result r;
+    if (!pcm) return FA_ERROR_OUT_OF_MEMORY;
+    for (i = 0; i < n; i++)
+        pcm[i * 2] = pcm[i * 2 + 1] = (float)(0.25 * sin(2.0 * 3.14159265358979 * 440.0 * (double)i / g_rate));
+    planes[0] = pcm;
+    r = fa_stream_push_pcm(s, planes, n, FA_PTS_NONE);
+    free(pcm);
+    return r;
+}
+
+static int64_t g_now = 1000000000;   /* rig_play's made-up time: a callback every 10 ms of it */
+
+/* Renders `seconds` of deck A in callbacks of 10 ms, waiting up to 20 ms for the workers to decode each. */
+static void rig_play(rig* r, fa_stream* s, double seconds)
+{
+    float out[2 * 1024];
+    uint32_t period = r->dev->rate / 100;
+    int k, i, calls = (int)(seconds * 100.0 + 0.5);
+    if (period > 1024) period = 1024;
+    for (k = 0; k < calls; k++) {
+        for (i = 0; i < 20 && fa_ring_readable(&s->ring) < (int64_t)period; i++) fa_sleep_ms(1);
+        fa_fetch_add64(&r->dev->epoch, 1);
+        fa_device_render_output(r->dev, out, r->channels, period, g_now);
+        fa_fetch_add64(&r->dev->epoch, 1);
+        g_now += (int64_t)period * 1000000000 / r->dev->rate;
+    }
+}
+
+/* What is heard now, in rig_play's time. */
+static fa_time heard_at(fa_stream* s)
+{
+    int64_t t;
+    fa_mutex_lock(&s->api_lock);
+    t = fa_stream_clock_at(s, g_now);
+    fa_mutex_unlock(&s->api_lock);
+    return t;
+}
+
+/* A fed stream (a video's sound) on a deck with its tempo changed runs dry for a moment and gets
+ * more audio: it plays on, and so does the clock the picture follows. A deck keeps only 60 ms
+ * decoded while tempo is in use, less than the 100 ms a stalled stream once waited for. */
+static void test_tempo_deck_resumes_after_stall(void)
+{
+    static const uint32_t latencies[] = { 0, 50, 60, 100, 150 };   /* 0: the deck's own */
+    static const float tempos[] = { 0.8f, 1.0f, 1.25f };
+    uint32_t i, t;
+    for (i = 0; i < sizeof(latencies) / sizeof(latencies[0]); i++)
+        for (t = 0; t < sizeof(tempos) / sizeof(tempos[0]); t++) {
+            rig r;
+            fa_audio_format f;
+            fa_stream* s = NULL;
+            fa_stream_state st = FA_STATE_STOPPED;
+            fa_time dry = 0, on = 0;
+            memset(&f, 0, sizeof(f));
+            f.sample_format = FA_FORMAT_F32;
+            f.sample_rate = g_rate;
+            f.channels = 2;
+            CHECK(rig_open(&r, FA_CUE_NONE));
+            CHECK_EQ(fa_stream_open_push(g_engine, &f, NULL, &s), FA_OK);
+            CHECK_EQ(fa_deck_load(r.a, s, 0), FA_OK);
+            if (latencies[i]) {
+                fa_tempo_options o;
+                fa_tempo_options_init(&o);
+                o.latency_ms = latencies[i];
+                CHECK_EQ(fa_stream_set_tempo_options(s, &o), FA_OK);
+            }
+            CHECK_EQ(fa_stream_set_param(s, FA_PARAM_TEMPO, tempos[t]), FA_OK);
+            CHECK_EQ(push_tone(s, 0.5), FA_OK);
+            CHECK_EQ(fa_stream_play(s), FA_OK);
+            rig_play(&r, s, 0.8);                       /* plays the half second, then runs dry */
+            CHECK_EQ(fa_stream_get_state(s, &st), FA_OK);
+            CHECK_EQ(st, FA_STATE_BUFFERING);
+            dry = heard_at(s);
+            CHECK(dry > 300000000);
+            CHECK_EQ(push_tone(s, 2.0), FA_OK);         /* the sound is back */
+            rig_play(&r, s, 1.0);
+            CHECK_EQ(fa_stream_get_state(s, &st), FA_OK);
+            on = heard_at(s);
+            if (st != FA_STATE_PLAYING || on - dry < 500000000)
+                fprintf(stderr, "latency_ms %u, tempo %.2f: state %d, clock moved %.0f ms\n", latencies[i],
+                        (double)tempos[t], (int)st, (double)(on - dry) / 1e6);
+            CHECK_EQ(st, FA_STATE_PLAYING);
+            CHECK(on - dry > 500000000);
+            fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+            fa_stream_close(s);
+            fa_mixer_destroy(r.m);
+        }
+}
+
 /* Unloading a deck whose loop has turned detaches before it clears the loop, so no
  * join is made (and thrown away): the only seek is the detach's, to where it was heard. */
 static void test_unload_turned_loop(void)
@@ -1317,6 +1412,7 @@ int main(void)
     RUN(test_cue_channels);
     RUN(test_cue_split);
     RUN(test_deck_meter);
+    RUN(test_tempo_deck_resumes_after_stall);
     RUN(test_unload_turned_loop);
     RUN(test_decks_and_lifetime);
     RUN(test_load_across_mixers);

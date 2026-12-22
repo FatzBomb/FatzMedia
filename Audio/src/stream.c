@@ -195,7 +195,7 @@ static fa_result stream_create(fa_engine* engine, const fa_open_options* options
         return FA_ERROR_GENERIC;
     }
     for (i = 0; i < FA_TEMPO_PARAMS; i++) fa_tparam_init(&s->tparams[i], FA_PARAM_RATE + i == FA_PARAM_PITCH ? 0.0f : 1.0f);
-    s->tempo_latency_ms = FA_TEMPO_LATENCY_MS;
+    fa_store32(&s->tempo_latency_ms, FA_TEMPO_LATENCY_MS);
     s->engine = engine;
     s->flags = options ? options->flags : 0;
     fa_store32(&s->loop, (s->flags & FA_OPEN_LOOP) ? 1 : 0);
@@ -1739,7 +1739,7 @@ static int64_t fill_target(struct fa_stream* s)
 {
     int64_t cap = s->ring.capacity;
     if (fa_load32(&s->tempo_live) && s->dev_rate) {
-        int64_t t = (int64_t)s->dev_rate * s->tempo_latency_ms / 1000;
+        int64_t t = (int64_t)s->dev_rate * fa_load32(&s->tempo_latency_ms) / 1000;
         if (t < cap) cap = t;
     }
     if (s->live_ms && s->dev_rate) {
@@ -4034,7 +4034,7 @@ FA_API fa_result FA_CALL fa_stream_set_tempo_options(fa_stream* stream, const fa
     stream->tempo_fast = fast;
     stream->tempo_transients = transients;
     stream->tempo_formants = o.keep_formants != 0;
-    stream->tempo_latency_ms = lat;
+    fa_store32(&stream->tempo_latency_ms, (int32_t)lat);
     fa_mutex_unlock(&stream->tempo_lock);
     fa_mutex_lock(&stream->decode_lock);
     if (stream->tempo) fa_tempo_configure(stream->tempo, fast, o.keep_formants, transients);
@@ -4054,7 +4054,7 @@ FA_API fa_result FA_CALL fa_stream_get_tempo_options(fa_stream* stream, fa_tempo
     fa_mutex_lock(&stream->tempo_lock);
     out_options->quality = stream->tempo_fast ? FA_STRETCH_FAST : stream->tempo_transients ? FA_STRETCH_TRANSIENTS : FA_STRETCH_BEST;
     out_options->keep_formants = stream->tempo_formants;
-    out_options->latency_ms = stream->tempo_latency_ms;
+    out_options->latency_ms = (uint32_t)fa_load32(&stream->tempo_latency_ms);
     fa_mutex_unlock(&stream->tempo_lock);
     return FA_OK;
 }
@@ -5073,11 +5073,14 @@ static void record_clock(struct fa_stream* s, int64_t dev0, int64_t played0, int
     }
 }
 
-/* A buffering push or web stream plays on once this much is decoded ahead. */
+/* A buffering push or web stream plays on once this much is decoded ahead. Never more than the
+ * level the workers fill from (fa_stream_needs_work): with a short tempo latency (60 ms on a DJ
+ * deck) the ring is kept under the usual amount, which it would otherwise wait for for good. */
 static int64_t prebuffer_frames(struct fa_stream* s)
 {
-    int64_t want = (int64_t)s->dev_rate * FA_PREFILL_MS / 1000;
-    return want < s->ring.capacity / 2 ? want : s->ring.capacity / 2;
+    int64_t want = (int64_t)s->dev_rate * FA_PREFILL_MS / 1000, kept = fill_target(s) * 3 / 4;
+    if (want > s->ring.capacity / 2) want = s->ring.capacity / 2;
+    return want < kept ? want : kept;
 }
 
 /* Web streams: FA_EVENT_METADATA when playback reaches the armed title. */

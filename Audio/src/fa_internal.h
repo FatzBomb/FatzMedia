@@ -1779,7 +1779,7 @@ struct fa_stream {
     } heard_ramps[FA_HEARD_RAMPS];
     fa_atomic32 heard_waiting;   /* slots in state 2 or about to be */
     int tempo_fast, tempo_formants, tempo_transients;
-    uint32_t tempo_latency_ms;
+    fa_atomic32 tempo_latency_ms;
     fa_tempo* tempo;             /* NULL until a parameter first leaves neutral */
     uint32_t tempo_posts;        /* under tempo_lock: tempo, pitch and rate commands so far */
     int chain_failed;            /* decode side: the chain could not be made (out of memory) ... */
