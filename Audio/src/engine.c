@@ -98,7 +98,8 @@ static uint32_t poll_ms_locked(fa_engine* e)
  * decode: the API calls that change that wake it), and the others sleep until it,
  * or an API call with work for them (a push, a seek, a new stream), wakes them. A worker that
  * finds more streams wanting decoding than the one it takes wakes one more, which
- * does the same, so busy moments still get every worker. Workers with no decoding to
+ * does the same, so busy moments still get every worker. A worker that goes idle when a
+ * stream needs a look before the poller wakes polls in its place. Workers with no decoding to
  * do render ahead for drawing surfaces that asked for it (cdg.c). */
 static int decode_wanted_locked(fa_engine* e)
 {
@@ -255,12 +256,21 @@ static void worker_main(void* arg)
             continue;
         }
         e->workers_idle++;
-        if (!e->work_poller) {
-            e->work_poller = 1;
-            fa_cond_wait_ms(&e->work_cond, &e->list_lock, poll_ms_locked(e));
-            e->work_poller = 0;
-        } else {
-            fa_cond_wait_ms(&e->work_cond, &e->list_lock, UINT32_MAX);   /* until woken */
+        {
+            /* The poller chose its sleep before this worker filled a stream (it may have seen
+             * nothing to decode, and sleep 100 ms): a stream that needs a look sooner than that
+             * would run dry, so this worker polls in its place. */
+            uint32_t ms = poll_ms_locked(e);
+            int64_t until = fa_monotonic_ns() + (int64_t)ms * 1000000;
+            if (!e->work_poller || until < e->work_poll_until) {
+                uint32_t turn = ++e->work_poll_turn;
+                e->work_poller = 1;
+                e->work_poll_until = until;
+                fa_cond_wait_ms(&e->work_cond, &e->list_lock, ms);
+                if (e->work_poll_turn == turn) e->work_poller = 0;
+            } else {
+                fa_cond_wait_ms(&e->work_cond, &e->list_lock, UINT32_MAX);   /* until woken */
+            }
         }
         e->workers_idle--;
     }

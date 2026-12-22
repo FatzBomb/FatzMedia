@@ -1218,6 +1218,8 @@ struct fa_engine {
     uint32_t render_workers;     /* list_lock: workers drawing (helping a shared job or
                                     rendering ahead): at most worker_count - 1 */
     int work_poller;             /* list_lock: one idle worker waits with a timeout (worker_main) */
+    uint32_t work_poll_turn;     /* list_lock: which wait is the poller's; a sooner one takes over */
+    int64_t work_poll_until;     /* list_lock: when the poller wakes by itself (fa_monotonic_ns) */
     fa_thread event_thread;
     fa_atomic64 event_thread_id;
     fa_atomic32 event_seq;       /* next fa_qevent.seq */
