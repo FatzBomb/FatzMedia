@@ -109,6 +109,7 @@ void fa_thread_restore_priority(int saved)
 {
     if (saved != FA_THREAD_PRIORITY_KEPT) SetThreadPriority(GetCurrentThread(), saved);
 }
+void fa_thread_raise_for_audio(void) { }
 
 void fa_sleep_ms(uint32_t ms) { Sleep(ms); }
 uint32_t fa_cpu_count(void)
@@ -544,6 +545,12 @@ void fa_thread_detach(fa_thread* t)
     t->impl = NULL;
 }
 uintptr_t fa_thread_current_id(void) { return (uintptr_t)pthread_self(); }
+void fa_thread_raise_for_audio(void)
+{
+#  if defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#  endif
+}
 
 #  if defined(__APPLE__)
 /* Lower within the thread's own QoS class (its relative priority), not a class down:

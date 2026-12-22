@@ -62,6 +62,8 @@ rule has not started yet: everything listed here, breaking changes included, wil
 
 ### Changed
 
+- macOS and iOS: the decode workers (and the null output's thread) run at the user-interactive QoS class, so the system
+  is less likely to deliver their timers late. ([Dropouts](docs/features/streams.md#dropouts-underruns))
 - ARM: the varispeed resampler (rate and pitch changes, device-rate conversion), the stream equalizer, the DJ mixer's
   isolator and the lyric surface's blend (64-bit ARM only) now have NEON versions (the SSE ones already existed), so iPhone, Android and
   Apple Silicon no longer run the scalar loops. Results match the scalar code within float rounding; x86 is unchanged.

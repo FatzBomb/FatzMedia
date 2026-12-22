@@ -215,7 +215,7 @@ if (st.Underruns > lastUnderruns) surface.RenderAhead = false;   // the audio ra
 lastUnderruns = st.Underruns;
 ```
 
-Decoding comes first in the engine: the workers decode before they draw (render-ahead and the effects they help with, see [CD+G](cdg.md#drawing-into-your-own-buffers-fa_surface_update_into)), drawing never takes the last worker, and a worker that renders ahead runs at a lower priority. Underruns usually mean the machine as a whole is short of CPU time.
+Decoding comes first in the engine: the workers decode before they draw (render-ahead and the effects they help with, see [CD+G](cdg.md#drawing-into-your-own-buffers-fa_surface_update_into)), drawing never takes the last worker, and a worker that renders ahead runs at a lower priority. On macOS and iOS the workers run at the user-interactive QoS class, so the system does not hold their timers back. Underruns usually mean the machine as a whole is short of CPU time.
 
 ## Pitfalls
 

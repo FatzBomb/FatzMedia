@@ -90,7 +90,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         Follow(song, graphics, firstColor: 0, rate: 1);
     }
 
-    [Fact]
+    [RealTimeFact]
     public async Task Tempo_ChangedWhilePlaying_KeepsThePictureWithTheSound()
     {
         using var song = OpenSong(firstColor: 0);
@@ -135,7 +135,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         Follow(song, graphics, firstColor: 0, rate: 1);   // and after it
     }
 
-    [Fact]
+    [RealTimeFact]
     public async Task SongSwap_ShowsTheNewSongFromItsStart_AndLeavesTheOldOneWhereItWas()
     {
         using var first = OpenSong(firstColor: 0);
@@ -262,7 +262,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
     /// <summary>
     /// The clock runs at <paramref name="rate"/> of the mixer's own for 0.8 s, never jumps back, and every picture is that of
     /// the clock. A busy machine that holds the sound up gets more tries at the rate, for up to 10 s; the failure says what
-    /// held it up (<see cref="Holdups"/>).
+    /// held it up (<see cref="Holdups"/>). Only on macOS and iOS, a failure where a 5 ms sleep took over 40 ms is a skip.
     /// </summary>
     void Follow(AudioStream song, CdgSurface graphics, int firstColor, double rate)
     {
@@ -283,7 +283,11 @@ public sealed class DjDeckKaraokeTests : IDisposable
 
             var measured = (song.Clock - start) / (_mixer.Output.Time - mixerStart);
             if (measured > rate * 0.85 && measured < rate * 1.15) return;
-            Assert.True(total.Elapsed < TimeSpan.FromSeconds(10), $"The clock runs at {measured:F2} of the mixer's, not at {rate}. In the last 0.8 s: {holdups.Describe()}");
+            if (total.Elapsed < TimeSpan.FromSeconds(10)) continue;
+            // Late timers with an idle CPU (macOS CI runners): the workers' timed waits cannot keep a deck's 60 ms filled.
+            if ((OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()) && holdups.LongestSleep > TimeSpan.FromMilliseconds(40))
+                throw new CannotRunHereException($"This machine's timers are too late for real-time audio. The clock ran at {measured:F2} of the mixer's, not at {rate}; {holdups.Describe()}");
+            Assert.Fail($"The clock runs at {measured:F2} of the mixer's, not at {rate}. In the last 0.8 s: {holdups.Describe()}");
         }
     }
 
@@ -299,7 +303,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         readonly Stopwatch _watch = Stopwatch.StartNew();
         readonly TimeSpan _cpu = Environment.CpuUsage.TotalTime;
         readonly long _underruns;
-        TimeSpan _leastBuffered = TimeSpan.MaxValue, _longestSleep, _longestMixerStop, _mixerTime, _mixerMovedAt;
+        TimeSpan _leastBuffered = TimeSpan.MaxValue, _longestMixerStop, _mixerTime, _mixerMovedAt;
 
         public Holdups(AudioEngine engine, DjMixer mixer, AudioStream song)
         {
@@ -309,12 +313,15 @@ public sealed class DjDeckKaraokeTests : IDisposable
             _mixerTime = mixer.Output.Time;
         }
 
+        /// <summary>The longest that a 5 ms sleep took.</summary>
+        public TimeSpan LongestSleep { get; private set; }
+
         public void Sleep(int milliseconds)
         {
             var from = _watch.Elapsed;
             Thread.Sleep(milliseconds);
             var now = _watch.Elapsed;
-            _longestSleep = Max(_longestSleep, now - from);
+            LongestSleep = Max(LongestSleep, now - from);
             _leastBuffered = Min(_leastBuffered, _song.GetStats().Buffered);
             var mixerTime = _mixer.Output.Time;
             if (mixerTime != _mixerTime) (_mixerTime, _mixerMovedAt) = (mixerTime, now);
@@ -329,7 +336,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
             return $"{_song.State}, {stream.Underruns - _underruns} dropouts, {stream.Buffered.TotalMilliseconds:F0} ms buffered (least " +
                 $"{_leastBuffered.TotalMilliseconds:F0}); {engine.Workers} workers, at most {engine.WorkerLatePeak.TotalMilliseconds:F0} ms late, " +
                 $"busy {engine.WorkerLoad:F0} % of a core; the mixer stood still for at most {_longestMixerStop.TotalMilliseconds:F0} ms; " +
-                $"a 5 ms sleep took at most {_longestSleep.TotalMilliseconds:F0} ms; the process used {cpu:F1} of {Environment.ProcessorCount} cores.";
+                $"a 5 ms sleep took at most {LongestSleep.TotalMilliseconds:F0} ms; the process used {cpu:F1} of {Environment.ProcessorCount} cores.";
         }
 
         static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

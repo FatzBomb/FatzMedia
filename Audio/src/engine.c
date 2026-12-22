@@ -201,6 +201,7 @@ static void worker_main(void* arg)
 {
     fa_engine* e = (fa_engine*)arg;
     int top_ups = 0;
+    fa_thread_raise_for_audio();
     fa_mutex_lock(&e->list_lock);
     while (!fa_load32(&e->quit)) {
         struct fa_stream* pick;
