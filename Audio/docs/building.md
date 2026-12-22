@@ -61,7 +61,7 @@ newest `main` is always there. A pinned release candidate (`1.0.0-rc.1`) is
 published by running the `build` workflow by hand on `main` (Actions, build,
 Run workflow) with its name in "prerelease" (`rc.1`), and the stable `1.0.0`
 with "release" ticked. A published version can never be published again, so
-the next candidate is `rc.2`.
+each candidate needs the next free name: look at the versions already in GitHub Packages first.
 
 The version is set in one place, `FA_VERSION_*` in
 `include/fatzaudio/fatzaudio.h`; CMake and the .NET project read it from there.
