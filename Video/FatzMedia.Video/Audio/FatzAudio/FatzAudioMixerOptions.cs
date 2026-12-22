@@ -58,6 +58,12 @@ public sealed class FatzAudioMixerOptions
     /// <c>Normalization</c> of the configuration of a player on a deck.
     /// </summary>
     public NormalizationOptions Normalization { get; init; }
+
+    /// <summary>
+    /// For automated tests: made-up devices that make no sound, in place of the system's. <see langword="null"/>, the
+    /// default, is the real ones.
+    /// </summary>
+    public SimulatedAudioDevices? SimulatedDevices { get; init; }
 }
 
 /// <summary>One of the two outputs of a <see cref="FatzAudioMixerHost"/>.</summary>

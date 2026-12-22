@@ -44,6 +44,7 @@ public sealed class FatzAudioMixerHost : IDisposable
     const string Category = "FatzAudioMixer";
     const string NoSecondDevice = "This mixer was made without headphones on a device of their own.";
     static readonly TimeSpan DefaultWatchInterval = TimeSpan.FromSeconds(1);
+    static readonly TimeSpan SimulatedWatchInterval = TimeSpan.FromMilliseconds(20);
 
     readonly Fa.AudioEngine _engine;
     readonly Func<IReadOnlyList<Fa.AudioDeviceInfo>> _listDevices;
@@ -64,6 +65,7 @@ public sealed class FatzAudioMixerHost : IDisposable
     // Made once: a meter reads them every frame.
     readonly LevelReader _masterLevels;
     readonly LevelReader[] _deckLevels;
+    readonly SimulatedAudioDevices? _simulated;
     EventHandler<AudioMixerDeviceEventArgs>? _deviceChanged;
     bool _cueProblemUnreported;
     // Headphones were asked for, but the mixer had to be made without any: nothing can open them later.
@@ -77,7 +79,11 @@ public sealed class FatzAudioMixerHost : IDisposable
     /// <exception cref="InvalidOperationException">The room's device was not found or could not be opened.</exception>
     /// <exception cref="DllNotFoundException">The FatzAudio native library is missing.</exception>
     public FatzAudioMixerHost(FatzAudioMixerOptions? options = null)
-        : this(options, nullOutput: false)
+        : this(
+            options,
+            nullOutput: options?.SimulatedDevices is not null,
+            options?.SimulatedDevices is { } simulated ? simulated.List : null,
+            options?.SimulatedDevices is null ? null : SimulatedWatchInterval)
     {
     }
 
@@ -126,6 +132,8 @@ public sealed class FatzAudioMixerHost : IDisposable
         Decks = [new FatzAudioMixerDeck(this, 0), new FatzAudioMixerDeck(this, 1)];
         if (_cue.Waiting)
             StartWatch();
+        _simulated = options.SimulatedDevices;
+        _simulated?.Disconnected += OnSimulatedLoss;
         DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, $"Mixer open on {_master.Name}; headphones: {(_cueMode == AudioMixerCueMode.None ? "none" : _cue.Problem ?? _cue.Name ?? _cueMode.ToString())}.");
     }
 
@@ -322,6 +330,7 @@ public sealed class FatzAudioMixerHost : IDisposable
         }
 
         watch?.Dispose();
+        _simulated?.Disconnected -= OnSimulatedLoss;
         foreach (var lease in leases)
             lease?.OnMixerClosed();
         _masterFader.Close();
@@ -420,6 +429,28 @@ public sealed class FatzAudioMixerHost : IDisposable
 
     /// <summary>For tests: what FatzAudio's notice of a lost output does.</summary>
     internal void OnLost(AudioMixerOutput output) => OnLost(output == AudioMixerOutput.Master ? _master : _cue);
+
+    // As unplugging does it: the output on the device is silent and closed, then the notice comes.
+    void OnSimulatedLoss(string deviceId)
+    {
+        lock (_deviceGate)
+        {
+            var (master, cue) = Read(host => (
+                !host._disposed && host._master.Problem is null && host._master.Id == deviceId,
+                !host._disposed && host._cue.Problem is null && host._cue.IsOnDevice && host._cue.Id == deviceId));
+            if (master)
+            {
+                Mixer.Output.Stop();
+                OnLost(_master);
+            }
+
+            if (cue)
+            {
+                Mixer.CloseCueDevice();
+                OnLost(_cue);
+            }
+        }
+    }
 
     void ApplyNormalizationLocked()
     {

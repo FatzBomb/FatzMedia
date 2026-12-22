@@ -1,4 +1,11 @@
 #nullable enable
+FatzMedia.Video.Audio.FatzAudioMixerOptions.SimulatedDevices.get -> FatzMedia.Video.Audio.SimulatedAudioDevices?
+FatzMedia.Video.Audio.FatzAudioMixerOptions.SimulatedDevices.init -> void
+FatzMedia.Video.Audio.SimulatedAudioDevices
+FatzMedia.Video.Audio.SimulatedAudioDevices.Connect(string! idOrName) -> void
+FatzMedia.Video.Audio.SimulatedAudioDevices.Devices.get -> System.Collections.Generic.IReadOnlyList<FatzMedia.Video.AudioOutputDeviceInfo!>!
+FatzMedia.Video.Audio.SimulatedAudioDevices.Disconnect(string! idOrName) -> void
+FatzMedia.Video.Audio.SimulatedAudioDevices.SimulatedAudioDevices(params System.Collections.Generic.IReadOnlyList<string!>! names) -> void
 FatzMedia.Video.AudioOutputLevels
 FatzMedia.Video.AudioOutputLevels.AudioOutputLevels() -> void
 FatzMedia.Video.AudioOutputLevels.AudioOutputLevels(float PeakLeft, float PeakRight, float RmsLeft, float RmsRight) -> void

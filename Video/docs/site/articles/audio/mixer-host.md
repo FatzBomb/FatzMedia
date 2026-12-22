@@ -163,6 +163,23 @@ if (await left.LoadAsync(song.Path))
 
 A song's musical key can't be given: FatzAudio has no setting for it.
 
+## Automated tests
+
+<xref:FatzMedia.Video.Audio.SimulatedAudioDevices> stands in for the system's devices, for tests only: the mixer plays in real
+time, makes no sound and touches no device, and the devices can be unplugged.
+
+```csharp
+var devices = new SimulatedAudioDevices("Speakers", "Headphones");       // ids "01" and "02"; the first is the default
+using var mixer = new FatzAudioMixerHost(new FatzAudioMixerOptions
+{
+    SimulatedDevices = devices,
+    CueMode = AudioMixerCueMode.SecondDevice,
+    CueDeviceId = "02",
+});
+devices.Disconnect("Speakers");       // DeviceChanged: Master, Lost
+devices.Connect("Speakers");          // Master, Returned; then TryReopenOutput
+```
+
 ## Lifetime
 
 Dispose the players first, then the mixer. If the mixer goes first, the players on it stop, `Play` is refused from then on
