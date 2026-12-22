@@ -19,7 +19,7 @@ public sealed class AudioUnavailableTests : IDisposable
     public void Dispose()
     {
         foreach ((var set, var extension) in _addedTypes)
-            _ = set.Remove(extension);
+            _ = FileTypes.Remove(set, extension);
         try { Directory.Delete(_root, recursive: true); } catch { }
     }
 
@@ -143,7 +143,7 @@ public sealed class AudioUnavailableTests : IDisposable
     {
         var extension = Path.GetExtension(fileName);
         var set = extension == ".mp4" ? FileTypes.Video : FileTypes.Audio;
-        if (set.Add(extension))
+        if (FileTypes.Add(set, extension))
             _addedTypes.Add((set, extension));
 
         var path = Path.Combine(_root, fileName);

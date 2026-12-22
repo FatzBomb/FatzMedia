@@ -27,7 +27,7 @@ static class FatzAudioFileTypes
             if (_registered)
                 return;
 
-            FileTypes.Audio.UnionWith(AudioExtensions(Fa.AudioEngine.SupportedFormats.SelectMany(static format => format.Extensions)));
+            FileTypes.Add(FileTypes.Audio, AudioExtensions(Fa.AudioEngine.SupportedFormats.SelectMany(static format => format.Extensions)));
             _registered = true;
         }
     }
@@ -37,5 +37,5 @@ static class FatzAudioFileTypes
         formatExtensions
             .Where(static extension => !string.IsNullOrWhiteSpace(extension))
             .Select(static extension => "." + extension.Trim().TrimStart('.'))
-            .Where(static extension => !NotAudio.Contains(extension) && !FileTypes.Video.Contains(extension));
+            .Where(static extension => !NotAudio.Contains(extension) && !FileTypes.Has(FileTypes.Video, extension));
 }

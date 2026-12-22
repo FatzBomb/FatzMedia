@@ -123,7 +123,7 @@ sealed class LinuxNativeLibraryBootstrapper(ILinuxNativeOperations operations, s
             return false;
         }
 
-        FileTypes.Video.UnionWith(LinuxNativeLibraryCatalog.VideoExtensions);
+        FileTypes.RegisterVideo(LinuxNativeLibraryCatalog.VideoExtensions);
         FileTypes.RegisterFfmpegAudio();
         return true;
     }
