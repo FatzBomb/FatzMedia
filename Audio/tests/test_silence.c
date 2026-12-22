@@ -542,7 +542,7 @@ static void test_rms_fade_in(void)
     fa_silence_options o;
     result r;
     int i;
-    for (i = sec(1.0, RATE); i < sec(6.0, RATE); i++) {
+    for (i = (int)sec(1.0, RATE); i < (int)sec(6.0, RATE); i++) {
         double t = (double)(i - sec(1.0, RATE)) / RATE;
         double g = t < 4.0 ? t / 4.0 : 1.0;
         x[i] = (float)(0.5 * g * sin(2.0 * PI * 440.0 * t));

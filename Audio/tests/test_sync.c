@@ -1090,7 +1090,7 @@ static fa_stream* open_mod(unsigned orders)
     b[o + 3 * 4 + 2] = 0x0F;                    /* speed 6 on row 0, channel 3 */
     b[o + 3 * 4 + 3] = 6;
     o += 1024;
-    for (i = 0; i < 512; i++) b[o + i] = (uint8_t)(int8_t)lrint(sin(2.0 * 3.14159265358979 * i / 16) * 120.0 * exp(-i / 100.0));
+    for (i = 0; i < 512; i++) b[o + i] = (uint8_t)(int8_t)lrint(sin(2.0 * 3.14159265358979 * i / 16) * 120.0 * exp(-(double)i / 100.0));
     if (fa_stream_open_memory(g_engine, b, n, NULL, &s) != FA_OK) s = NULL;
     free(b);
     return s;
