@@ -38,7 +38,7 @@ public sealed class OutputDevice : IDisposable
     /// The device description this output was opened with or last moved to (<see cref="MoveTo"/>), or null for the system
     /// default. A device that went away and was reopened on the default keeps the description it had.
     /// </summary>
-    public AudioDeviceInfo? Info { get; private set; }
+    public AudioDeviceInfo? Info { get; internal set; }
 
     /// <summary>
     /// Moves this output to another device at the same mix rate: everything playing on it plays on, with its position,

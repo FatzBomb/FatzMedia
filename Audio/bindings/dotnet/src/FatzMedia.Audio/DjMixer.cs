@@ -149,6 +149,22 @@ public sealed class DjMixerOptions
 
     /// <summary>The output period; defaults to <see cref="LatencyMode.Low"/>.</summary>
     public LatencyMode Latency { get; init; } = LatencyMode.Low;
+
+    /// <summary>
+    /// The sound stays where it was put: the master plays on <see cref="Output"/> and the headphones of
+    /// <see cref="CueOutput.Device"/> on theirs, and neither ever falls back to the system default or to the other's
+    /// device. False by default. Both must be devices with an id (not the default), and not the same one.
+    /// </summary>
+    /// <remarks>
+    /// An output that goes away, or that the system moves, goes silent at once and is closed: the master raises
+    /// <see cref="DjMixer.OutputLost"/> (and <see cref="AudioStream.DeviceChanged"/> with <see cref="StreamEventArgs.Value"/> 2
+    /// on the decks' streams, which stay loaded and no longer advance), the headphones raise <see cref="DjMixer.CueLost"/>
+    /// while the master plays on. Neither comes back by itself, not even when the device returns: call
+    /// <see cref="DjMixer.SetOutputDevice"/> or <see cref="DjMixer.SetCueDevice"/>. A cue on channels of the master device
+    /// or on its right side goes silent with the master. <see cref="DjMixer.CueMix"/> still puts as much of the master in
+    /// the headphones as you ask for.
+    /// </remarks>
+    public bool NoFallback { get; init; }
 }
 
 /// <summary>What a <see cref="DjMixer"/>'s outputs and inputs add up to. Times the system does not report are estimated from the device's buffer sizes.</summary>
@@ -280,10 +296,11 @@ public sealed partial class DjMixer : IDisposable
     /// Second-device cue: opens other headphones, or the same again after <see cref="CueLost"/>. The cue is silent
     /// meanwhile and is lined up anew.
     /// </summary>
-    /// <param name="headphones">A playback device; null = the system default output.</param>
+    /// <param name="headphones">A playback device; null = the system default output (not with <see cref="DjMixerOptions.NoFallback"/>).</param>
     /// <exception cref="ArgumentException"><paramref name="headphones"/> is not a playback device.</exception>
     /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> when the mixer was made without
-    /// <see cref="CueOutput.Device"/>; the open error (the cue stays silent) when the device won't open.</exception>
+    /// <see cref="CueOutput.Device"/>, or with <see cref="DjMixerOptions.NoFallback"/> for the default or the master's
+    /// device (the headphones stay as they are); the open error (the cue stays silent) when the device won't open.</exception>
     public unsafe void SetCueDevice(AudioDeviceInfo? headphones)
     {
         if (headphones is { Kind: not DeviceKind.Playback })
@@ -298,6 +315,37 @@ public sealed partial class DjMixer : IDisposable
         {
             if (id != null) Marshal.FreeCoTaskMem((nint)id);
         }
+    }
+
+    /// <summary>
+    /// Moves the master output to another device and starts it: the decks play on from where they are, after a gap of
+    /// about one device start. The way back after <see cref="OutputLost"/>. With a cue on other channels
+    /// (<see cref="CueOutput.Channels34"/>), a device without them plays the master only
+    /// (<see cref="CueChannel"/> is null).
+    /// </summary>
+    /// <param name="device">A playback device; null = the system default, which it then follows (not with
+    /// <see cref="DjMixerOptions.NoFallback"/>).</param>
+    /// <exception cref="ArgumentException"><paramref name="device"/> is not a playback device.</exception>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> with <see cref="DjMixerOptions.NoFallback"/>
+    /// for the default or the headphones' device, <see cref="ErrorCode.NotFound"/> for an unknown one (nothing changes);
+    /// <see cref="ErrorCode.Device"/> when it can't be opened (the output stays where it was, or silent when that is
+    /// gone); <see cref="ErrorCode.Busy"/> while a latency check runs.</exception>
+    /// <example>
+    /// <code>
+    /// mixer.OutputLost += (_, _) => ShowOutputLost();        // the room is silent, not in the headphones
+    /// // The DJ plugged the interface in again and pressed "Reconnect":
+    /// if (engine.OutputDevices.FirstOrDefault(d => d.Id == speakersId) is { } speakers)
+    ///     mixer.SetOutputDevice(speakers);
+    /// </code>
+    /// </example>
+    public void SetOutputDevice(AudioDeviceInfo? device)
+    {
+        if (device is { Kind: not DeviceKind.Playback })
+            throw new ArgumentException("Not a playback device.", nameof(device));
+        using var lease = Lease();
+        AudioException.ThrowIfFailed(NativeMethods.fa_mixer_set_device(Native, device?.Id));
+        Output.Info = device;
     }
 
     /// <summary>The output device's channel count now (it can change when the default device changes).</summary>
@@ -639,6 +687,13 @@ public sealed partial class DjMixer : IDisposable
     /// </summary>
     public event EventHandler? CueLost;
 
+    /// <summary>
+    /// The master output of a mixer made with <see cref="DjMixerOptions.NoFallback"/> went away: it is silent, closed and
+    /// stopped, and nothing plays elsewhere. <see cref="SetOutputDevice"/> opens it again. Raised once per loss, on the
+    /// engine's event thread. A mixer without that option never raises it: its output is reopened on the system default.
+    /// </summary>
+    public event EventHandler? OutputLost;
+
     sealed class EventState
     {
         public EventState(DjMixer m) => Mixer = new WeakReference<DjMixer>(m);
@@ -661,15 +716,15 @@ public sealed partial class DjMixer : IDisposable
         }
     }
 
-    void Raise(int type, uint index, nint native)
+    internal void Raise(int type, uint index, nint native)
     {
-        const int InputLostType = 16, CueLostType = 17;
+        const int DeviceChangedType = 7, InputLostType = 16, CueLostType = 17;
         if (AutoMix.Raise(type, index)) return;
-        if (type == CueLostType)
+        if (type is CueLostType or DeviceChangedType)
         {
             try
             {
-                CueLost?.Invoke(this, EventArgs.Empty);
+                (type == CueLostType ? CueLost : OutputLost)?.Invoke(this, EventArgs.Empty);
             }
             catch (Exception ex)
             {

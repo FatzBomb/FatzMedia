@@ -2083,7 +2083,7 @@ FA_API fa_result FA_CALL fa_stream_get_vocal_removal(fa_stream* stream, float* o
 
 ### DJ mixer
 
-Functions: `fa_mixer_config_init`, `fa_mixer_create`, `fa_mixer_destroy`, `fa_mixer_get_device`, `fa_mixer_get_deck`, `fa_mixer_get_output_channels`, `fa_mixer_set_latency_mode`, `fa_mixer_get_latency_mode`, `fa_mixer_set_cue_device`, `fa_mixer_set_param`, `fa_mixer_get_param`, `fa_mixer_ramp_param`, `fa_mixer_set_crossfader_curve`, `fa_mixer_get_crossfader_curve`
+Functions: `fa_mixer_config_init`, `fa_mixer_create`, `fa_mixer_destroy`, `fa_mixer_get_device`, `fa_mixer_get_deck`, `fa_mixer_get_output_channels`, `fa_mixer_set_latency_mode`, `fa_mixer_get_latency_mode`, `fa_mixer_set_device`, `fa_mixer_set_cue_device`, `fa_mixer_set_param`, `fa_mixer_get_param`, `fa_mixer_ramp_param`, `fa_mixer_set_crossfader_curve`, `fa_mixer_get_crossfader_curve`
 
 ```c
 /* A DJ mixer: two decks on one output device, each with a channel fader, a trim,
@@ -2144,6 +2144,27 @@ typedef struct fa_mixer_config {
 
 #define FA_MIXER_CUE_LOWEST_LATENCY (1u << 0)  /* FA_CUE_DEVICE: don't line the two outputs up
                                                    (neither is delayed) */
+/* The sound stays where it was put: the master output plays on device_id and the headphones
+ * of FA_CUE_DEVICE on cue_device_id, and nothing ever falls back to the default device or to
+ * each other's (a show where the room's sound must never land in the headphones, nor the cue
+ * in the room).
+ * - Both devices must be named: device_id NULL or "", or FA_CUE_DEVICE with cue_device_id
+ *   NULL or "", is FA_ERROR_INVALID_ARG, and so is one device for both. (Two ids the system
+ *   gives one physical device can't be told apart.)
+ * - A master output that goes away, or that the system moves, goes silent at once and is
+ *   closed and stopped (as with FA_DEVICE_NO_FALLBACK). It raises FA_EVENT_DEVICE_CHANGED
+ *   with value 2 once, to fa_mixer_set_event_callback (decks loaded or not) and to every
+ *   stream on it. The decks' streams stay loaded and no longer advance. A cue on channels 3-4
+ *   (FA_CUE_CHANNELS) or on the right side (FA_CUE_SPLIT) goes with it; headphones on a device
+ *   of their own stay open and silent (the mixer runs on the master's clock).
+ * - Only fa_mixer_set_device brings it back, not the device's return: until then
+ *   fa_device_start on it is FA_ERROR_DEVICE, and fa_mixer_set_latency_mode only notes the
+ *   mode. (fa_device_move opens it too, but stopped, with the same checks.)
+ * - Headphones that go away, or that the system moves, go silent at once, are closed and
+ *   raise FA_EVENT_CUE_LOST; the master plays on. Only fa_mixer_set_cue_device brings them
+ *   back; a change of latency mode does not.
+ * FA_MIX_CUE_MIX still puts as much of the master in the headphones as you ask for. */
+#define FA_MIXER_NO_FALLBACK        (1u << 1)
 
 /* The headphones on a second device (FA_CUE_DEVICE). They run on their own crystal, so
  * the cue reaches them through a small buffer that a resampler keeps at a steady fill,
@@ -2189,11 +2210,22 @@ FA_API fa_result FA_CALL fa_mixer_get_output_channels(fa_mixer* mixer, uint32_t*
  * mode raises FA_EVENT_INPUT_LOST. FA_ERROR_BUSY while fa_mixer_measure_latency runs. */
 FA_API fa_result FA_CALL fa_mixer_set_latency_mode(fa_mixer* mixer, fa_latency_mode mode);
 FA_API fa_result FA_CALL fa_mixer_get_latency_mode(fa_mixer* mixer, fa_latency_mode* out_mode);
+/* Moves the master output to another device (fa_device_info.id; NULL = the default device,
+ * which it then follows) and starts it: the decks play on from where they are, after a gap of
+ * about one device start. The way back after a FA_MIXER_NO_FALLBACK mixer lost its output.
+ * With FA_CUE_CHANNELS, a device without the cue's channels plays the master only
+ * (fa_mixer_get_output_channels gives -1). No event is raised: the app asked for it.
+ * FA_ERROR_INVALID_ARG for a malformed id and, on a FA_MIXER_NO_FALLBACK mixer, for NULL, ""
+ * or the headphones' device; FA_ERROR_NOT_FOUND for an unknown one: nothing changes.
+ * FA_ERROR_DEVICE when it can't be opened: the output stays on the device it had, or stays
+ * silent when that is gone (call it again). FA_ERROR_BUSY while fa_mixer_measure_latency runs. */
+FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device_id);
 /* FA_CUE_DEVICE: opens other headphones (fa_device_info.id, NULL = the default output), or
  * the same again after FA_EVENT_CUE_LOST; the cue is silent meanwhile and is lined up
  * anew. A malformed id is FA_ERROR_INVALID_ARG and changes nothing; when the device won't
  * open the cue stays silent and the result is the open error.
- * FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE. The headphones
+ * FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE; on a
+ * FA_MIXER_NO_FALLBACK mixer also for NULL, "" or the master's device (changing nothing). The headphones
  * follow the latency mode (fa_mixer_set_latency_mode), with FA_LATENCY_LOW's period in
  * exclusive mode: they are reopened with the master. */
 FA_API fa_result FA_CALL fa_mixer_set_cue_device(fa_mixer* mixer, const char* device_id);
@@ -4323,7 +4355,8 @@ Functions: `fa_stream_set_event_callback`, `fa_stream_add_position_event`
  * FA_EVENT_RESUMED         position               0
  * FA_EVENT_DECODE_ERROR    position               the fa_result of the error
  * FA_EVENT_DEVICE_CHANGED  position               0 = moved to the new default, 1 = device lost, reopened on the default
- *                                                 2 = device lost, FA_DEVICE_NO_FALLBACK: closed and stopped
+ *                                                 2 = device lost, FA_DEVICE_NO_FALLBACK (or a
+ *                                                 FA_MIXER_NO_FALLBACK mixer): closed and stopped
  * FA_EVENT_LOUDNESS_FINAL  position               0
  * FA_EVENT_LOUDNESS_PROVISIONAL position          the fa_loudness_source it started on (PARTIAL, ESTIMATE, NONE)
  * FA_EVENT_RAMP_DONE       position               fa_ramp.tag of the finished ramp
@@ -4344,7 +4377,8 @@ Functions: `fa_stream_set_event_callback`, `fa_stream_add_position_event`
  * asked for); METADATA from web streams; STALLED and RESUMED from push, packet and web streams;
  * DECODE_ERROR from packet and disc streams, and once for a stored ZIP song that does not match
  * its archive's CRC (value FA_ERROR_UNSUPPORTED_FORMAT). The DJ mixer's events (INPUT_LOST,
- * CUE_LOST, AUTOMIX_STARTED, AUTOMIX_DONE and DECK_EMPTY) go to fa_mixer_set_event_callback. */
+ * CUE_LOST, AUTOMIX_STARTED, AUTOMIX_DONE and DECK_EMPTY, and DEVICE_CHANGED when a
+ * FA_MIXER_NO_FALLBACK mixer loses its output) go to fa_mixer_set_event_callback. */
 typedef enum fa_event_type {
     FA_EVENT_ENDED = 0,
     FA_EVENT_POSITION,        /* reached a requested frame */
@@ -4901,6 +4935,8 @@ FA_API fa_result FA_CALL fa_mixer_get_ducking(fa_mixer* mixer, fa_ducking* out_d
  * type                 index       mic                        value
  * FA_EVENT_INPUT_LOST  the slot    the mic (valid in the call) 0
  * FA_EVENT_CUE_LOST    0           NULL                       0
+ * FA_EVENT_DEVICE_CHANGED 0        NULL                       2: a FA_MIXER_NO_FALLBACK mixer's
+ *                                                             master output is gone (silent, stopped)
  * FA_EVENT_AUTOMIX_STARTED, FA_EVENT_AUTOMIX_DONE
  *                      the incoming deck  NULL                the incoming deck
  * FA_EVENT_DECK_EMPTY  the idle deck  NULL                    0 */

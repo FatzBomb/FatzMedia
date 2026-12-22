@@ -484,7 +484,11 @@ FA_API fa_result FA_CALL fa_mixer_create(fa_engine* engine, const fa_mixer_confi
     if (c.deck_count > 2) return FA_ERROR_NOT_IMPLEMENTED;   /* 4 decks are planned */
     if (c.deck_count < 2) return FA_ERROR_INVALID_ARG;
     if ((uint32_t)c.cue_mode > FA_CUE_SPLIT || (uint32_t)c.latency > FA_LATENCY_EXCLUSIVE ||
-        (c.flags & ~FA_MIXER_CUE_LOWEST_LATENCY))
+        (c.flags & ~(FA_MIXER_CUE_LOWEST_LATENCY | FA_MIXER_NO_FALLBACK)))
+        return FA_ERROR_INVALID_ARG;
+    /* No fallback needs named devices: the default is whatever the system makes it. */
+    if ((c.flags & FA_MIXER_NO_FALLBACK) &&
+        (!c.device_id || !c.device_id[0] || (c.cue_mode == FA_CUE_DEVICE && (!c.cue_device_id || !c.cue_device_id[0]))))
         return FA_ERROR_INVALID_ARG;
     if (c.cue_channel == 0) c.cue_channel = 2;
     if (c.cue_channel < 2 || c.cue_channel > 30) return FA_ERROR_INVALID_ARG;
@@ -492,7 +496,8 @@ FA_API fa_result FA_CALL fa_mixer_create(fa_engine* engine, const fa_mixer_confi
      * as many as asked, with just enough). */
     channels = FA_DEVICE_CHANNELS;
     if (c.cue_mode == FA_CUE_CHANNELS) channels = (engine->config.flags & FA_ENGINE_NULL_OUTPUT) ? c.cue_channel + 2 : 0;
-    r = fa_device_open_with(engine, c.device_id, channels, c.latency, &dev);
+    r = fa_device_open_with(engine, c.device_id, channels, c.latency,
+                            (c.flags & FA_MIXER_NO_FALLBACK) ? FA_DEVICE_NO_FALLBACK : 0, &dev);
     if (r != FA_OK) return r;
     if (c.cue_mode == FA_CUE_CHANNELS && dev->device.playback.channels < c.cue_channel + 2) {
         fa_device_close(dev);
@@ -651,6 +656,43 @@ FA_API fa_result FA_CALL fa_mixer_get_output_channels(fa_mixer* mixer, uint32_t*
         else *out_cue_channel = -1;
     }
     return FA_OK;
+}
+
+/* Caller holds the mixer lock. With FA_MIXER_NO_FALLBACK the master never goes to the
+ * headphones' device: the room's sound would be in them (and closing it for one would
+ * silence the other). */
+static fa_result move_locked(struct fa_mixer* m, const ma_device_id* id, int has_id)
+{
+    if (m->closing) return FA_ERROR_INVALID_ARG;
+    if (fa_mixer_pinned(m) &&
+        (!has_id || (m->cue_dev && memcmp(id, &m->cue_dev->id, sizeof(*id)) == 0)))
+        return FA_ERROR_INVALID_ARG;
+    return fa_device_move_to(m->device, id, has_id);
+}
+
+fa_result fa_mixer_move_device(struct fa_mixer* m, const ma_device_id* id, int has_id)
+{
+    fa_result r;
+    fa_mutex_lock(&m->lock);
+    r = move_locked(m, id, has_id);
+    fa_mutex_unlock(&m->lock);
+    return r;
+}
+
+FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device_id)
+{
+    ma_device_id id;
+    int has_id;
+    fa_result r;
+    if (!mixer) return FA_ERROR_INVALID_ARG;
+    memset(&id, 0, sizeof(id));
+    r = fa_device_parse_id(mixer->engine, FA_DEVICE_PLAYBACK, device_id, &id, &has_id);
+    if (r != FA_OK) return r;
+    fa_mutex_lock(&mixer->lock);
+    r = fa_load32(&mixer->checking) ? FA_ERROR_BUSY : move_locked(mixer, &id, has_id);
+    if (r == FA_OK) r = fa_device_start(mixer->device);   /* after a loss it was opened stopped */
+    fa_mutex_unlock(&mixer->lock);
+    return r;
 }
 
 /* While the master is closed: the inputs and the headphones follow it to the new mode. */

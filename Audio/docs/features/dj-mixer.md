@@ -118,6 +118,60 @@ mixer.CueLost += (_, _) => Console.WriteLine("headphones gone; call SetCueDevice
 - **Lost headphones.** Headphones that go away go silent and raise `FA_EVENT_CUE_LOST` (`CueLost`) once; the master plays on untouched, keeping any delay. `fa_mixer_set_cue_device` (`SetCueDevice`) opens the same or other headphones (lined up anew). It is `FA_ERROR_INVALID_ARG` on a mixer made without `FA_CUE_DEVICE`.
 - **Systems.** Windows, macOS, Linux and Android (where the system may route both outputs to one place). iOS is `FA_ERROR_NOT_IMPLEMENTED`: use `FA_CUE_SPLIT`.
 
+### No fallback: the sound stays where it was put
+
+When the speakers' USB interface is pulled out, a mixer normally carries on on the system's default output. If the
+default is the headphones' device, the room's sound is then in the DJ's ears; if it is the laptop's speakers, the
+room hears those. `FA_MIXER_NO_FALLBACK` (.NET `DjMixerOptions.NoFallback`) rules that out: the master plays on
+`device_id`, the second-device headphones on `cue_device_id`, and neither ever goes anywhere else.
+
+| What happens | What the mixer does |
+|---|---|
+| The master's device goes away, or the system moves its stream | The master is silent from the next callback on, then closed and stopped. The mixer's event callback gets `FA_EVENT_DEVICE_CHANGED` with value 2 once (.NET `OutputLost`), whether or not a deck is loaded; every stream on the mixer gets it too (.NET `DeviceChanged`, `Value` 2). The decks stay loaded where they were and no longer advance |
+| ... with headphones on a second device | They stay open on their own device, and silent: the mixer runs on the master's clock |
+| ... with the cue on channels 3-4 or on the right side | It goes silent with the master: it is the same device |
+| The headphones' device goes away, or the system moves its stream | Silent at once, closed, `FA_EVENT_CUE_LOST` (`CueLost`). The room plays on |
+| A device comes back | Nothing by itself. `fa_mixer_set_device` (`SetOutputDevice`) opens the master again, on that device or another, and plays on; `fa_mixer_set_cue_device` (`SetCueDevice`) the headphones |
+| The latency mode is changed meanwhile | What is gone stays closed; the master opens in the new mode when it is set again |
+
+Both devices need an id: the default, one device for both, and moving either onto the other's device are all
+`FA_ERROR_INVALID_ARG`, and change nothing. Two limits: a system that lists one physical device under two ids can't be
+seen through, and `FA_MIX_CUE_MIX` still puts as much of the master in the headphones as you ask for. The mixer can
+fail to open the device again (`FA_ERROR_DEVICE`): it stays silent, so call it again. `fa_mixer_set_device` works on
+every mixer; without the flag, NULL puts it back on the default. The null output takes any id, for tests.
+
+```c
+fa_mixer_config c;
+fa_mixer_config_init(&c);
+c.flags = FA_MIXER_NO_FALLBACK;
+c.device_id = speakers->id;                    /* both named, and not the same */
+c.cue_mode = FA_CUE_DEVICE;
+c.cue_device_id = headphones->id;
+fa_mixer* mixer;
+if (fa_mixer_create(engine, &c, &mixer) != FA_OK)
+    return;                                    /* one of them is not there */
+fa_mixer_set_event_callback(mixer, on_mixer_event, app);
+
+/* In on_mixer_event: FA_EVENT_DEVICE_CHANGED with value 2 = the room is silent. When the user says so: */
+if (fa_mixer_set_device(mixer, speakers->id) != FA_OK)
+    show("The speakers are still not there");
+```
+
+```csharp
+using var mixer = engine.CreateDjMixer(new DjMixerOptions
+{
+    Output = speakers,
+    Cue = CueOutput.Device(headphones),
+    NoFallback = true,
+});
+mixer.OutputLost += (_, _) => ShowOutputLost();   // the room is silent; the headphones are too
+mixer.CueLost += (_, _) => ShowCueLost();         // the room plays on
+
+// When the user presses Reconnect:
+if (engine.OutputDevices.FirstOrDefault(d => d.Id == speakers.Id) is { } back)
+    mixer.SetOutputDevice(back);
+```
+
 ## Parameters
 
 | Parameter | Range | Default |

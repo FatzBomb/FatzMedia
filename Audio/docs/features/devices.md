@@ -149,6 +149,9 @@ nextSong.DeviceChanged += (_, e) =>
 nextSong.PlayOn(cue);
 ```
 
+A DJ mixer has the same for its master and its headphones: `FA_MIXER_NO_FALLBACK`
+([DJ mixer](dj-mixer.md#no-fallback-the-sound-stays-where-it-was-put)).
+
 ## Moving the output to another device
 
 `fa_device_move` moves a running device to another output (an id from `fa_device_list`, or NULL for the system

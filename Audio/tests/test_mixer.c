@@ -1354,6 +1354,448 @@ static void test_lowest_latency_no_delay_line(void)
 #endif
 }
 
+/* ---- FA_MIXER_NO_FALLBACK ----------------------------------------------------------- */
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+#  define PIN_CUE_DEVICE 0        /* no second output on iOS */
+#else
+#  define PIN_CUE_DEVICE 1
+#endif
+
+/* What the null devices were given to play: blocks with sound, per channel, counted in
+ * the devices' own callbacks (which these tests leave running). */
+static fa_atomic32 g_room_loud[4], g_ears_loud[2];
+static ma_device_data_proc g_room_proc, g_ears_proc;
+
+static void count_loud(fa_atomic32* loud, const float* x, uint32_t channels, uint32_t frames)
+{
+    uint32_t c, i;
+    for (c = 0; c < channels && c < 4; c++)
+        for (i = 0; i < frames; i++)
+            if (fabsf(x[i * channels + c]) > 1e-6f) { fa_fetch_add32(&loud[c], 1); break; }
+}
+
+static void room_callback(ma_device* d, void* out, const void* in, ma_uint32 frames)
+{
+    g_room_proc(d, out, in, frames);
+    count_loud(g_room_loud, (const float*)out, d->playback.channels, frames);
+}
+
+static void ears_callback(ma_device* d, void* out, const void* in, ma_uint32 frames)
+{
+    g_ears_proc(d, out, in, frames);
+    count_loud(g_ears_loud, (const float*)out, 2, frames);
+}
+
+typedef struct pinned {
+    fa_mixer* m;
+    fa_device* dev;
+    fa_deck* a;
+    fa_stream* s;
+    fa_mutex lock;
+    int gone, cue_lost, other;   /* the mixer's events */
+    int stream_gone;             /* the stream's DEVICE_CHANGED value 2 */
+} pinned;
+
+static void FA_CALL on_pinned_event(const fa_mixer_event* ev, void* user)
+{
+    pinned* p = (pinned*)user;
+    fa_mutex_lock(&p->lock);
+    if (ev->type == FA_EVENT_DEVICE_CHANGED && ev->value == 2 && !ev->mic && ev->mixer == p->m) p->gone++;
+    else if (ev->type == FA_EVENT_CUE_LOST) p->cue_lost++;
+    else p->other++;
+    fa_mutex_unlock(&p->lock);
+}
+
+static void FA_CALL on_pinned_stream(const fa_event* ev, void* user)
+{
+    pinned* p = (pinned*)user;
+    fa_mutex_lock(&p->lock);
+    if (ev->type == FA_EVENT_DEVICE_CHANGED && ev->value == 2) p->stream_gone++;
+    fa_mutex_unlock(&p->lock);
+}
+
+/* Waits up to 2 s for *count (under the lock) to reach `want`, then a moment for more. */
+static int pinned_count(pinned* p, const int* count, int want)
+{
+    int i, n = 0;
+    for (i = 0; i < 400 && n < want; i++) {
+        fa_mutex_lock(&p->lock);
+        n = *count;
+        fa_mutex_unlock(&p->lock);
+        if (n < want) fa_sleep_ms(5);
+    }
+    fa_sleep_ms(50);
+    fa_mutex_lock(&p->lock);
+    n = *count;
+    fa_mutex_unlock(&p->lock);
+    return n;
+}
+
+/* Counts what the devices play from now on (again after one was opened anew). */
+static void hook_room(pinned* p)
+{
+    fa_device_stop(p->dev);
+    g_room_proc = p->dev->device.onData;
+    p->dev->device.onData = room_callback;
+    fa_device_start(p->dev);
+}
+
+static void hook_ears(pinned* p)
+{
+    fa_cue_dev* q = p->m->cue_dev;
+    fa_store32(&q->stopping, 1);
+    ma_device_stop(&q->device);
+    g_ears_proc = q->device.onData;
+    q->device.onData = ears_callback;
+    fa_store32(&q->stopping, 0);
+    ma_device_start(&q->device);
+}
+
+/* A mixer on the null devices "01" (the room) and "02" (the headphones), their callbacks
+ * running, with a long sine playing on deck A. */
+static int pinned_open(pinned* p, fa_cue_mode cue)
+{
+    fa_mixer_config c;
+    memset(p, 0, sizeof(*p));
+    fa_mutex_init(&p->lock);
+    fa_mixer_config_init(&c);
+    c.device_id = "01";
+    c.cue_mode = cue;
+    c.cue_device_id = "02";
+    c.latency = FA_LATENCY_NORMAL;
+    c.flags = FA_MIXER_NO_FALLBACK;
+    if (fa_mixer_create(g_engine, &c, &p->m) != FA_OK) return 0;
+    fa_mixer_set_event_callback(p->m, on_pinned_event, p);
+    fa_mixer_get_device(p->m, &p->dev);
+    fa_mixer_get_deck(p->m, 0, &p->a);
+    p->s = open_wav(g_rate * 60, 1, 440.0);
+    if (!p->s) return 0;
+    fa_stream_set_event_callback(p->s, on_pinned_stream, p);
+    hook_room(p);
+    if (cue == FA_CUE_DEVICE) hook_ears(p);
+    return fa_deck_load(p->a, p->s, 0) == FA_OK && fa_stream_play(p->s) == FA_OK;
+}
+
+static void pinned_close(pinned* p)
+{
+    fa_mixer_destroy(p->m);
+    fa_stream_close(p->s);
+    fa_mutex_destroy(&p->lock);
+}
+
+/* Blocks with sound on a counted channel in the next `ms`. */
+static int loud_in(fa_atomic32* loud, uint32_t ms)
+{
+    int32_t from = fa_load32(loud);
+    fa_sleep_ms(ms);
+    return fa_load32(loud) - from;
+}
+
+/* Whether sound comes on a counted channel within 2 s. */
+static int heard(fa_atomic32* loud)
+{
+    int32_t from = fa_load32(loud);
+    int i;
+    for (i = 0; i < 400 && fa_load32(loud) - from < 5; i++) fa_sleep_ms(5);
+    return fa_load32(loud) - from >= 5;
+}
+
+/* Headphones that stop by themselves, or are moved by the system, as the backend reports it. */
+static void lose_ears(pinned* p, int rerouted)
+{
+    fa_cue_dev* q = p->m->cue_dev;
+    fa_mutex_lock(&p->m->lock);   /* the backend is done with them before they are closed */
+    if (rerouted) {
+        ma_device_notification n;
+        memset(&n, 0, sizeof(n));
+        n.pDevice = &q->device;
+        n.type = ma_device_notification_type_rerouted;
+        q->device.onNotification(&n);
+    } else {
+        ma_device_stop(&q->device);
+    }
+    fa_mutex_unlock(&p->m->lock);
+}
+
+/* The master is closed on the device it had, and nothing but a move starts it. */
+static void check_master_gone(pinned* p)
+{
+    int32_t started = 1;
+    fa_frames a = 0, b = 0;
+    CHECK_EQ(fa_load32(&p->dev->gone), 2);
+    CHECK(!p->dev->device_ok);
+    CHECK(p->dev->open_has_id && ((const uint8_t*)&p->dev->open_id)[0] == 1);
+    CHECK_EQ(fa_load32(&p->dev->lost), 0);                 /* no reopen pending */
+    CHECK_EQ(fa_device_is_started(p->dev, &started), FA_OK);
+    CHECK_EQ(started, 0);
+    CHECK_EQ(fa_device_start(p->dev), FA_ERROR_DEVICE);
+    fa_stream_get_position(p->s, &a);
+    fa_sleep_ms(500);                                      /* past the 0.3 s reroute grace */
+    fa_stream_get_position(p->s, &b);
+    CHECK_EQ(a, b);
+    CHECK(!p->dev->device_ok);
+}
+
+static void test_no_fallback_config(void)
+{
+    static const struct { const char* room; fa_cue_mode cue; const char* ears; } bad[] = {
+        { NULL, FA_CUE_NONE, NULL }, { "", FA_CUE_NONE, NULL }, { NULL, FA_CUE_CHANNELS, NULL }, { NULL, FA_CUE_SPLIT, NULL },
+#if PIN_CUE_DEVICE
+        { NULL, FA_CUE_DEVICE, "02" }, { "01", FA_CUE_DEVICE, NULL }, { "01", FA_CUE_DEVICE, "" },
+        { "01", FA_CUE_DEVICE, "01" }, { "#0", FA_CUE_DEVICE, "#0" },   /* one device for both */
+#endif
+    };
+    fa_mixer_config c;
+    fa_mixer* m = NULL;
+    size_t i;
+    fa_mixer_config_init(&c);
+    CHECK_EQ(c.flags, 0);        /* only when asked for */
+    for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        fa_mixer_config_init(&c);
+        c.latency = FA_LATENCY_NORMAL;
+        c.flags = FA_MIXER_NO_FALLBACK;
+        c.device_id = bad[i].room;
+        c.cue_mode = bad[i].cue;
+        c.cue_device_id = bad[i].ears;
+        CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_ERROR_INVALID_ARG);
+        CHECK(m == NULL);
+    }
+    c.device_id = "#0";          /* by index */
+    c.cue_mode = FA_CUE_NONE;
+    CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_OK);
+    CHECK(m->device->no_fallback);
+    fa_mixer_destroy(m);
+}
+
+/* The room's output goes away (or the system moves it): silent, closed, stopped and
+ * reported once; the headphones never carry the room's sound, stay on their own device and
+ * go silent; only fa_mixer_set_device brings it back. */
+static void master_lost(fa_cue_mode cue, int rerouted)
+{
+    pinned p;
+    fa_latency_mode mode = FA_LATENCY_NORMAL;
+    fa_stream* on = NULL;
+    fa_frames before = 0, after = 0;
+    fa_atomic32* ears = cue == FA_CUE_DEVICE ? &g_ears_loud[0] : cue == FA_CUE_CHANNELS ? &g_room_loud[2] : &g_room_loud[1];
+    int32_t quiet;
+    uint32_t channels = 0;
+    int32_t cue_ch = 0;
+    CHECK(pinned_open(&p, cue));
+    CHECK(heard(&g_room_loud[0]));
+    fa_sleep_ms(100);
+    /* Deck A is in the room only: from here to the end of the loss, not one block of it in the headphones. */
+    quiet = fa_load32(ears);
+    fa_device_simulate(p.dev, !rerouted);
+    CHECK(fa_load32(&p.dev->gone) >= 1);                   /* silent from the next callback on */
+    CHECK_EQ(pinned_count(&p, &p.gone, 1), 1);
+    CHECK_EQ(pinned_count(&p, &p.stream_gone, 1), 1);
+    check_master_gone(&p);
+    CHECK_EQ(loud_in(&g_room_loud[0], 100), 0);
+    if (cue != FA_CUE_NONE) CHECK_EQ(fa_load32(ears), quiet);
+    CHECK_EQ(fa_mixer_get_output_channels(p.m, &channels, &cue_ch), FA_OK);
+    CHECK_EQ(channels, 0);
+    CHECK_EQ(cue_ch, -1);
+    /* A latency mode is only noted; it opens nothing. */
+    CHECK_EQ(fa_mixer_set_latency_mode(p.m, FA_LATENCY_LOW), FA_OK);
+    CHECK_EQ(fa_mixer_get_latency_mode(p.m, &mode), FA_OK);
+    CHECK_EQ(mode, FA_LATENCY_LOW);
+    check_master_gone(&p);
+    if (cue == FA_CUE_DEVICE) {
+        CHECK(p.m->cue_dev->device_ok);                    /* where they were, not on another output */
+        CHECK_EQ(((const uint8_t*)&p.m->cue_dev->id)[0], 2);
+        CHECK_EQ(fa_load32(&p.m->cue_dev->running), 1);
+        hook_ears(&p);                                     /* reopened for the new mode */
+        CHECK_EQ(loud_in(ears, 200), 0);
+        CHECK_EQ(fa_mixer_set_device(p.m, "02"), FA_ERROR_INVALID_ARG);   /* the room never on them */
+        CHECK_EQ(fa_device_move(p.dev, "02"), FA_ERROR_INVALID_ARG);
+    }
+    CHECK_EQ(fa_mixer_set_device(p.m, NULL), FA_ERROR_INVALID_ARG);       /* nor on the default */
+    CHECK_EQ(fa_mixer_set_device(p.m, ""), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_set_device(p.m, "zz"), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_device_move(p.dev, NULL), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_load32(&p.dev->gone), 2);
+    CHECK_EQ(pinned_count(&p, &p.gone, 1), 1);             /* still told once */
+
+    /* Back, because the app says so: the deck plays on from where it was. */
+    fa_stream_get_position(p.s, &before);
+    CHECK_EQ(fa_mixer_set_device(p.m, "01"), FA_OK);
+    CHECK_EQ(p.dev->open_mode, FA_LATENCY_LOW);
+    CHECK(p.dev->no_fallback);
+    hook_room(&p);
+    CHECK(heard(&g_room_loud[0]));
+    fa_stream_get_position(p.s, &after);
+    CHECK(after > before);
+    CHECK_EQ(fa_deck_get_stream(p.a, &on), FA_OK);
+    CHECK(on == p.s);
+    CHECK_EQ(fa_mixer_get_output_channels(p.m, &channels, NULL), FA_OK);
+    CHECK_EQ(channels, cue == FA_CUE_CHANNELS ? 4 : 2);
+    if (cue != FA_CUE_NONE) {
+        fa_sleep_ms(100);
+        CHECK_EQ(loud_in(ears, 100), 0);                   /* the room's sound still only in the room */
+        CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+        CHECK(heard(ears));                                /* the cue works again */
+    }
+
+    /* Lost again with the decks empty: the mixer still says so. The cue it carried goes silent. */
+    CHECK_EQ(fa_deck_load(p.a, NULL, FA_DECK_LOAD_FORCE), FA_OK);
+    fa_device_simulate(p.dev, !rerouted);
+    CHECK_EQ(pinned_count(&p, &p.gone, 2), 2);
+    CHECK_EQ(p.stream_gone, 1);
+    /* Another device: also only when told to. */
+    CHECK_EQ(fa_mixer_set_device(p.m, "03"), FA_OK);
+    CHECK_EQ(((const uint8_t*)&p.dev->open_id)[0], 3);
+    CHECK(ma_device_is_started(&p.dev->device));
+    CHECK_EQ(p.cue_lost, 0);
+    CHECK_EQ(p.other, 0);
+    pinned_close(&p);
+}
+
+static void test_no_fallback_master_lost(void)
+{
+    static const fa_cue_mode modes[] = { FA_CUE_NONE, FA_CUE_CHANNELS, FA_CUE_SPLIT, FA_CUE_DEVICE };
+    int i, rerouted, before = g_failures;
+    for (i = 0; i < 3 + PIN_CUE_DEVICE; i++)
+        for (rerouted = 0; rerouted < 2; rerouted++) {
+            master_lost(modes[i], rerouted);
+            if (g_failures != before) { fprintf(stderr, "  cue mode %d, rerouted %d\n", (int)modes[i], rerouted); return; }
+        }
+}
+
+#if PIN_CUE_DEVICE
+/* The headphones go away (or the system moves them): silent, closed, reported once, and
+ * the room plays on; only fa_mixer_set_cue_device brings them back. */
+static void test_no_fallback_cue_lost(void)
+{
+    int rerouted;
+    for (rerouted = 0; rerouted < 2; rerouted++) {
+        pinned p;
+        fa_cue_dev* q;
+        CHECK(pinned_open(&p, FA_CUE_DEVICE));
+        q = p.m->cue_dev;
+        CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+        CHECK(heard(&g_room_loud[0]));
+        CHECK(heard(&g_ears_loud[0]));
+        lose_ears(&p, rerouted);
+        CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);
+        CHECK(!q->device_ok);
+        CHECK_EQ(loud_in(&g_ears_loud[0], 500), 0);
+        CHECK(heard(&g_room_loud[0]));                     /* the room plays on */
+        CHECK_EQ(fa_load32(&p.dev->gone), 0);
+        CHECK_EQ(((const uint8_t*)&p.dev->open_id)[0], 1);
+        /* Not back by a latency mode, the default, or the room's own device. */
+        CHECK_EQ(fa_mixer_set_latency_mode(p.m, FA_LATENCY_LOW), FA_OK);
+        CHECK(!q->device_ok);
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, NULL), FA_ERROR_INVALID_ARG);
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, ""), FA_ERROR_INVALID_ARG);
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, "01"), FA_ERROR_INVALID_ARG);
+        CHECK(!q->device_ok);
+        CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);     /* told once */
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+        hook_ears(&p);
+        CHECK(heard(&g_ears_loud[0]));
+        /* A refused device leaves headphones that play as they are. */
+        CHECK_EQ(fa_mixer_set_cue_device(p.m, "01"), FA_ERROR_INVALID_ARG);
+        CHECK(heard(&g_ears_loud[0]));
+        CHECK_EQ(p.gone, 0);
+        CHECK_EQ(p.other, 0);
+        pinned_close(&p);
+    }
+}
+
+/* Lost headphones are silent before the event thread closes them. */
+static void test_no_fallback_cue_silent_at_once(void)
+{
+    pinned p;
+    float out[2 * 480];
+    int i, k, loud = 0;
+    CHECK(pinned_open(&p, FA_CUE_DEVICE));
+    CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK(heard(&g_ears_loud[0]));
+    fa_mixer_test_cue_take_over(p.m, 48000, 480, 10000000);
+    for (k = 0; k < 100 && !loud; k++) {
+        fa_mixer_test_cue_pull(p.m, out, 480);
+        for (i = 0; i < 2 * 480; i++) loud |= fabsf(out[i]) > 1e-6f;
+        fa_sleep_ms(10);
+    }
+    CHECK(loud);
+    fa_mutex_lock(&p.m->lock);                             /* holds the event thread off */
+    fa_mixer_test_cue_lose(p.m);
+    for (i = 0; i < 2 * 480; i++) out[i] = 1.0f;
+    fa_mixer_test_cue_pull(p.m, out, 480);
+    fa_mutex_unlock(&p.m->lock);
+    for (i = 0; i < 2 * 480; i++) CHECK(out[i] == 0.0f);
+    CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);
+    pinned_close(&p);
+}
+
+/* Both gone at once: both reported, neither takes the other's device or the default, and
+ * each comes back by its own call, in either order. */
+static void test_no_fallback_both_lost(void)
+{
+    int order;
+    for (order = 0; order < 2; order++) {
+        pinned p;
+        CHECK(pinned_open(&p, FA_CUE_DEVICE));
+        CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+        CHECK(heard(&g_ears_loud[0]));
+        lose_ears(&p, 0);
+        fa_device_simulate(p.dev, 1);
+        CHECK_EQ(pinned_count(&p, &p.gone, 1), 1);
+        CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);
+        check_master_gone(&p);
+        CHECK(!p.m->cue_dev->device_ok);
+        CHECK_EQ(loud_in(&g_ears_loud[0], 100) + loud_in(&g_room_loud[0], 100), 0);
+        if (order == 0) {
+            CHECK_EQ(fa_mixer_set_device(p.m, "01"), FA_OK);
+            hook_room(&p);
+            CHECK(heard(&g_room_loud[0]));
+            CHECK(!p.m->cue_dev->device_ok);               /* the headphones wait for theirs */
+            CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+            hook_ears(&p);
+        } else {
+            CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+            hook_ears(&p);
+            CHECK_EQ(loud_in(&g_ears_loud[0], 100), 0);    /* nothing to hear without the master's clock */
+            CHECK(!p.dev->device_ok);
+            CHECK_EQ(fa_mixer_set_device(p.m, "01"), FA_OK);
+            hook_room(&p);
+            CHECK(heard(&g_room_loud[0]));
+        }
+        CHECK(heard(&g_ears_loud[0]));
+        CHECK_EQ(p.gone + p.cue_lost, 2);
+        pinned_close(&p);
+    }
+}
+#endif
+
+/* fa_mixer_set_device on a mixer that may fall back: any device, or the default. */
+static void test_set_device(void)
+{
+    fa_mixer_config c;
+    fa_mixer* m = NULL;
+    fa_device* dev = NULL;
+    int32_t started = 0;
+    fa_mixer_config_init(&c);
+    c.latency = FA_LATENCY_NORMAL;
+    CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_OK);
+    CHECK_EQ(fa_mixer_get_device(m, &dev), FA_OK);
+    CHECK(!dev->no_fallback && !dev->open_has_id);
+    CHECK_EQ(fa_mixer_set_device(NULL, "01"), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_set_device(m, "zz"), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_set_device(m, "#99"), FA_ERROR_NOT_FOUND);
+    CHECK_EQ(fa_mixer_set_device(m, "01"), FA_OK);
+    CHECK(dev->open_has_id);
+    CHECK_EQ(fa_mixer_set_device(m, NULL), FA_OK);
+    CHECK(!dev->open_has_id);
+    CHECK_EQ(fa_device_is_started(dev, &started), FA_OK);
+    CHECK_EQ(started, 1);
+    fa_store32(&m->checking, 1);
+    CHECK_EQ(fa_mixer_set_device(m, "01"), FA_ERROR_BUSY);   /* not under a latency check */
+    fa_store32(&m->checking, 0);
+    fa_mixer_destroy(m);
+}
+
 static void test_config_errors(void)
 {
     fa_mixer_config c;
@@ -1371,7 +1813,7 @@ static void test_config_errors(void)
     CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_ERROR_INVALID_ARG);
 #endif
     fa_mixer_config_init(&c);
-    c.flags = 2;
+    c.flags = 1u << 5;           /* no such flag */
     CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_ERROR_INVALID_ARG);
     CHECK(m == NULL);
     CHECK(strcmp(fa_result_string(FA_ERROR_NOT_ENOUGH_CHANNELS), "unknown error") != 0);
@@ -1418,6 +1860,14 @@ int main(void)
     RUN(test_load_across_mixers);
     RUN(test_lowest_latency_no_delay_line);
     RUN(test_config_errors);
+    RUN(test_no_fallback_config);
+    RUN(test_no_fallback_master_lost);
+#if PIN_CUE_DEVICE
+    RUN(test_no_fallback_cue_lost);
+    RUN(test_no_fallback_cue_silent_at_once);
+    RUN(test_no_fallback_both_lost);
+#endif
+    RUN(test_set_device);
 
     fa_device_close(g_dev);
     fa_engine_destroy(g_engine);

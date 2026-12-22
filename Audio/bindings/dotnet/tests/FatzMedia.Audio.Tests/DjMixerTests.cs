@@ -84,6 +84,75 @@ public class DjMixerTests
         Assert.Equal(ErrorCode.InvalidArgument, ex.ErrorCode);
     }
 
+    static AudioDeviceInfo Playback(string id) => new(id, id, DeviceKind.Playback, false, 48000, 2);
+
+    [Fact]
+    public void NoFallback_NeedsTwoNamedDevices()
+    {
+        using var engine = CreateHeadless();
+        AudioDeviceInfo speakers = Playback("01"), headphones = Playback("02");
+        foreach (var options in new DjMixerOptions[]
+        {
+            new() { NoFallback = true },
+            new() { NoFallback = true, Output = Playback("") },
+            new() { NoFallback = true, Output = speakers, Cue = CueOutput.Device() },
+            new() { NoFallback = true, Output = speakers, Cue = CueOutput.Device(speakers) },
+        })
+            Assert.Throws<ArgumentException>(() => engine.CreateDjMixer(options));
+
+        using var plain = engine.CreateDjMixer();
+        Assert.Equal(OutputOptions.None, plain.Output.Options);
+        using var mixer = engine.CreateDjMixer(new DjMixerOptions { NoFallback = true, Output = speakers, Cue = CueOutput.Device(headphones) });
+        Assert.Equal(OutputOptions.NoFallback, mixer.Output.Options);
+        // Neither goes to the default or to the other's device; both stay as they are.
+        foreach (var refused in new[] { null, headphones })
+            Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<AudioException>(() => mixer.SetOutputDevice(refused)).ErrorCode);
+        foreach (var refused in new[] { null, speakers })
+            Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<AudioException>(() => mixer.SetCueDevice(refused)).ErrorCode);
+        Assert.Throws<ArgumentException>(() => mixer.Output.MoveTo(null));
+        Assert.Same(speakers, mixer.Output.Info);
+        Assert.True(mixer.Output.IsStarted);
+    }
+
+    [Fact]
+    public async Task SetOutputDevice_MovesTheMaster_AndTheDecksPlayOn()
+    {
+        using var engine = CreateHeadless();
+        using var mixer = engine.CreateDjMixer(new DjMixerOptions { NoFallback = true, Output = Playback("01") });
+        using var song = engine.OpenMemory(TestAudio.SineWav(seconds: 30));
+        mixer.Decks[0].Load(song);
+        song.Play();
+        await TestAudio.WaitFor(() => song.Position > TimeSpan.FromMilliseconds(200));
+        mixer.Output.Stop();
+        var other = Playback("03");
+        var at = song.Position;
+        mixer.SetOutputDevice(other);
+        Assert.Same(other, mixer.Output.Info);
+        Assert.True(mixer.Output.IsStarted);   // started, whatever it was before
+        Assert.Same(song, mixer.Decks[0].Stream);
+        await TestAudio.WaitFor(() => song.Position > at + TimeSpan.FromMilliseconds(200));
+        Assert.Throws<ArgumentException>(() => mixer.SetOutputDevice(new AudioDeviceInfo("01", "mic", DeviceKind.Capture, false, 48000, 2)));
+        using var plain = engine.CreateDjMixer();
+        plain.SetOutputDevice(other);
+        plain.SetOutputDevice(null);           // the default again
+        Assert.Null(plain.Output.Info);
+    }
+
+    [Fact]
+    public void LostOutputs_RaiseTheirOwnEvents()
+    {
+        // The native test loses the devices; here only the event types are told apart.
+        using var engine = CreateHeadless();
+        using var mixer = engine.CreateDjMixer();
+        int output = 0, cue = 0;
+        mixer.OutputLost += (_, _) => output++;
+        mixer.CueLost += (_, _) => cue++;
+        mixer.Raise(7, 0, 0);    // FA_EVENT_DEVICE_CHANGED
+        Assert.Equal((1, 0), (output, cue));
+        mixer.Raise(17, 0, 0);   // FA_EVENT_CUE_LOST
+        Assert.Equal((1, 1), (output, cue));
+    }
+
     [Fact]
     public void Planned_ModesReportNotImplemented()
     {
