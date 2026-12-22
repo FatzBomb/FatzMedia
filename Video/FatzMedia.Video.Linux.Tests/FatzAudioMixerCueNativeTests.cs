@@ -331,6 +331,151 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         _devices.Disconnect("Speakers");                  // it no longer listens
     }
 
+    [NativeAudioTheory]
+    [InlineData(false)]   // others than the open ones
+    [InlineData(true)]    // again after they were lost
+    public async Task HeadphonesThatTakeLongToOpen_KeepNothingOfTheRoomWaiting(bool lost)
+    {
+        using var host = Create();
+        using var live = Load(host, 0);
+        using var next = Load(host, 1);
+        Assert.True(live.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}.");
+        if (lost)
+        {
+            Lose("Headphones", AudioMixerOutput.Cue);
+            _devices.Connect("Headphones");
+        }
+
+        host.Engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(1.5));
+        var opening = BeginOpening(() => lost ? host.TryReopenCue(out _) : host.TrySetCueDevice("TV", out _));
+        Prompt("deck volume", () => live.SetVolume(0.6));
+        Prompt("deck fade", () => _ = host.Decks[0].FadeVolumeAsync(0.5, TimeSpan.FromSeconds(0.1)));
+        Prompt("route", () => Assert.Equal(!lost, host.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out _)));
+        Prompt("room route", () => Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out _)));
+        Prompt("play", () => Assert.True(next.Play()));
+        Prompt("seek", () => next.Position = 5);
+        Prompt("pause", () => Assert.True(next.Pause()));
+        Prompt("deck levels", () => Assert.True(host.Decks[0].TryGetLevels(out _)));
+        Prompt("cue levels", () => Assert.True(host.TryGetCueLevels(out _)));
+        Prompt("master volume", () => host.MasterVolume = 0.9);
+        Prompt("master fade", () => _ = host.FadeMasterVolumeAsync(1, TimeSpan.FromSeconds(0.1)));
+        Prompt("cue volume", () => host.CueVolume = 0.9);
+        Prompt("state", () => _ = (host.IsCueAvailable, host.IsOutputAvailable, host.CueProblem, host.CueDeviceId));
+        var before = live.Position;
+        WaitFor(() => live.Position > before, () => "The room's song stands still.");
+
+        // The speakers go and are back: seen, told and opened while the headphones are still at it.
+        Lose("Speakers", AudioMixerOutput.Master);
+        _devices.Connect("Speakers");
+        _ = WaitForEvent(AudioMixerOutput.Master, AudioMixerDeviceChange.Returned);
+        Prompt("taken", () => Assert.False(host.TrySetOutputDevice(lost ? "Headphones" : "TV", out _)));
+        Prompt("reopen", () => Assert.True(host.TryReopenOutput(out _)));
+        before = live.Position;
+        WaitFor(() => live.Position > before, () => "The room did not go on.");
+        Assert.False(opening.IsCompleted, "The headphones were open before the room was done: nothing was measured.");
+
+        Assert.True(await opening.WaitAsync(Patience));
+        Assert.True(host.IsCueAvailable, host.CueProblem);
+        Assert.Equal(lost ? "02" : "03", host.CueDeviceId);
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.RoomAndCue, out var problem), problem);
+        WaitFor(() => CuePeak(host) > 0.2f, () => "Nothing in the headphones.");
+    }
+
+    [NativeAudioFact]
+    public async Task SpeakersThatTakeLongToOpen_KeepNoVolumeAndNoHeadphonesWaiting()
+    {
+        using var host = Create();
+        using var live = Load(host, 0);
+        Assert.True(live.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}.");
+        host.Engine.SimulateOpenTime(TimeSpan.FromSeconds(1.5), TimeSpan.Zero);
+        var opening = BeginOpening(() => host.TrySetOutputDevice("TV", out _));
+        Prompt("deck volume", () => live.SetVolume(0.6));
+        Prompt("deck fade", () => _ = host.Decks[0].FadeVolumeAsync(1, TimeSpan.FromSeconds(0.1)));
+        Prompt("route", () => Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.RoomAndCue, out _)));
+        Prompt("master volume", () => host.MasterVolume = 0.9);
+        Prompt("levels", () => Assert.True(host.TryGetMasterLevels(out _)));
+        Prompt("taken", () => Assert.False(host.TrySetCueDevice("TV", out _)));
+        Prompt("no headphones", () => Assert.True(host.TrySetCueDevice(null, out _)));
+        Prompt("headphones", () => Assert.True(host.TrySetCueDevice("Headphones", out _)));
+        Assert.False(opening.IsCompleted, "The speakers were open before that: nothing was measured.");
+        Assert.True(await opening.WaitAsync(Patience));
+        WaitFor(() => MasterPeak(host) > 0.4f, () => $"The room is at {MasterPeak(host)}.");
+    }
+
+    [NativeAudioFact]
+    public async Task HeadphonesThatWontOpen_LeaveTheOnesBefore_UnlessThoseWereLost()
+    {
+        using var host = Create();
+        using var player = Load(host, 0);
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        Assert.True(player.Play());
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        host.Engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(-0.2));
+        Assert.False(host.TrySetCueDevice("TV", out problem));
+        Assert.NotNull(problem);
+        Assert.True(host.IsCueAvailable, host.CueProblem);
+        Assert.Equal("02", host.CueDeviceId);
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        Assert.False(host.TrySetOutputDevice("Headphones", out _));
+
+        Lose("Headphones", AudioMixerOutput.Cue);
+        Assert.False(host.TrySetCueDevice("TV", out problem));
+        Assert.Equal(host.CueProblem, problem);
+        Assert.Equal("03", host.CueDeviceId);
+
+        // Unplugged while they open: lost as soon as they are open, and told.
+        host.Engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(0.5));
+        _events.Clear();
+        var opening = BeginOpening(() => host.TrySetCueDevice("TV", out _));
+        _devices.Disconnect("TV");
+        _ = await opening.WaitAsync(Patience);
+        _ = WaitForEvent(AudioMixerOutput.Cue, AudioMixerDeviceChange.Lost);
+        Assert.False(host.IsCueAvailable);
+        Assert.Equal(AudioMixerDeckRoute.CueOnly, host.Decks[0].Route);
+        Assert.Equal(0, MasterPeak(host));
+
+        // Disposed while they open.
+        _devices.Connect("Headphones");
+        host.Engine.SimulateOpenTime(TimeSpan.Zero, TimeSpan.FromSeconds(0.5));
+        opening = BeginOpening(() => host.TrySetCueDevice("Headphones", out _));
+        host.Dispose();
+        _ = await opening.WaitAsync(Patience);
+    }
+
+    /// <summary>Starts a call that takes long on another thread, and returns when it is well inside it.</summary>
+    static Task<bool> BeginOpening(Func<bool> open)
+    {
+        var result = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = false;
+        var thread = new Thread(() =>
+        {
+            Volatile.Write(ref started, true);
+            try
+            {
+                result.SetResult(open());
+            }
+            catch (Exception ex)
+            {
+                result.SetException(ex);
+            }
+        });
+        thread.Start();
+        WaitFor(() => Volatile.Read(ref started), () => "The thread did not start.");
+        Thread.Sleep(100);
+        Assert.False(result.Task.IsCompleted);
+        return result.Task;
+    }
+
+    /// <summary>A call that must not wait for a device: far under the time the device takes.</summary>
+    static void Prompt(string what, Action call)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        call();
+        Assert.True(clock.ElapsedMilliseconds < 200, $"{what} took {clock.ElapsedMilliseconds} ms.");
+    }
+
     delegate bool Meter(out AudioOutputLevels levels);
 
     /// <summary>The highest level a meter shows from here on, read all the time.</summary>

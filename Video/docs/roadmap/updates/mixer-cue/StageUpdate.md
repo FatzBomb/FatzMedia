@@ -22,6 +22,9 @@ Decisions:
   rule). FatzAudio closes them for good with `fa_mixer_close_cue_device`.
 - A player's fade in on a deck asked for before `Play` is the native ramp, which waits for the song. It was timed, so it ran
   without the song and through a lost output. A fade out without a playing song stays timed: nobody would end the wait.
+- A slow device keeps only its own call waiting. FatzAudio opens headphones and the room's output under gates of their own,
+  not the mixer's lock (measured with a 1.5 s open: a volume waited for all of it before), and the host has one gate per
+  output, so returning speakers never wait for headphones. A latency mode change still holds the lock: it reopens everything.
 - `SimulatedAudioDevices` is public so that applications can test their handling of lost devices without reflection. It does
   not give access to the FatzAudio mixer behind the host.
 

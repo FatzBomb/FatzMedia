@@ -177,12 +177,13 @@ when the same one is there again; one call then plays on from the same place:
 mixer.DeviceChanged += (sender, e) =>             // a background thread; calling the mixer from here is fine
 {
     Log(e.Message);
-    if (e.Change == AudioMixerDeviceChange.Returned)
-    {
-        _ = e.Output == AudioMixerOutput.Master
-            ? mixer.TryReopenOutput(out string? problem)
-            : mixer.TryReopenCue(out problem);
-    }
+    if (e.Change != AudioMixerDeviceChange.Returned)
+        return;
+
+    if (e.Output == AudioMixerOutput.Master)
+        _ = mixer.TryReopenOutput(out _);
+    else
+        _ = Task.Run(() => mixer.TryReopenCue(out _));   // may take seconds: the next event must not wait for it
 };
 ```
 
@@ -199,6 +200,20 @@ move one output to another device and leave the other alone. Headphones on outpu
 room's device: they are lost and come back with it, told by the event for `Master`. When the room moves to a device without outputs
 3 and 4, or back to one with them, there is an event for `Cue` too. Without a system notice for a device that arrives, the mixer
 looks at the device list once a second, only while it waits for one.
+
+### Which calls can wait
+
+A device can take seconds to open, Bluetooth headphones most of all. Make these calls on a background thread, not on the UI's:
+
+| Call | Waits for |
+|---|---|
+| `TrySetCueDevice`, `TryReopenCue` | the headphones to open or close, and an earlier call of these two |
+| `TrySetOutputDevice`, `TryReopenOutput` | the room's output to open, and an earlier call of these two; never for the headphones |
+| `Dispose` | whatever is opening; the room is silent at once unless its own output is |
+
+Nothing else waits, in either case: volumes, fades, `TrySetRoute`, `CueVolume`, the levels, and playing, seeking, stopping
+and loading on the decks. While other headphones open, the ones before play on, and they stay when the new ones won't open. A
+handler of `DeviceChanged` keeps the next event waiting, so don't reopen headphones inside it.
 
 ## Beat grids
 
