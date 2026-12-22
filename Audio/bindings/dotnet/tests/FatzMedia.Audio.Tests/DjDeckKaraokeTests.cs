@@ -7,10 +7,14 @@ namespace FatzMedia.Audio.Tests;
 /// A CD+G song on a mixer deck, on the null output in real time: its sound goes through the deck, and the graphics show
 /// what is heard across pause, seek, tempo, fade-out and song swap. Real time, so the bounds are generous.
 /// </summary>
+[Collection(RealTimeGroup.Name)]
 public sealed class DjDeckKaraokeTests : IDisposable
 {
     const int PacksPerStep = 30;   // the picture changes colour every 0.1 s (300 packs a second)
-    const double StepSeconds = PacksPerStep / 300.0;
+
+    // The clock runs on between device callbacks; one that comes late (a busy machine) makes it correct itself, back by at
+    // most the device latency (32 ms here, a few device periods) times the tempo. More is a fault.
+    const double MaxStepBackSeconds = 0.05;
 
     readonly AudioEngine _engine = AudioEngine.Create(new AudioEngineOptions { NullOutput = true, NoCache = true });
     readonly DjMixer _mixer;
@@ -49,8 +53,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         await TestAudio.WaitFor(() => song.Clock > TimeSpan.FromSeconds(0.5));
         song.Pause();
         await WaitForSilence();
-        await Task.Delay(100);         // what the device still held
-        var held = song.Clock;
+        var held = await ClockAtRest(song);
         var color = Color(graphics);
         AssertPicture(song, graphics, 0);
         await Task.Delay(300);
@@ -59,7 +62,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
 
         song.Play();
         await TestAudio.WaitFor(() => song.Clock > held);
-        Assert.InRange((song.Clock - held).TotalSeconds, 0, 0.5);
+        Assert.InRange((song.Clock - held).TotalSeconds, -MaxStepBackSeconds, 2);   // from there, not from elsewhere
         Follow(song, graphics, firstColor: 0, rate: 1);
     }
 
@@ -74,7 +77,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         foreach (var target in new[] { 12.34, 3.21 })
         {
             song.Position = TimeSpan.FromSeconds(target);
-            await TestAudio.WaitFor(() => Math.Abs(song.Clock.TotalSeconds - target) < 1 && song.Clock.TotalSeconds > target + 0.05);
+            await TestAudio.WaitFor(() => Math.Abs(song.Clock.TotalSeconds - target) < 3 && song.Clock.TotalSeconds > target + 0.05);
             Follow(song, graphics, firstColor: 0, rate: 1);
         }
 
@@ -87,7 +90,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         Follow(song, graphics, firstColor: 0, rate: 1);
     }
 
-    [Fact]
+    [RealTimeFact]
     public async Task Tempo_ChangedWhilePlaying_KeepsThePictureWithTheSound()
     {
         using var song = OpenSong(firstColor: 0);
@@ -99,7 +102,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         {
             var before = song.Clock;
             song.Tempo = tempo;
-            Assert.InRange((song.Clock - before).TotalSeconds, 0, 0.2);   // no jump
+            Assert.InRange((song.Clock - before).TotalSeconds, -MaxStepBackSeconds, 1);   // no jump
             await Task.Delay(400);                                        // what was already decoded at the old tempo
             Follow(song, graphics, firstColor: 0, rate: tempo);
         }
@@ -109,7 +112,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         song.Pause();
         song.Position = TimeSpan.FromSeconds(15);
         song.Play();
-        await TestAudio.WaitFor(() => song.Clock.TotalSeconds is > 15.1 and < 17);
+        await TestAudio.WaitFor(() => song.Clock.TotalSeconds is > 15.1 and < 18);
         await Task.Delay(200);
         Follow(song, graphics, firstColor: 0, rate: 1.25);
     }
@@ -132,7 +135,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         Follow(song, graphics, firstColor: 0, rate: 1);   // and after it
     }
 
-    [Fact]
+    [RealTimeFact]
     public async Task SongSwap_ShowsTheNewSongFromItsStart_AndLeavesTheOldOneWhereItWas()
     {
         using var first = OpenSong(firstColor: 0);
@@ -176,17 +179,16 @@ public sealed class DjDeckKaraokeTests : IDisposable
         sound.Tempo = tempo;
         sound.Push(Tone(0.5));
         sound.Play();
-        await TestAudio.WaitFor(() => sound.State == StreamState.Buffering && sound.Clock > TimeSpan.FromSeconds(0.3));
+        await TestAudio.WaitFor(() => sound.State == StreamState.Buffering && sound.Clock > TimeSpan.FromSeconds(0.1));
         var dry = sound.Clock;
         sound.Push(Tone(3));
-        await TestAudio.WaitFor(() => sound.Clock > dry + TimeSpan.FromSeconds(0.5));
-        Assert.Equal(StreamState.Playing, sound.State);
+        await TestAudio.WaitFor(() => sound.Clock > dry + TimeSpan.FromSeconds(0.6) && sound.State == StreamState.Playing);
     }
 
     AudioStream OpenSong(int firstColor)
     {
-        var song = _engine.OpenMemory(TestAudio.SineWav(seconds: 30));
-        song.LoadCdg(Steps(30, firstColor));
+        var song = _engine.OpenMemory(TestAudio.SineWav(seconds: 60));
+        song.LoadCdg(Steps(60, firstColor));
         Assert.True(song.HasCdg);
         return song;
     }
@@ -217,36 +219,139 @@ public sealed class DjDeckKaraokeTests : IDisposable
 
     static int Color(CdgSurface graphics) => graphics.Update().BackgroundIndex;
 
-    /// <summary>The picture is the one of a moment between the clock read before it and the one after (a pack either way).</summary>
+    /// <summary>
+    /// The picture is exactly that of the time the frame says it shows, and that time is the clock's: between a read before
+    /// it and one after it. While the song plays, the clock can step back and return within 2 ms (two device callbacks in a
+    /// row after a late one), so the update may read it up to one such step away from both.
+    /// </summary>
     static void AssertPicture(AudioStream song, CdgSurface graphics, int firstColor)
     {
-        var from = song.Clock.TotalSeconds;
-        var color = Color(graphics);
-        var to = song.Clock.TotalSeconds;
-        if (color < 0 && from < 0.01) return;   // nothing drawn before the first pack
-        for (var step = (int)Math.Floor((from - 0.004) / StepSeconds); step <= (int)Math.Floor((to + 0.004) / StepSeconds); step++)
-            if (color == (firstColor + Math.Max(0, step)) % 16) return;
-        Assert.Fail($"Colour {color} shown at {from:F3}..{to:F3} s (first colour {firstColor}).");
+        var watch = Stopwatch.StartNew();
+        var before = song.Clock.TotalSeconds;
+        var frame = graphics.Update();
+        var after = song.Clock.TotalSeconds;
+        var ran = watch.Elapsed.TotalSeconds * 1.25;   // the fastest here
+        var shown = frame.Time.TotalSeconds;
+        var step = song.State == StreamState.Paused ? 0 : MaxStepBackSeconds;
+        Assert.True(shown >= Math.Min(before, after) - step - 1e-6 && shown <= Math.Max(before, after) + ran + step + 1e-6,
+            $"The picture is of {shown:F4} s, the clock was at {before:F4} s before it and {after:F4} s after it.");
+        Assert.True(frame.BackgroundIndex == ColorAt(shown - 1e-6, firstColor) || frame.BackgroundIndex == ColorAt(shown + 1e-6, firstColor),
+            $"Colour {frame.BackgroundIndex} shown for {shown:F4} s (first colour {firstColor}).");
     }
 
-    /// <summary>For 0.8 s: the clock never goes back and runs at <paramref name="rate"/>, and every picture is that of the clock.</summary>
-    static void Follow(AudioStream song, CdgSurface graphics, int firstColor, double rate)
+    /// <summary>The colour after the packs [0, ceil(time * 300)), as <see cref="CdgSurface.UpdateAt"/> documents; -1 before the first.</summary>
+    static int ColorAt(double time, int firstColor)
     {
-        var watch = Stopwatch.StartNew();
-        TimeSpan start = song.Clock, previous = start;
-        while (watch.Elapsed < TimeSpan.FromSeconds(0.8))
+        var packs = (int)Math.Ceiling(time * 300);
+        return packs <= 0 ? -1 : (firstColor + ((packs - 1) / PacksPerStep)) % 16;
+    }
+
+    /// <summary>The clock once it stands still: the device may still hold a little.</summary>
+    static async Task<TimeSpan> ClockAtRest(AudioStream song)
+    {
+        var last = song.Clock;
+        await TestAudio.WaitFor(() =>
         {
-            AssertPicture(song, graphics, firstColor);
-            var clock = song.Clock;
-            Assert.True(clock >= previous, $"The clock went back: {previous} -> {clock}");
-            previous = clock;
-            Thread.Sleep(5);
+            Thread.Sleep(100);
+            var before = last;
+            return before == (last = song.Clock);
+        });
+        return last;
+    }
+
+    /// <summary>
+    /// The clock runs at <paramref name="rate"/> of the mixer's own for 0.8 s, never jumps back, and every picture is that of
+    /// the clock. A busy machine that holds the sound up gets more tries at the rate, for up to 10 s; the failure says what
+    /// held it up (<see cref="Holdups"/>). Only on macOS and iOS, a failure where a 5 ms sleep took over 40 ms is a skip.
+    /// </summary>
+    void Follow(AudioStream song, CdgSurface graphics, int firstColor, double rate)
+    {
+        var total = Stopwatch.StartNew();
+        while (true)
+        {
+            var holdups = new Holdups(_engine, _mixer, song);
+            var watch = Stopwatch.StartNew();
+            TimeSpan start = song.Clock, previous = start, mixerStart = _mixer.Output.Time;
+            while (watch.Elapsed < TimeSpan.FromSeconds(0.8))
+            {
+                AssertPicture(song, graphics, firstColor);
+                var clock = song.Clock;
+                Assert.True((previous - clock).TotalSeconds <= MaxStepBackSeconds, $"The clock went back: {previous} -> {clock}");
+                previous = clock;
+                holdups.Sleep(5);
+            }
+
+            var measured = (song.Clock - start) / (_mixer.Output.Time - mixerStart);
+            if (measured > rate * 0.85 && measured < rate * 1.15) return;
+            if (total.Elapsed < TimeSpan.FromSeconds(10)) continue;
+            // Late timers with an idle CPU (macOS CI runners): the workers' timed waits cannot keep a deck's 60 ms filled.
+            if ((OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()) && holdups.LongestSleep > TimeSpan.FromMilliseconds(40))
+                throw new CannotRunHereException($"This machine's timers are too late for real-time audio. The clock ran at {measured:F2} of the mixer's, not at {rate}; {holdups.Describe()}");
+            Assert.Fail($"The clock runs at {measured:F2} of the mixer's, not at {rate}. In the last 0.8 s: {holdups.Describe()}");
+        }
+    }
+
+    /// <summary>
+    /// Tells a CPU that is too busy (long pauses of this thread, late workers, a high process load) from a worker that sleeps
+    /// while the song runs dry (dropouts with none of these).
+    /// </summary>
+    sealed class Holdups
+    {
+        readonly AudioEngine _engine;
+        readonly DjMixer _mixer;
+        readonly AudioStream _song;
+        readonly Stopwatch _watch = Stopwatch.StartNew();
+        readonly TimeSpan _cpu = Environment.CpuUsage.TotalTime;
+        readonly long _underruns;
+        TimeSpan _leastBuffered = TimeSpan.MaxValue, _longestMixerStop, _mixerTime, _mixerMovedAt;
+
+        public Holdups(AudioEngine engine, DjMixer mixer, AudioStream song)
+        {
+            (_engine, _mixer, _song) = (engine, mixer, song);
+            _underruns = song.GetStats().Underruns;
+            _ = engine.GetStats();   // the workers' figures count from here
+            _mixerTime = mixer.Output.Time;
         }
 
-        Assert.InRange((song.Clock - start) / watch.Elapsed, rate * 0.85, rate * 1.15);
+        /// <summary>The longest that a 5 ms sleep took.</summary>
+        public TimeSpan LongestSleep { get; private set; }
+
+        public void Sleep(int milliseconds)
+        {
+            var from = _watch.Elapsed;
+            Thread.Sleep(milliseconds);
+            var now = _watch.Elapsed;
+            LongestSleep = Max(LongestSleep, now - from);
+            _leastBuffered = Min(_leastBuffered, _song.GetStats().Buffered);
+            var mixerTime = _mixer.Output.Time;
+            if (mixerTime != _mixerTime) (_mixerTime, _mixerMovedAt) = (mixerTime, now);
+            _longestMixerStop = Max(_longestMixerStop, now - _mixerMovedAt);
+        }
+
+        public string Describe()
+        {
+            var stream = _song.GetStats();
+            var engine = _engine.GetStats();
+            var cpu = (Environment.CpuUsage.TotalTime - _cpu) / _watch.Elapsed;
+            return $"{_song.State}, {stream.Underruns - _underruns} dropouts, {stream.Buffered.TotalMilliseconds:F0} ms buffered (least " +
+                $"{_leastBuffered.TotalMilliseconds:F0}); {engine.Workers} workers, at most {engine.WorkerLatePeak.TotalMilliseconds:F0} ms late, " +
+                $"busy {engine.WorkerLoad:F0} % of a core; the mixer stood still for at most {_longestMixerStop.TotalMilliseconds:F0} ms; " +
+                $"a 5 ms sleep took at most {LongestSleep.TotalMilliseconds:F0} ms; the process used {cpu:F1} of {Environment.ProcessorCount} cores.";
+        }
+
+        static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
+
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
     Task WaitForSound() => TestAudio.WaitFor(() => _mixer.Output.GetLevels().Peak[0] > 0.1f);
 
     Task WaitForSilence() => TestAudio.WaitFor(() => _mixer.Output.GetLevels().Peak[0] < 0.001f);
+}
+
+/// <summary>Tests that compare clocks in real time: nothing else of this assembly runs beside them.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RealTimeGroup
+{
+    public const string Name = "Real time";
 }

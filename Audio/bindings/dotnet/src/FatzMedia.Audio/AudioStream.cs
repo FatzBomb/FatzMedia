@@ -663,6 +663,8 @@ public unsafe partial class AudioStream : IDisposable
     /// stops while the stream is paused, stalled or ended, and jumps to the target on a seek. File streams report the
     /// position in the file; <see cref="FeedAudioStream"/>s report the timestamps you pushed, converted to time.
     /// Streams that are not playing report the time of their next frame.
+    /// When an audio callback comes late (a busy machine) it corrects itself and can step back a little, by at most
+    /// about <see cref="OutputDevice.Latency"/> times the tempo: that is not a seek.
     /// Cheap and lock-free for streams on a device and file streams, so a render loop can read it every vsync
     /// (240 Hz and more); it never waits for a seek, a decode worker or the audio thread.
     /// </remarks>

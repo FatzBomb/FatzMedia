@@ -1074,25 +1074,101 @@ static fa_result push_tone(fa_stream* s, double seconds)
     return r;
 }
 
-static int64_t g_now = 1000000000;   /* rig_play's made-up time: a callback every 10 ms of it */
+static int64_t g_now = 1000000000;   /* the made-up time of rig_callback: a callback every 10 ms of it */
 
-/* Renders `seconds` of deck A in callbacks of 10 ms, waiting up to 20 ms for the workers to decode each. */
-static void rig_play(rig* r, fa_stream* s, double seconds)
+#define RIG_WAIT_NS 10000000000LL     /* real time a slow machine gets for each thing waited for */
+
+static uint32_t rig_period(const rig* r)
 {
-    float out[2 * 1024];
     uint32_t period = r->dev->rate / 100;
-    int k, i, calls = (int)(seconds * 100.0 + 0.5);
-    if (period > 1024) period = 1024;
-    for (k = 0; k < calls; k++) {
-        for (i = 0; i < 20 && fa_ring_readable(&s->ring) < (int64_t)period; i++) fa_sleep_ms(1);
-        fa_fetch_add64(&r->dev->epoch, 1);
-        fa_device_render_output(r->dev, out, r->channels, period, g_now);
-        fa_fetch_add64(&r->dev->epoch, 1);
-        g_now += (int64_t)period * 1000000000 / r->dev->rate;
-    }
+    return period < 1024 ? period : 1024;
 }
 
-/* What is heard now, in rig_play's time. */
+/* Renders deck A for 10 ms, whatever is decoded. */
+static void rig_callback(rig* r)
+{
+    float out[2 * 1024];
+    uint32_t period = rig_period(r);
+    fa_fetch_add64(&r->dev->epoch, 1);
+    fa_device_render_output(r->dev, out, r->channels, period, g_now);
+    fa_fetch_add64(&r->dev->epoch, 1);
+    g_now += (int64_t)period * 1000000000 / r->dev->rate;
+}
+
+/* Everything pushed so far has been decoded, and no worker is in the middle of it. */
+static int push_used_up(fa_stream* s)
+{
+    int used;
+    fa_mutex_lock(&s->decode_lock);
+    used = !fa_push_has_input(s->push) && !fa_load32(&s->staged);
+    fa_mutex_unlock(&s->decode_lock);
+    return used;
+}
+
+/* The next callback's audio is decoded, or there is none left to decode. However slow the
+ * workers are, a callback after this is only short when the stream has really run dry. */
+static int rig_wait_decoded(rig* r, fa_stream* s)
+{
+    int64_t end = fa_monotonic_ns() + RIG_WAIT_NS;
+    while (fa_ring_readable(&s->ring) < (int64_t)rig_period(r) && !push_used_up(s)) {
+        if (fa_monotonic_ns() > end) {
+            fprintf(stderr, "waited in vain for the workers to decode the next 10 ms (%d frames are)\n",
+                    (int)fa_ring_readable(&s->ring));
+            return 0;
+        }
+        fa_sleep_ms(1);
+    }
+    return 1;
+}
+
+/* Renders deck A until everything pushed is played and the stream waits for more. */
+static int rig_run_dry(rig* r, fa_stream* s)
+{
+    int64_t end = fa_monotonic_ns() + RIG_WAIT_NS;
+    while (fa_load32(&s->state) != FA_STATE_BUFFERING || !push_used_up(s)) {
+        if (fa_monotonic_ns() > end) {
+            fprintf(stderr, "waited in vain for the stream to run dry (state %d)\n", (int)fa_load32(&s->state));
+            return 0;
+        }
+        if (!rig_wait_decoded(r, s)) return 0;
+        rig_callback(r);
+    }
+    return 1;
+}
+
+/* Renders deck A until a stream that ran dry plays again. */
+static int rig_wait_resumed(rig* r, fa_stream* s)
+{
+    int64_t end = fa_monotonic_ns() + RIG_WAIT_NS;
+    while (fa_load32(&s->state) != FA_STATE_PLAYING) {
+        if (fa_monotonic_ns() > end) {
+            fprintf(stderr, "waited in vain for the stream to play on after the stall (state %d, %d frames decoded)\n",
+                    (int)fa_load32(&s->state), (int)fa_ring_readable(&s->ring));
+            return 0;
+        }
+        fa_sleep_ms(1);
+        rig_callback(r);
+    }
+    return 1;
+}
+
+/* Renders `seconds` of deck A, each callback once its audio is decoded; counts the times the
+ * stream stalls again in *stalls. */
+static int rig_play(rig* r, fa_stream* s, double seconds, int* stalls)
+{
+    int k, calls = (int)(seconds * 100.0 + 0.5), playing = 1;
+    for (k = 0; k < calls; k++) {
+        int now;
+        if (!rig_wait_decoded(r, s)) return 0;
+        rig_callback(r);
+        now = fa_load32(&s->state) == FA_STATE_PLAYING;
+        if (playing && !now) (*stalls)++;
+        playing = now;
+    }
+    return 1;
+}
+
+/* What is heard now, in rig_callback's time. */
 static fa_time heard_at(fa_stream* s)
 {
     int64_t t;
@@ -1117,6 +1193,7 @@ static void test_tempo_deck_resumes_after_stall(void)
             fa_stream* s = NULL;
             fa_stream_state st = FA_STATE_STOPPED;
             fa_time dry = 0, on = 0;
+            int back, stalls = 0;
             memset(&f, 0, sizeof(f));
             f.sample_format = FA_FORMAT_F32;
             f.sample_rate = g_rate;
@@ -1133,24 +1210,71 @@ static void test_tempo_deck_resumes_after_stall(void)
             CHECK_EQ(fa_stream_set_param(s, FA_PARAM_TEMPO, tempos[t]), FA_OK);
             CHECK_EQ(push_tone(s, 0.5), FA_OK);
             CHECK_EQ(fa_stream_play(s), FA_OK);
-            rig_play(&r, s, 0.8);                       /* plays the half second, then runs dry */
-            CHECK_EQ(fa_stream_get_state(s, &st), FA_OK);
-            CHECK_EQ(st, FA_STATE_BUFFERING);
+            CHECK(rig_run_dry(&r, s));                  /* plays the half second */
             dry = heard_at(s);
             CHECK(dry > 300000000);
             CHECK_EQ(push_tone(s, 2.0), FA_OK);         /* the sound is back */
-            rig_play(&r, s, 1.0);
+            back = rig_wait_resumed(&r, s) && rig_play(&r, s, 1.0, &stalls);
             CHECK_EQ(fa_stream_get_state(s, &st), FA_OK);
             on = heard_at(s);
-            if (st != FA_STATE_PLAYING || on - dry < 500000000)
-                fprintf(stderr, "latency_ms %u, tempo %.2f: state %d, clock moved %.0f ms\n", latencies[i],
-                        (double)tempos[t], (int)st, (double)(on - dry) / 1e6);
+            if (!back || stalls || st != FA_STATE_PLAYING || on - dry <= 500000000)
+                fprintf(stderr, "latency_ms %u, tempo %.2f: state %d, clock moved %.0f ms, stalled again %d times\n",
+                        latencies[i], (double)tempos[t], (int)st, (double)(on - dry) / 1e6, stalls);
+            CHECK(back);
+            CHECK_EQ(stalls, 0);                        /* one gap, not a stutter */
             CHECK_EQ(st, FA_STATE_PLAYING);
             CHECK(on - dry > 500000000);
             fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
             fa_stream_close(s);
             fa_mixer_destroy(r.m);
         }
+}
+
+/* While every worker sleeps, one of them wakes before the emptiest stream could run dry: also
+ * when it went to sleep (100 ms) before another worker filled that stream. A deck's 60 ms with
+ * tempo in use ran dry again right after a stall otherwise. */
+static void test_workers_look_in_time(void)
+{
+    rig r;
+    fa_audio_format f;
+    fa_stream* s = NULL;
+    int k;
+    memset(&f, 0, sizeof(f));
+    f.sample_format = FA_FORMAT_F32;
+    f.sample_rate = g_rate;
+    f.channels = 2;
+    CHECK(rig_open(&r, FA_CUE_NONE));
+    CHECK_EQ(fa_stream_open_push(g_engine, &f, NULL, &s), FA_OK);
+    CHECK_EQ(fa_deck_load(r.a, s, 0), FA_OK);
+    CHECK_EQ(fa_stream_set_param(s, FA_PARAM_TEMPO, 1.25f), FA_OK);
+    CHECK_EQ(push_tone(s, 0.5), FA_OK);
+    CHECK_EQ(fa_stream_play(s), FA_OK);
+    for (k = 0; k < 30; k++) {
+        int64_t end = fa_monotonic_ns() + RIG_WAIT_NS, wakes_in = 0;
+        int64_t held = 0;
+        int asleep = 0;
+        CHECK(rig_run_dry(&r, s));
+        fa_sleep_ms(20);                                /* the workers are asleep: nothing to decode */
+        CHECK_EQ(push_tone(s, 0.5), FA_OK);
+        while (!asleep && fa_monotonic_ns() < end) {
+            fa_mutex_lock(&g_engine->list_lock);
+            held = fa_ring_readable(&s->ring);
+            asleep = held > (int64_t)g_rate * 45 / 1000 && g_engine->workers_idle == g_engine->worker_count;
+            wakes_in = g_engine->work_poll_until - fa_monotonic_ns();
+            fa_mutex_unlock(&g_engine->list_lock);
+            if (!asleep) fa_sleep_ms(1);
+        }
+        if (!asleep) fprintf(stderr, "waited in vain for the workers to fill the stream and sleep (%d frames)\n", (int)held);
+        CHECK(asleep);
+        if (wakes_in >= held * 1000000000 / g_rate)
+            fprintf(stderr, "round %d: the next look is in %.0f ms, the stream holds %.0f ms\n", k, (double)wakes_in / 1e6,
+                    (double)held * 1000.0 / g_rate);
+        CHECK(wakes_in < held * 1000000000 / g_rate);
+        CHECK(rig_wait_resumed(&r, s));
+    }
+    fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+    fa_stream_close(s);
+    fa_mixer_destroy(r.m);
 }
 
 /* Unloading a deck whose loop has turned detaches before it clears the loop, so no
@@ -1415,11 +1539,11 @@ static void FA_CALL on_pinned_stream(const fa_event* ev, void* user)
     fa_mutex_unlock(&p->lock);
 }
 
-/* Waits up to 2 s for *count (under the lock) to reach `want`, then a moment for more. */
+/* Waits up to 10 s for *count (under the lock) to reach `want`, then a moment for more. */
 static int pinned_count(pinned* p, const int* count, int want)
 {
     int i, n = 0;
-    for (i = 0; i < 400 && n < want; i++) {
+    for (i = 0; i < 2000 && n < want; i++) {
         fa_mutex_lock(&p->lock);
         n = *count;
         fa_mutex_unlock(&p->lock);
@@ -1492,12 +1616,12 @@ static int loud_in(fa_atomic32* loud, uint32_t ms)
     return fa_load32(loud) - from;
 }
 
-/* Whether sound comes on a counted channel within 2 s. */
+/* Whether sound comes on a counted channel within 10 s. */
 static int heard(fa_atomic32* loud)
 {
     int32_t from = fa_load32(loud);
     int i;
-    for (i = 0; i < 400 && fa_load32(loud) - from < 5; i++) fa_sleep_ms(5);
+    for (i = 0; i < 2000 && fa_load32(loud) - from < 5; i++) fa_sleep_ms(5);
     return fa_load32(loud) - from >= 5;
 }
 
@@ -1771,7 +1895,7 @@ static void test_no_fallback_cue_silent_at_once(void)
     CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
     CHECK(heard(&g_ears_loud[0]));
     fa_mixer_test_cue_take_over(p.m, 48000, 480, 10000000);
-    for (k = 0; k < 100 && !loud; k++) {
+    for (k = 0; k < 1000 && !loud; k++) {
         fa_mixer_test_cue_pull(p.m, out, 480);
         for (i = 0; i < 2 * 480; i++) loud |= fabsf(out[i]) > 1e-6f;
         fa_sleep_ms(10);
@@ -1914,6 +2038,7 @@ int main(void)
     RUN(test_cue_split);
     RUN(test_deck_meter);
     RUN(test_tempo_deck_resumes_after_stall);
+    RUN(test_workers_look_in_time);
     RUN(test_unload_turned_loop);
     RUN(test_decks_and_lifetime);
     RUN(test_load_across_mixers);
