@@ -18,6 +18,8 @@ Decisions:
 - A deck parameter set while the deck has no sound applies at once in FatzAudio. It glided for 5 ms, so a fader closed just
   before `Play` let the start of the song into the room.
 - The headphones have a meter in FatzAudio (`fa_mixer_get_cue_levels`): a deck's own is after its fader.
+- `null` as the headphones' device is none, also when the mixer is made (it was the system default, which is the room's as a
+  rule). FatzAudio closes them for good with `fa_mixer_close_cue_device`.
 - A player's fade in on a deck asked for before `Play` is the native ramp, which waits for the song. It was timed, so it ran
   without the song and through a lost output. A fade out without a playing song stays timed: nobody would end the wait.
 - `SimulatedAudioDevices` is public so that applications can test their handling of lost devices without reflection. It does

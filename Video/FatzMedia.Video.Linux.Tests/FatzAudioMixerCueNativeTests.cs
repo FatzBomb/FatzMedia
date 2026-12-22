@@ -198,8 +198,10 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         Assert.Equal(0, host.Mixer.CueMix);
     }
 
-    [NativeAudioFact]
-    public void HeadphonesGone_TheRoomPlaysOn_AndTheirSongStaysOutOfIt()
+    [NativeAudioTheory]
+    [InlineData(true)]    // pulled out
+    [InlineData(false)]   // none chosen
+    public void HeadphonesGone_TheRoomPlaysOn_AndTheirSongStaysOutOfIt(bool pulled)
     {
         using var host = Create();
         using var live = Load(host, 0);
@@ -211,7 +213,10 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         Assert.True(next.Play());
         WaitFor(() => Near(MasterPeak(host), 0.1f) && Near(CuePeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}, the headphones at {CuePeak(host)}.");
 
-        Lose("Headphones", AudioMixerOutput.Cue);
+        if (pulled)
+            Lose("Headphones", AudioMixerOutput.Cue);
+        else
+            Assert.True(host.TrySetCueDevice(null, out problem), problem);
         Assert.False(host.IsCueAvailable);
         Assert.Equal("01", host.OutputDeviceId);
         WaitFor(() => CuePeak(host) == 0, () => "The headphones still have a level.");
@@ -224,7 +229,7 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         Assert.True(Near(MasterPeak(host), 0.1f), $"The room is at {MasterPeak(host)}.");
 
         _devices.Connect("Headphones");
-        Assert.True(host.TryReopenCue(out problem), problem);
+        Assert.True(pulled ? host.TryReopenCue(out problem) : host.TrySetCueDevice("Headphones", out problem), problem);
         WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
         Assert.InRange(room.Peak, 0.05f, 0.12f);          // the song of the headphones was never in it
         Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out problem), problem);
@@ -233,6 +238,8 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
 
     [NativeAudioTheory]
     [InlineData(AudioMixerCueMode.None, null, "without headphones")]
+    [InlineData(AudioMixerCueMode.SecondDevice, null, "No headphones are chosen")]
+    [InlineData(AudioMixerCueMode.SecondDevice, "", "No headphones are chosen")]
     [InlineData(AudioMixerCueMode.SecondDevice, "Speakers", "same device")]
     [InlineData(AudioMixerCueMode.SecondDevice, "Earbuds", "not found")]
     public void WithoutHeadphones_ListeningIsRefusedWithTheReason_AndNothingChanges(AudioMixerCueMode mode, string? cue, string reason)
@@ -252,6 +259,45 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         Assert.Equal(default, levels);
         Assert.Equal(0, player.Position);                 // nothing was started
         Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.Room, out _));
+    }
+
+    [NativeAudioFact]
+    public void NoHeadphonesChosen_FreesTheirDevice_IsNoNews_AndOneCallBringsThemBack()
+    {
+        using var host = Create();
+        for (var round = 0; round < 3; round++)
+        {
+            Assert.True(host.TrySetCueDevice(round == 1 ? " " : null, out var problem), problem);
+            Assert.True(host.TrySetCueDevice(null, out problem), problem);
+            Assert.False(host.IsCueAvailable);
+            Assert.Contains("No headphones are chosen", host.CueProblem, StringComparison.Ordinal);
+            Assert.Null(host.CueDeviceId);
+            Assert.False(host.TryReopenCue(out problem)); // not the system default's either
+            Assert.Equal(host.CueProblem, problem);
+            host.OnLost(AudioMixerOutput.Cue);            // a notice that was on its way
+            Assert.Contains("No headphones are chosen", host.CueProblem, StringComparison.Ordinal);
+            Assert.True(host.IsOutputAvailable);
+
+            Assert.True(host.TrySetOutputDevice("Headphones", out problem), problem);   // free for the room
+            Assert.False(host.TrySetCueDevice("Headphones", out problem));
+            Assert.Contains("same device", problem, StringComparison.Ordinal);
+            Assert.True(host.TrySetOutputDevice("Speakers", out problem), problem);
+            Assert.True(host.TrySetCueDevice("Headphones", out problem), problem);
+            Assert.True(host.IsCueAvailable, host.CueProblem);
+            Assert.Equal("02", host.CueDeviceId);
+        }
+
+        // Waited for, then not wanted any more: its return is nobody's news.
+        Assert.DoesNotContain(_events, static e => e.Output == AudioMixerOutput.Cue && e.Change != AudioMixerDeviceChange.Opened);
+        Lose("Headphones", AudioMixerOutput.Cue);
+        Assert.True(host.TrySetCueDevice(null, out _));
+        _devices.Connect("Headphones");
+        _devices.Disconnect("Speakers");
+        _ = WaitForEvent(AudioMixerOutput.Master, AudioMixerDeviceChange.Lost);
+        _devices.Connect("Speakers");
+        _ = WaitForEvent(AudioMixerOutput.Master, AudioMixerDeviceChange.Returned);
+        Assert.DoesNotContain(_events, static e => e is { Output: AudioMixerOutput.Cue, Change: AudioMixerDeviceChange.Returned or AudioMixerDeviceChange.Unavailable });
+        _ = Assert.Single(_events, static e => e is { Output: AudioMixerOutput.Cue, Change: AudioMixerDeviceChange.Lost });
     }
 
     [NativeAudioTheory]
@@ -281,6 +327,7 @@ public sealed class FatzAudioMixerCueNativeTests : IDisposable
         Assert.False(host.TryGetCueLevels(out _));
         _ = Assert.Throws<ObjectDisposedException>(() => host.Decks[0].TrySetRoute(AudioMixerDeckRoute.Room, out _));
         _ = Assert.Throws<ObjectDisposedException>(() => host.CueVolume = 1);
+        _ = Assert.Throws<ObjectDisposedException>(() => host.TrySetCueDevice(null, out _));
         _devices.Disconnect("Speakers");                  // it no longer listens
     }
 

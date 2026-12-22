@@ -78,7 +78,7 @@ Owner smoke (Keith, 2026-12-10): every slice below that was marked pending manua
   mixer.Decks[0]`) and `PlayerCore.SetBeatGrid` are implemented, pending manual smoke (`updates/mixer-host`).
 - Levels and timed volume moves of the shared mixer (`TryGetLevels`, `TryGetMasterLevels`, `FadeVolumeAsync`,
   `FadeMasterVolumeAsync`), and player fades run by the mixer, are implemented, pending manual smoke (`updates/mixer-levels`).
-- Listening to a deck in the headphones (`TrySetRoute`, `CueVolume`, `TryGetCueLevels`), a player's
+- Listening to a deck in the headphones (`TrySetRoute`, `CueVolume`, `TryGetCueLevels`), headphones chosen as none, a player's
   fade in that begins with its song, and `SimulatedAudioDevices` for tests are implemented, pending manual smoke
   (`updates/mixer-cue`).
 

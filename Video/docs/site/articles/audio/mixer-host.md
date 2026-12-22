@@ -163,6 +163,9 @@ if (!mixer.TrySetCueDevice(other.Id, out string? problem))   // when the user pi
     ShowWarning(problem);
 ```
 
+`null` is no headphones, also in the options: `TrySetCueDevice(null, out _)` closes them without an event, and their device is
+free for the room. `CueProblem` then says that none are chosen; `TrySetCueDevice` with a device brings them back.
+
 When a device goes away its output is silent and the songs stand still on their decks (without headphones, the room plays
 on). Nothing plays anywhere else, and nothing comes back by itself. `DeviceChanged` says when the device was lost and
 when the same one is there again; one call then plays on from the same place:

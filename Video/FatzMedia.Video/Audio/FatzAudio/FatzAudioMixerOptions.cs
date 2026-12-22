@@ -59,7 +59,8 @@ public sealed class FatzAudioMixerOptions
     /// <summary>
     /// Gets the headphones of <see cref="AudioMixerCueMode.SecondDevice"/>, named as <see cref="OutputDeviceId"/> is. When
     /// they are missing, or are the room's own device, the mixer opens without them
-    /// (<see cref="FatzAudioMixerHost.CueProblem"/>).
+    /// (<see cref="FatzAudioMixerHost.CueProblem"/>). <see langword="null"/> is no headphones, never the system default:
+    /// <see cref="FatzAudioMixerHost.TrySetCueDevice"/> opens some later.
     /// </summary>
     public string? CueDeviceId { get; init; }
 

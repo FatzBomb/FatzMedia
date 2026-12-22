@@ -59,9 +59,9 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
     }
 
     [NativeAudioTheory]
-    [InlineData(null, null)]   // both the system default
+    [InlineData(null, "01")]   // the system default is it
     [InlineData("01", "01")]
-    [InlineData("01", null)]
+    [InlineData("01", "speakers 01")]
     public void HeadphonesOnTheRoomsDevice_TheRoomPlaysWithoutThem(string? room, string? cue)
     {
         using var host = Create(Second(room, cue));
