@@ -55,6 +55,47 @@ Task<bool> fadeIn = right.FadeInAsync(TimeSpan.FromSeconds(3));
 await right.PlayAsync();
 ```
 
+## Listening in the headphones
+
+<xref:FatzMedia.Video.Audio.FatzAudioMixerDeck.TrySetRoute*> says where a deck is heard. The song isn't touched by it: it
+plays on, or stays stopped, where it is.
+
+| `AudioMixerDeckRoute` | Room | Headphones |
+|---|---|---|
+| `Room` (default) | at the player's volume | no |
+| `RoomAndCue` | at the player's volume | yes |
+| `CueOnly` | no, whatever volume is set and whatever is loaded | yes |
+
+```csharp
+// Listen to the song on the idle deck while the room hears the other one.
+mixer.CueVolume = 0.7;                                          // the headphones' own volume
+if (!mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out string? problem))
+{
+    ShowWarning(problem);                                       // nothing changed: don't play it
+    return;
+}
+
+await right.PlayAsync();
+
+// Later, live from the same place: at once...
+mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out _);
+
+// ...or up from silence, and then off the headphones.
+await mixer.Decks[1].FadeVolumeAsync(1, TimeSpan.FromSeconds(4), AudioVolumeCurve.EqualPower);
+mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out _);
+```
+
+- Choose `CueOnly` before `Play`. On a song that plays, the room hears it for another 5 ms.
+- The headphones hear a deck before its fader: with the song's fades, tempo and key, at `CueVolume`, without the player's
+  volume. Their meter is `TryGetCueLevels`; the deck's own reads silence in `CueOnly`.
+- The headphones only ever hear decks that were sent there, never the room's mix.
+- Without headphones, or while the room's output is lost, `CueOnly` and `RoomAndCue` are refused with the reason. `Room`
+  always works.
+- When the headphones go away, a deck in `CueOnly` stays out of the room; its song goes on unheard, and is heard again after
+  `TryReopenCue`. When the room's output goes away the headphones fall silent with it, because they run on its clock, and all
+  songs wait for `TryReopenOutput`.
+- Disposing or resetting the player puts its deck back to `Room`. Loading another song doesn't.
+
 ## Levels
 
 Read the levels when the meter draws, for instance from a UI timer. A read allocates nothing and never waits for a device
@@ -74,9 +115,10 @@ void OnMeterTick(object? sender, EventArgs e)
 |---|---|
 | `FatzAudioMixerDeck.TryGetLevels` | One deck after normalization, fades and its fader; before `MasterVolume` and the limiter. The same as the player's `TryGetAudioOutputLevels`, and also there between players. |
 | `FatzAudioMixerHost.TryGetMasterLevels` | What the room hears: both decks after `MasterVolume` and the limiter. |
+| `FatzAudioMixerHost.TryGetCueLevels` | What the headphones hear: the decks sent there, after `CueVolume`. |
 
 Peak and RMS are over the last 50 ms, 1 is full scale, and silence is exactly 0. The first read starts the measuring, so it
-is silent. Losing the headphones changes neither meter.
+is silent. Losing the headphones silences their meter and changes no other.
 
 ## Volume moves
 
@@ -101,7 +143,8 @@ bool quiet = await mixer.FadeMasterVolumeAsync(0, TimeSpan.FromSeconds(3), cance
 - A deck's move goes on through a pause and with no song on the deck. While the room's output is lost it stands still, and
   goes on after `TryReopenOutput`. Losing the headphones doesn't touch it.
 - The player doesn't see a deck's move: its `Effects.Volume` stays as it was. Setting that volume or loading the next song puts
-  the fader back to it and ends a move, so no song starts on a deck that was left silent.
+  the fader back to it and ends a move, so no song starts on a deck that was left silent. (In `CueOnly` it stays silent in
+  the room; a move up from there opens it.)
 - To fade a song and leave the volume alone, use the player's `FadeOutAsync` and `FadeInAsync`.
 
 ## Devices: the sound stays where it was put

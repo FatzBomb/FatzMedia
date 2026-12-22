@@ -16,6 +16,19 @@ public enum AudioMixerCueMode
     SecondDevice = 3,
 }
 
+/// <summary>Where a <see cref="FatzAudioMixerDeck"/> is heard.</summary>
+public enum AudioMixerDeckRoute
+{
+    /// <summary>In the room only, at the deck's volume.</summary>
+    Room = 0,
+
+    /// <summary>In the room at the deck's volume, and in the headphones, whatever that volume is.</summary>
+    RoomAndCue = 1,
+
+    /// <summary>In the headphones only: the deck's fader is held down, whatever volume the player sets.</summary>
+    CueOnly = 2,
+}
+
 /// <summary>How small the output buffers of a <see cref="FatzAudioMixerHost"/> are.</summary>
 public enum AudioMixerLatencyMode
 {

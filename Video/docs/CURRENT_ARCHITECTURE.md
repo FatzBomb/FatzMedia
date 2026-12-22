@@ -1025,7 +1025,9 @@ reference from Core) behind `IAudioEngine` and Core's internal seams. The code l
   `IAudioEngineFactory`. A `FatzAudioEngine` made by one holds a `MixerDeckLease` instead of its own engine, output and bus:
   its file streams and push outputs go on that deck. Every fader write goes through one `MixerFader` per deck and one for the
   master, which own the timed moves (native ramps). A player's fade on a deck is one native ramp too (`IAudioNativeFade`,
-  `DeckSongFade`); without a deck `AudioFadeRunner` chains ramps by timer. Details: `docs/site/articles/audio/mixer-host.md`.
+  `DeckSongFade`); without a deck `AudioFadeRunner` chains ramps by timer. A deck's route (`TrySetRoute`: room, both, headphones
+  only) is its native cue switch plus `MixerFader.IsClosed`, which holds the fader down. `SimulatedAudioDevices` is the public
+  stand-in for the device list and device losses in tests. Details: `docs/site/articles/audio/mixer-host.md`.
 - **Seams:** `IAudioFadeGainTarget` (fades), `IAudioFilterHost` (equalizer), `IAudioAnalysisOpenControl`
   and `IAudioTrimWindowProvider` (trim), `IAudioLoopControl`, `IAudioVolumeSlide`, the normalization
   members of `IAudioEngine`, `IAudioDeviceChangeSource` (device events), `ICdgEngineSource`, `IPushAudioOutputSource`.

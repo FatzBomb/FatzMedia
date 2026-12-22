@@ -65,6 +65,11 @@ public sealed class FatzAudioMixerHost : IDisposable
     // Made once: a meter reads them every frame.
     readonly LevelReader _masterLevels;
     readonly LevelReader[] _deckLevels;
+    readonly LevelReader _cueLevels;
+    // Held while a deck changes between the room and the headphones (its fader and its cue switch belong together), and for
+    // the headphones' volume.
+    readonly Lock _routeGate = new();
+    readonly bool[] _cued = new bool[2];
     readonly SimulatedAudioDevices? _simulated;
     EventHandler<AudioMixerDeviceEventArgs>? _deviceChanged;
     bool _cueProblemUnreported;
@@ -120,6 +125,7 @@ public sealed class FatzAudioMixerHost : IDisposable
         foreach (var deck in Mixer.Decks)
             deck.Side = Fa.CrossfaderSide.Thru; // on the crossfader's sides each deck would play 3 dB down
         _masterLevels = Mixer.Output.GetLevels;
+        _cueLevels = Mixer.GetCueLevels;
         _deckLevels = [.. Mixer.Decks.Select(static deck => (LevelReader)deck.GetLevels)];
         _masterFader = new MixerFader(
             () => Mixer.MasterGain,
@@ -154,6 +160,26 @@ public sealed class FatzAudioMixerHost : IDisposable
             _masterFader.Set(value);
         }
     }
+
+    /// <summary>
+    /// Gets or sets the volume of the headphones, 0 to 1; 1 by default. The room never hears a difference. It can be set at any
+    /// time, also without headphones, and stays when they change.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Set after <see cref="Dispose"/>.</exception>
+    public double CueVolume
+    {
+        get => Volatile.Read(ref field);
+        set
+        {
+            ThrowIfDisposed();
+            value = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 1);
+            lock (_routeGate)
+            {
+                Mixer.CueGain = (float)value;
+                Volatile.Write(ref field, value);
+            }
+        }
+    } = 1;
 
     /// <summary>Gets the id of the room's chosen device, also while it is away. Never the system default's <see langword="null"/>.</summary>
     public string? OutputDeviceId => Read(static host => host._master.Id);
@@ -228,6 +254,16 @@ public sealed class FatzAudioMixerHost : IDisposable
     /// <param name="levels">The levels; silence when nothing plays, while the output is lost, or on false.</param>
     /// <returns>False only after <see cref="Dispose"/>. The first read starts measuring, so it reads silence.</returns>
     public bool TryGetMasterLevels(out AudioOutputLevels levels) => TryRead(_masterLevels, out levels);
+
+    /// <summary>
+    /// Reads the live levels of the headphones for a level meter: every deck that is sent there
+    /// (<see cref="FatzAudioMixerDeck.TrySetRoute"/>), after <see cref="CueVolume"/>. The room's sound is never in it. A deck in
+    /// the headphones only shows here and not in its own levels, which are after its fader. As cheap as
+    /// <see cref="TryGetMasterLevels"/>.
+    /// </summary>
+    /// <param name="levels">The levels; silence when nothing plays there, without headphones, while the room's output is lost, or on false.</param>
+    /// <returns>False only after <see cref="Dispose"/>. The first read starts measuring, so it reads silence.</returns>
+    public bool TryGetCueLevels(out AudioOutputLevels levels) => TryRead(_cueLevels, out levels);
 
     /// <summary>
     /// Moves <see cref="MasterVolume"/> to a volume over a time and completes when it is over. The mixer runs the move, exact to
@@ -357,6 +393,43 @@ public sealed class FatzAudioMixerHost : IDisposable
     {
         ThrowIfDisposed();
         return fader.MoveAsync(volume, duration, curve, cancellationToken);
+    }
+
+    internal AudioMixerDeckRoute GetRoute(int index) =>
+        _deckFaders[index].IsClosed ? AudioMixerDeckRoute.CueOnly
+        : Volatile.Read(ref _cued[index]) ? AudioMixerDeckRoute.RoomAndCue
+        : AudioMixerDeckRoute.Room;
+
+    internal bool TrySetRoute(int index, AudioMixerDeckRoute route, [NotNullWhen(false)] out string? problem)
+    {
+        ThrowIfDisposed();
+        if (route is < AudioMixerDeckRoute.Room or > AudioMixerDeckRoute.CueOnly)
+            throw new ArgumentOutOfRangeException(nameof(route), route, "Unknown route.");
+
+        // The headphones run on the room's clock: without its output they are silent.
+        problem = route == AudioMixerDeckRoute.Room ? null : CueProblem ?? OutputProblem;
+        if (problem is not null)
+            return false;
+
+        SetRoute(index, route);
+        return true;
+    }
+
+    /// <summary>The player left the deck: the next one is heard in the room.</summary>
+    internal void ResetRoute(int index) => SetRoute(index, AudioMixerDeckRoute.Room);
+
+    // The room's side first when it closes and last when it opens.
+    void SetRoute(int index, AudioMixerDeckRoute route)
+    {
+        lock (_routeGate)
+        {
+            if (route == AudioMixerDeckRoute.CueOnly)
+                _deckFaders[index].IsClosed = true;
+            Mixer.Decks[index].Cue = route != AudioMixerDeckRoute.Room;
+            Volatile.Write(ref _cued[index], route != AudioMixerDeckRoute.Room);
+            if (route != AudioMixerDeckRoute.CueOnly)
+                _deckFaders[index].IsClosed = false;
+        }
     }
 
     internal bool TryGetDeckLevels(int index, out AudioOutputLevels levels) => TryRead(_deckLevels[index], out levels);

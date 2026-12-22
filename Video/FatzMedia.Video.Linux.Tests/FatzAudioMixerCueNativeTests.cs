@@ -1,0 +1,404 @@
+using System.Collections.Concurrent;
+using FatzMedia.Video.Audio;
+using FatzMedia.Video.Core.Configuration;
+
+namespace FatzMedia.Video.Linux.Tests;
+
+/// <summary>
+/// Listening to a deck in the headphones (<see cref="FatzAudioMixerDeck.TrySetRoute"/>) on simulated devices, read from the
+/// levels of the room and of the headphones: what is in the one is not in the other, whichever device goes away. That
+/// nothing reaches the devices themselves is tested in Audio's own <c>test_mixer.c</c>.
+/// </summary>
+[Collection(FatzAudioNativeGroup.Name)]
+public sealed class FatzAudioMixerCueNativeTests : IDisposable
+{
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    readonly string _root = Directory.CreateTempSubdirectory("fbm-mixer-cue-").FullName;
+    readonly SimulatedAudioDevices _devices = new("Speakers", "Headphones", "TV");
+    readonly ConcurrentQueue<AudioMixerDeviceEventArgs> _events = [];
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    [NativeAudioFact]
+    public void CueOnly_IsInTheHeadphonesAndNotInTheRoom_ThenGoesLiveFromTheSamePlace()
+    {
+        using var host = Create();
+        var deck = host.Decks[1];
+        using var player = Load(host, 1);
+        Assert.Equal(AudioMixerDeckRoute.Room, deck.Route);
+        Assert.True(deck.TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        Assert.Equal(AudioMixerDeckRoute.CueOnly, deck.Route);
+        Assert.Equal(0, deck.Volume);
+
+        using (var room = new Loudest(host.TryGetMasterLevels))
+        {
+            Assert.True(player.Play());
+            WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+            WaitFor(() => player.Position > 0.5, () => "The song does not play.");
+            player.SetVolume(0.5);                       // the headphones are before the fader, and it stays down
+            player.Position = 5;
+            WaitFor(() => player.Position > 5.3, () => "The song does not go on after a seek.");
+            Assert.Equal(0, room.Peak);
+            Assert.True(deck.TryGetLevels(out var levels));
+            Assert.Equal(0, levels.Peak);
+            Assert.True(Near(CuePeak(host), 0.5f), $"The headphones are at {CuePeak(host)}.");
+        }
+
+        var before = player.Position;
+        Assert.True(deck.TrySetRoute(AudioMixerDeckRoute.Room, out problem), problem);
+        Assert.Equal(AudioMixerDeckRoute.Room, deck.Route);
+        Assert.Equal(0.5, deck.Volume, 3);               // where the player put it meanwhile
+        Assert.InRange(player.Position - before, -0.001, 5);
+        WaitFor(() => Near(MasterPeak(host), 0.25f), () => $"The room is at {MasterPeak(host)}.");
+        WaitFor(() => CuePeak(host) == 0, () => "It is still in the headphones.");
+        Assert.True(player.Position > before);
+    }
+
+    [NativeAudioFact]
+    public void TheRoomsDeck_IsInTheHeadphonesOnlyWhenItIsSentThere()
+    {
+        using var host = Create();
+        using var player = Load(host, 0);
+        using (var ears = new Loudest(host.TryGetCueLevels))
+        {
+            Assert.True(player.Play());
+            WaitFor(() => Near(MasterPeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}.");
+            WaitFor(() => player.Position > 0.5, () => "The song does not play.");
+            Assert.Equal(0, ears.Peak);
+        }
+
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.RoomAndCue, out var problem), problem);
+        Assert.Equal(AudioMixerDeckRoute.RoomAndCue, host.Decks[0].Route);
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        host.CueVolume = 0.5;
+        host.MasterVolume = 0.2;                          // each its own
+        WaitFor(() => Near(CuePeak(host), 0.25f), () => $"The headphones are at {CuePeak(host)}.");
+        WaitFor(() => Near(MasterPeak(host), 0.1f), () => $"The room is at {MasterPeak(host)}.");
+        host.CueVolume = 7;
+        Assert.Equal(1, host.CueVolume);
+        host.CueVolume = double.NaN;
+        Assert.Equal(0, host.CueVolume);
+        WaitFor(() => CuePeak(host) == 0, () => "The headphones are not silent.");
+        Assert.Equal(0, host.Mixer.CueMix);               // never the room's mix
+    }
+
+    [NativeAudioFact]
+    public async Task CueOnly_HoldsThroughVolumesAndTheNextSong_AndOpensWithAMove()
+    {
+        using var host = Create();
+        var deck = host.Decks[0];
+        using var player = Load(host, 0);
+        player.SetVolume(0.8);
+        Assert.True(player.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.4f), () => $"The room is at {MasterPeak(host)}.");
+        var move = deck.FadeVolumeAsync(0, TimeSpan.FromMinutes(10));
+        Assert.True(deck.TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        Assert.False(await move.WaitAsync(Patience));     // the fader is down now
+        WaitFor(() => MasterPeak(host) == 0, () => "It is still in the room.");
+
+        using (var room = new Loudest(host.TryGetMasterLevels))
+        {
+            for (var song = 0; song < 3; song++)
+            {
+                Assert.True(player.Open(Song()));
+                player.SetVolume(0.8);
+                Assert.True(player.Play());
+                WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+            }
+
+            Assert.True(await deck.FadeVolumeAsync(0, TimeSpan.FromSeconds(1)).WaitAsync(Patience));
+            Assert.True(await deck.FadeVolumeAsync(0, TimeSpan.Zero).WaitAsync(Patience));
+            Assert.False(await deck.FadeVolumeAsync(1, TimeSpan.FromSeconds(1), cancellationToken: new CancellationToken(canceled: true)).WaitAsync(Patience));
+            Assert.Equal(AudioMixerDeckRoute.CueOnly, deck.Route);
+            Assert.Equal(0, room.Peak);
+        }
+
+        var before = player.Position;
+        Assert.True(await deck.FadeVolumeAsync(0.6, TimeSpan.FromSeconds(0.5), AudioVolumeCurve.EqualPower).WaitAsync(Patience));
+        Assert.True(player.Position > before);
+        Assert.Equal(AudioMixerDeckRoute.RoomAndCue, deck.Route);
+        Assert.Equal(0.6, deck.Volume, 3);
+        WaitFor(() => Near(MasterPeak(host), 0.3f), () => $"The room is at {MasterPeak(host)}.");
+        Assert.True(Near(CuePeak(host), 0.5f), $"The headphones are at {CuePeak(host)}.");
+        Assert.True(deck.TrySetRoute(AudioMixerDeckRoute.Room, out problem), problem);
+        Assert.Equal(0.6, deck.Volume, 3);
+        WaitFor(() => CuePeak(host) == 0, () => "It is still in the headphones.");
+    }
+
+    [NativeAudioFact]
+    public void TheRoute_MayBeChosenBeforeThePlayer_AndEndsWithIt()
+    {
+        using var host = Create();
+        var deck = host.Decks[0];
+        Assert.True(deck.TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        using (var player = Load(host, 0))
+        using (var room = new Loudest(host.TryGetMasterLevels))
+        {
+            Assert.True(player.Play());
+            WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+            player.Dispose();
+            Assert.Equal(0, room.Peak);
+        }
+
+        Assert.Equal(AudioMixerDeckRoute.Room, deck.Route);
+        Assert.Equal(1, deck.Volume);
+        using var next = Load(host, 0);
+        Assert.True(next.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}.");
+        Assert.Equal(0, CuePeak(host));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => deck.TrySetRoute((AudioMixerDeckRoute)3, out _));
+    }
+
+    [NativeAudioFact]
+    public void SpeakersLost_TheRoomsSongIsNeverInTheHeadphones_AndBothSongsWait()
+    {
+        using var host = Create();
+        using var live = Load(host, 0);
+        using var next = Load(host, 1);
+        Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        Assert.True(live.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}.");
+        using (var ears = new Loudest(host.TryGetCueLevels))
+        {
+            Lose("Speakers", AudioMixerOutput.Master);
+            Assert.True(host.IsCueAvailable, host.CueProblem);
+            Assert.False(host.TrySetOutputDevice("Headphones", out _));   // nor when asked to
+            Assert.False(host.TryReopenOutput(out _));
+            Assert.False(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.RoomAndCue, out problem)); // no sound anywhere now
+            Assert.Equal(host.OutputProblem, problem);
+            Assert.Equal(AudioMixerDeckRoute.Room, host.Decks[0].Route);
+            Assert.Equal(AudioMixerDeckRoute.CueOnly, host.Decks[1].Route);
+            WaitFor(() => Stands(live), () => "The song goes on without the output.");
+            var held = live.Position;
+
+            Assert.True(host.TrySetOutputDevice("TV", out problem), problem);   // another device, headphones untouched
+            WaitFor(() => live.Position > held + 0.2 && Near(MasterPeak(host), 0.5f), () => "The room did not go on.");
+            Assert.Equal(0, ears.Peak);
+        }
+
+        // Lost while only the headphones play: the song waits, and is still not the room's when it is back.
+        Assert.True(live.Pause());
+        WaitFor(() => MasterPeak(host) == 0, () => "The room is not silent.");
+        using var room = new Loudest(host.TryGetMasterLevels);
+        Assert.True(next.Play());
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        Lose("TV", AudioMixerOutput.Master);
+        WaitFor(() => Stands(next), () => "The song goes on without the output.");
+        var waits = next.Position;
+        Assert.Equal(0, CuePeak(host));
+        _devices.Connect("TV");
+        _ = WaitForEvent(AudioMixerOutput.Master, AudioMixerDeviceChange.Returned);
+        Assert.True(host.TryReopenOutput(out problem), problem);
+        WaitFor(() => next.Position > waits + 0.2 && Near(CuePeak(host), 0.5f), () => "The headphones did not go on.");
+        Assert.Equal(0, room.Peak);
+        Assert.Equal(0, host.Mixer.CueMix);
+    }
+
+    [NativeAudioFact]
+    public void HeadphonesGone_TheRoomPlaysOn_AndTheirSongStaysOutOfIt()
+    {
+        using var host = Create();
+        using var live = Load(host, 0);
+        using var next = Load(host, 1);
+        live.SetVolume(0.2);
+        Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        using var room = new Loudest(host.TryGetMasterLevels);
+        Assert.True(live.Play());
+        Assert.True(next.Play());
+        WaitFor(() => Near(MasterPeak(host), 0.1f) && Near(CuePeak(host), 0.5f), () => $"The room is at {MasterPeak(host)}, the headphones at {CuePeak(host)}.");
+
+        Lose("Headphones", AudioMixerOutput.Cue);
+        Assert.False(host.IsCueAvailable);
+        Assert.Equal("01", host.OutputDeviceId);
+        WaitFor(() => CuePeak(host) == 0, () => "The headphones still have a level.");
+        Assert.Equal(AudioMixerDeckRoute.CueOnly, host.Decks[1].Route);
+        Assert.False(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.RoomAndCue, out problem));
+        Assert.Equal(host.CueProblem, problem);
+        Assert.Equal(AudioMixerDeckRoute.Room, host.Decks[0].Route);
+        var before = live.Position;
+        WaitFor(() => live.Position > before + 0.3, () => "The room stopped.");
+        Assert.True(Near(MasterPeak(host), 0.1f), $"The room is at {MasterPeak(host)}.");
+
+        _devices.Connect("Headphones");
+        Assert.True(host.TryReopenCue(out problem), problem);
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        Assert.InRange(room.Peak, 0.05f, 0.12f);          // the song of the headphones was never in it
+        Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out problem), problem);
+        WaitFor(() => MasterPeak(host) > 0.3f, () => $"The room is at {MasterPeak(host)}.");
+    }
+
+    [NativeAudioTheory]
+    [InlineData(AudioMixerCueMode.None, null, "without headphones")]
+    [InlineData(AudioMixerCueMode.SecondDevice, "Speakers", "same device")]
+    [InlineData(AudioMixerCueMode.SecondDevice, "Earbuds", "not found")]
+    public void WithoutHeadphones_ListeningIsRefusedWithTheReason_AndNothingChanges(AudioMixerCueMode mode, string? cue, string reason)
+    {
+        using var host = Create(cue, mode);
+        using var player = Load(host, 0);
+        foreach (var route in new[] { AudioMixerDeckRoute.CueOnly, AudioMixerDeckRoute.RoomAndCue })
+        {
+            Assert.False(host.Decks[0].TrySetRoute(route, out var problem));
+            Assert.Contains(reason, problem, StringComparison.Ordinal);
+            Assert.Equal(host.CueProblem, problem);
+            Assert.Equal(AudioMixerDeckRoute.Room, host.Decks[0].Route);
+            Assert.Equal(1, host.Decks[0].Volume);
+        }
+
+        Assert.True(host.TryGetCueLevels(out var levels));
+        Assert.Equal(default, levels);
+        Assert.Equal(0, player.Position);                 // nothing was started
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.Room, out _));
+    }
+
+    [NativeAudioTheory]
+    [InlineData(AudioMixerCueMode.Channels34)]
+    [InlineData(AudioMixerCueMode.SplitCable)]
+    public void HeadphonesOnTheRoomsDevice_ListenTheSameWay(AudioMixerCueMode mode)
+    {
+        using var host = Create(null, mode);
+        using var player = Load(host, 0);
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        using var room = new Loudest(host.TryGetMasterLevels);
+        Assert.True(player.Play());
+        WaitFor(() => Near(CuePeak(host), 0.5f), () => $"The headphones are at {CuePeak(host)}.");
+        Assert.Equal(0, room.Peak);
+    }
+
+    [NativeAudioFact]
+    public void AfterTheMixerIsDisposed_ItSaysSo()
+    {
+        var host = Create();
+        var player = Load(host, 0);
+        Assert.True(host.Decks[0].TrySetRoute(AudioMixerDeckRoute.CueOnly, out _));
+        host.Dispose();
+        player.Dispose();
+        _ = host.Decks[0].Route;
+        _ = host.CueVolume;
+        Assert.False(host.TryGetCueLevels(out _));
+        _ = Assert.Throws<ObjectDisposedException>(() => host.Decks[0].TrySetRoute(AudioMixerDeckRoute.Room, out _));
+        _ = Assert.Throws<ObjectDisposedException>(() => host.CueVolume = 1);
+        _devices.Disconnect("Speakers");                  // it no longer listens
+    }
+
+    delegate bool Meter(out AudioOutputLevels levels);
+
+    /// <summary>The highest level a meter shows from here on, read all the time.</summary>
+    sealed class Loudest : IDisposable
+    {
+        readonly Meter _meter;
+        readonly CancellationTokenSource _stop = new();
+        readonly Thread _thread;
+        float _peak;
+
+        public Loudest(Meter meter)
+        {
+            _meter = meter;
+            _ = meter(out _);
+            _thread = new Thread(() =>
+            {
+                while (!_stop.IsCancellationRequested)
+                {
+                    Read();
+                    Thread.Sleep(5);
+                }
+            });
+            _thread.Start();
+        }
+
+        public float Peak
+        {
+            get
+            {
+                Read();
+                return Volatile.Read(ref _peak);
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Cancel();
+            _thread.Join();
+            _stop.Dispose();
+        }
+
+        void Read()
+        {
+            lock (_stop)
+            {
+                if (_meter(out var levels))
+                    _peak = Math.Max(_peak, levels.Peak);
+            }
+        }
+    }
+
+    FatzAudioMixerHost Create(string? cue = "Headphones", AudioMixerCueMode mode = AudioMixerCueMode.SecondDevice)
+    {
+        var host = new FatzAudioMixerHost(new FatzAudioMixerOptions
+        {
+            SimulatedDevices = _devices,
+            CueMode = mode,
+            CueDeviceId = cue,
+            Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+        });
+        host.DeviceChanged += (_, e) => _events.Enqueue(e);
+        _ = host.TryGetCueLevels(out _); // starts the meters
+        _ = host.TryGetMasterLevels(out _);
+        return host;
+    }
+
+    /// <summary>A sine of 0.5, not normalized, loaded on the deck.</summary>
+    FatzAudioEngine Load(FatzAudioMixerHost host, int deck)
+    {
+        var player = (FatzAudioEngine)host.Decks[deck].Create(new MediaPlayerConfiguration());
+        player.Normalize = false;
+        Assert.True(player.Open(Song()));
+        return player;
+    }
+
+    string Song() => FatzAudioTestMedia.WriteWav(_root, $"{Guid.NewGuid():N}.wav", new FatzAudioTestMedia.Section(120));
+
+    void Lose(string device, AudioMixerOutput output)
+    {
+        _events.Clear();
+        _devices.Disconnect(device);
+        _ = WaitForEvent(output, AudioMixerDeviceChange.Lost);
+    }
+
+    AudioMixerDeviceEventArgs WaitForEvent(AudioMixerOutput output, AudioMixerDeviceChange change)
+    {
+        AudioMixerDeviceEventArgs? found = null;
+        WaitFor(() => (found = _events.LastOrDefault(e => e.Output == output && e.Change == change)) is not null, () => $"No {change} event for {output}.");
+        return found!;
+    }
+
+    static bool Stands(FatzAudioEngine player)
+    {
+        var position = player.Position;
+        Thread.Sleep(200);
+        return player.Position == position;
+    }
+
+    static float MasterPeak(FatzAudioMixerHost host) => host.TryGetMasterLevels(out var levels) ? levels.Peak : -1;
+
+    static float CuePeak(FatzAudioMixerHost host) => host.TryGetCueLevels(out var levels) ? levels.Peak : -1;
+
+    static bool Near(float level, float expected) => Math.Abs(level - expected) < 0.01f;
+
+    static void WaitFor(Func<bool> condition, Func<string> message)
+    {
+        if (!SpinWait.SpinUntil(() =>
+        {
+            if (condition())
+                return true;
+            Thread.Sleep(5);
+            return false;
+        }, Patience))
+        {
+            Assert.Fail(message());
+        }
+    }
+}

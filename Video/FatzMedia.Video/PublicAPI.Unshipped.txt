@@ -1,4 +1,13 @@
 #nullable enable
+FatzMedia.Video.Audio.AudioMixerDeckRoute
+FatzMedia.Video.Audio.AudioMixerDeckRoute.CueOnly = 2 -> FatzMedia.Video.Audio.AudioMixerDeckRoute
+FatzMedia.Video.Audio.AudioMixerDeckRoute.Room = 0 -> FatzMedia.Video.Audio.AudioMixerDeckRoute
+FatzMedia.Video.Audio.AudioMixerDeckRoute.RoomAndCue = 1 -> FatzMedia.Video.Audio.AudioMixerDeckRoute
+FatzMedia.Video.Audio.FatzAudioMixerDeck.Route.get -> FatzMedia.Video.Audio.AudioMixerDeckRoute
+FatzMedia.Video.Audio.FatzAudioMixerDeck.TrySetRoute(FatzMedia.Video.Audio.AudioMixerDeckRoute route, out string? problem) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.CueVolume.get -> double
+FatzMedia.Video.Audio.FatzAudioMixerHost.CueVolume.set -> void
+FatzMedia.Video.Audio.FatzAudioMixerHost.TryGetCueLevels(out FatzMedia.Video.AudioOutputLevels levels) -> bool
 FatzMedia.Video.Audio.FatzAudioMixerOptions.SimulatedDevices.get -> FatzMedia.Video.Audio.SimulatedAudioDevices?
 FatzMedia.Video.Audio.FatzAudioMixerOptions.SimulatedDevices.init -> void
 FatzMedia.Video.Audio.SimulatedAudioDevices

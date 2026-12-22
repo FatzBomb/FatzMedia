@@ -311,6 +311,38 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
     [InlineData("wav")]
     [InlineData("avi")]
     [InlineData("zip")]
+    public void APlayerInTheHeadphonesOnly_KeepsTheRoomSilent_UntilItIsSentThere(string kind)
+    {
+        using var host = new FatzAudioMixerHost(new FatzAudioMixerOptions
+        {
+            SimulatedDevices = new SimulatedAudioDevices("Speakers", "Headphones"),
+            CueMode = AudioMixerCueMode.SecondDevice,
+            CueDeviceId = "Headphones",
+            Normalization = new NormalizationOptions { CacheDirectory = string.Empty },
+        });
+        _ = host.TryGetMasterLevels(out var room);
+        using var player = new TestPlayer(new MediaPlayerConfiguration(VideoDecodingMethod.Software) { AudioEngineFactory = host.Decks[1] });
+        var core = player.Core;
+        Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.CueOnly, out var problem), problem);
+        Assert.True(core.Load(Song(kind)), player.Log);
+        core.Effects.Volume = 0.9;
+        Assert.True(core.Play(), player.Log);
+        void Silent() => Assert.Equal(0, host.TryGetMasterLevels(out room) ? room.Peak : -1);
+        WaitFor(() => { Silent(); return host.TryGetCueLevels(out var ears) && ears.Peak > 0.05f; }, $"Nothing in the headphones. {player.Log}");
+        Assert.True(core.Seek(2.0));
+        WaitFor(() => { Silent(); return core.Position.TotalSeconds > 2.3; }, "The song does not go on after a seek.");
+
+        var place = core.Position.TotalSeconds;
+        Assert.True(host.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out problem), problem);
+        WaitFor(() => host.TryGetMasterLevels(out room) && room.Peak > 0.05f, "It is not in the room.");
+        Assert.InRange(core.Position.TotalSeconds, place - 0.1, place + 20);
+        Assert.Equal(0.9, host.Decks[1].Volume, 3);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    [InlineData("zip")]
     public void BeatGrid_IsTheDecks_UntilTheNextSong(string kind)
     {
         var player = Create(0);
