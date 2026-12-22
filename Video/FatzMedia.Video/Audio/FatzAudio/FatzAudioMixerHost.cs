@@ -826,9 +826,9 @@ public sealed class FatzAudioMixerHost : IDisposable
         Report(opened, MediaDiagnosticLevel.Info);
         if (isMaster && _cueMode == AudioMixerCueMode.Channels34 && !_mixerHasNoCue)
             OnCueChannels(Mixer.CueChannel is not null, device.Name);
-        // Gone again before they were noted as open: that notice is overwritten.
-        if (!isMaster && !Mixer.IsCueOpen)
-            OnLost(_cue);
+        // Gone again before it was noted as open: that notice is overwritten. (One that came after is noted already.)
+        if ((isMaster ? !Mixer.Output.IsStarted : !Mixer.IsCueOpen) && Read(_ => slot.Problem is null))
+            OnLost(slot);
         problem = null;
         return true;
     }

@@ -1328,6 +1328,7 @@ struct fa_device {
     fa_atomic32 changed;         /* 1 + value of the FA_EVENT_DEVICE_CHANGED the next callback raises */
     fa_atomic64 latency_ns;      /* output latency of `device`, readable without life_lock */
     fa_atomic32 period_frames;   /* its period (frames per callback, about), the same */
+    fa_atomic32 channels;        /* its channels, the same; while a move runs, those of the device before */
     int64_t retry_at;            /* event thread: when to try reopening again */
     /* FA_DEVICE_NO_FALLBACK: the output never goes to another device. When its device goes
      * away (or the backend moves it), `gone` is 1: the callback writes silence at once and

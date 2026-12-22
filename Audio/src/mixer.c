@@ -731,9 +731,13 @@ FA_API fa_result FA_CALL fa_mixer_get_output_channels(fa_mixer* mixer, uint32_t*
     fa_device* dev;
     if (!mixer) return FA_ERROR_INVALID_ARG;
     dev = mixer->device;
-    fa_mutex_lock(&dev->life_lock);   /* the device may be reopened on the default */
-    ch = dev->device_ok ? dev->device.playback.channels : 0;
-    fa_mutex_unlock(&dev->life_lock);
+    /* The device may be opening (a move, a reopen on the default): not waited for. */
+    if (fa_mutex_trylock(&dev->life_lock)) {
+        ch = dev->device_ok ? dev->device.playback.channels : 0;
+        fa_mutex_unlock(&dev->life_lock);
+    } else {
+        ch = (uint32_t)fa_load32(&dev->channels);
+    }
     if (out_channels) *out_channels = ch;
     if (out_cue_channel) {
         if (mixer->cue_mode == FA_CUE_CHANNELS && ch >= mixer->cue_channel + 2) *out_cue_channel = (int32_t)mixer->cue_channel;
@@ -825,8 +829,8 @@ static void reopen_inputs(void* user, fa_latency_mode mode)
 static fa_result switch_mode(struct fa_mixer* mixer, fa_latency_mode mode, int by_app)
 {
     fa_result r = FA_OK;
+    fa_mixer_cue_enter(mixer);    /* first: the master stays movable while headphones open */
     fa_mixer_move_enter(mixer);
-    fa_mixer_cue_enter(mixer);
     fa_mutex_lock(&mixer->lock);
     if (by_app && fa_load32(&mixer->checking)) {
         r = FA_ERROR_BUSY;
@@ -836,8 +840,8 @@ static fa_result switch_mode(struct fa_mixer* mixer, fa_latency_mode mode, int b
         for (c = mixer->captures; c; c = c->next) c->mode_lost = 0;   /* lost for good now */
     }
     fa_mutex_unlock(&mixer->lock);
-    fa_mixer_cue_leave(mixer);
     fa_mixer_move_leave(mixer);
+    fa_mixer_cue_leave(mixer);
     return r;
 }
 

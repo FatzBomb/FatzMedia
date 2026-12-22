@@ -313,6 +313,7 @@ static void store_latency(fa_device* d)
                (int64_t)((double)d->device.playback.internalPeriodSizeInFrames *
                          (double)d->device.playback.internalPeriods * 1e9 / (double)rate));
     fa_store32(&d->period_frames, (int32_t)d->device.playback.internalPeriodSizeInFrames);
+    fa_store32(&d->channels, (int32_t)d->device.playback.channels);
 }
 
 /* miniaudio's thread (or the audio thread): only flags here, the event thread acts. */
@@ -452,6 +453,7 @@ static void close_gone_locked(fa_device* d)
         fa_store32(&d->reopening, 0);
     }
     fa_store32(&d->gone, 2);
+    fa_store32(&d->channels, 0);
     if (fa_load_ptr(&d->mixer)) {   /* a FA_MIXER_NO_FALLBACK mixer tells the app too, decks or not */
         fa_store32(&d->gone_report, 1);
         fa_store32(&d->mixer_events, 1);

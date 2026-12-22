@@ -126,7 +126,7 @@ struct fa_mixer {
     struct fa_cue_dev* cue_dev;  /* FA_CUE_DEVICE */
     /* Opening a device takes as long as the system likes (Bluetooth: seconds), so it happens
      * under these gates and never under `lock`, which every deck and mixer call takes. Taken
-     * in this order, before `lock`: move_gate, cue_gate. A latency mode switch takes both and,
+     * in this order, before `lock`: cue_gate, move_gate. A latency mode switch takes both and,
      * since it reopens everything, `lock` too. The counters are the calls in or before a gate:
      * fa_mixer_destroy waits for them. */
     fa_mutex move_gate;          /* the master moves, switches mode, or is about to be checked */

@@ -2475,7 +2475,8 @@ static double g_slowest;   /* the slowest call timed, ms */
 static void room_calls(pinned* p)
 {
     float peak[2], rms[2];
-    int32_t open;
+    int32_t open, cue_channel;
+    uint32_t channels;
     TIMED(fa_deck_set_param(p->a, FA_DECK_GAIN, 0.9f));
     TIMED(fa_deck_ramp_param(p->a, FA_DECK_GAIN, 1.0f, 100000000, 0, NULL));
     TIMED(fa_deck_set_param(p->a, FA_DECK_CUE, 1.0f));
@@ -2495,6 +2496,7 @@ static void room_calls(pinned* p)
     TIMED(fa_mixer_get_cue_levels(p->m, 50000000, peak, rms, 2));
     TIMED(fa_device_get_levels(p->dev, 50000000, peak, rms, 2));
     TIMED(fa_mixer_is_cue_open(p->m, &open));
+    TIMED(fa_mixer_get_output_channels(p->m, &channels, &cue_channel));
 }
 
 /* Whether the song on deck A moves on, within 10 s. */
