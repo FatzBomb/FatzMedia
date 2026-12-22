@@ -18,7 +18,8 @@ sealed class DeckSongFade
     public Task<bool>? Start(Fa.AudioStream stream, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain)
     {
         End();
-        if (stream.State != Fa.StreamState.Playing || FatzAudioMappings.ToFadeCurve(envelope, startPosition) is not { } fade)
+        // Buffering is a song that plays and is out of sound for a moment (a video's, often): the ramp waits for it.
+        if (stream.State is not (Fa.StreamState.Playing or Fa.StreamState.Buffering) || FatzAudioMappings.ToFadeCurve(envelope, startPosition) is not { } fade)
             return null;
 
         if (!fromCurrentGain)
@@ -31,6 +32,16 @@ sealed class DeckSongFade
             TaskContinuationOptions.None,
             TaskScheduler.Default);
         return run.Task;
+    }
+
+    /// <summary>
+    /// The song ran out (or wrapped) under the fade: it has had all the sound there was, so it counts as done, as the timed
+    /// ramps do. Call before the session ends.
+    /// </summary>
+    public void Finish()
+    {
+        _ = _run?.TrySetResult(true);
+        _run = null;
     }
 
     /// <summary>Leaves the gain where the running fade has got to.</summary>

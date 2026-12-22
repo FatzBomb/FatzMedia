@@ -113,6 +113,9 @@ interface IPushAudioOutput : IDisposable
     /// <summary>As <see cref="Fade.IAudioNativeFade.HoldFade"/>.</summary>
     void HoldFade(int session) { }
 
+    /// <summary>The sound ran out (or wrapped) under a <see cref="RunFade"/>: it is done. Call before <see cref="EndFadeSession"/>.</summary>
+    void FinishFade() { }
+
     /// <summary>Ends the fade session and restores full gain (a natural end, a loop wrap, a stop).</summary>
     void EndFadeSession();
 

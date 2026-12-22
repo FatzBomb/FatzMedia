@@ -161,6 +161,23 @@ public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
     [NativeDeckTheory]
     [InlineData("wav")]
     [InlineData("avi")]
+    public async Task Fades_LongerThanWhatIsLeft_AreDoneWhenTheSongEnds(string kind)
+    {
+        var player = Create(0);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        Assert.True(core.Play());
+        WaitForSound(player);
+        Assert.True(core.Seek(core.Duration.TotalSeconds - 2));
+        WaitForSound(player);
+
+        Assert.True(await core.FadeOutAsync(TimeSpan.FromSeconds(60)).WaitAsync(Patience), player.Log);
+        Assert.Equal(1, Host.Mixer.Decks[0].Stream!.Volume, 4);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
     public async Task Fades_AreRunByTheMixer_AndEndWithWhateverTakesOver(string kind)
     {
         var player = Create(0);

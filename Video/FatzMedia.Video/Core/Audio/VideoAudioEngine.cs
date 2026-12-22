@@ -212,6 +212,7 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
             CompletedLoopCount += crossed;
 
             // A fade that ran to the end of a lap must not leave the next lap muted.
+            _output.FinishFade();
             _output.EndFadeSession();
         }
     }
@@ -838,7 +839,11 @@ sealed unsafe class VideoAudioEngine : IAudioEngine, IAudioLoopControl, IAudioFa
     /// Restores full fade gain when playback reaches its natural end, so a fade-out that ran to
     /// the end does not leave a replay muted (the plain-audio engine does the same).
     /// </summary>
-    internal void EndFadeSessionAtEnd() => _output.EndFadeSession();
+    internal void EndFadeSessionAtEnd()
+    {
+        _output.FinishFade();
+        _output.EndFadeSession();
+    }
 
     public void Dispose()
     {

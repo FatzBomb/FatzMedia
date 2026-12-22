@@ -61,6 +61,9 @@ public sealed class FatzAudioMixerHost : IDisposable
     readonly MixerDeckLease?[] _leases = new MixerDeckLease?[2];
     readonly MixerFader _masterFader;
     readonly MixerFader[] _deckFaders;
+    // Made once: a meter reads them every frame.
+    readonly LevelReader _masterLevels;
+    readonly LevelReader[] _deckLevels;
     EventHandler<AudioMixerDeviceEventArgs>? _deviceChanged;
     bool _cueProblemUnreported;
     // Headphones were asked for, but the mixer had to be made without any: nothing can open them later.
@@ -110,6 +113,8 @@ public sealed class FatzAudioMixerHost : IDisposable
 
         foreach (var deck in Mixer.Decks)
             deck.Side = Fa.CrossfaderSide.Thru; // on the crossfader's sides each deck would play 3 dB down
+        _masterLevels = Mixer.Output.GetLevels;
+        _deckLevels = [.. Mixer.Decks.Select(static deck => (LevelReader)deck.GetLevels)];
         _masterFader = new MixerFader(
             () => Mixer.MasterGain,
             volume => Mixer.MasterGain = volume,
@@ -214,7 +219,7 @@ public sealed class FatzAudioMixerHost : IDisposable
     /// </summary>
     /// <param name="levels">The levels; silence when nothing plays, while the output is lost, or on false.</param>
     /// <returns>False only after <see cref="Dispose"/>. The first read starts measuring, so it reads silence.</returns>
-    public bool TryGetMasterLevels(out AudioOutputLevels levels) => TryRead(Mixer.Output.GetLevels, out levels);
+    public bool TryGetMasterLevels(out AudioOutputLevels levels) => TryRead(_masterLevels, out levels);
 
     /// <summary>
     /// Moves <see cref="MasterVolume"/> to a volume over a time and completes when it is over. The mixer runs the move, exact to
@@ -345,7 +350,7 @@ public sealed class FatzAudioMixerHost : IDisposable
         return fader.MoveAsync(volume, duration, curve, cancellationToken);
     }
 
-    internal bool TryGetDeckLevels(int index, out AudioOutputLevels levels) => TryRead(Mixer.Decks[index].GetLevels, out levels);
+    internal bool TryGetDeckLevels(int index, out AudioOutputLevels levels) => TryRead(_deckLevels[index], out levels);
 
     delegate void LevelReader(Span<float> peak, Span<float> rms, TimeSpan? window);
 

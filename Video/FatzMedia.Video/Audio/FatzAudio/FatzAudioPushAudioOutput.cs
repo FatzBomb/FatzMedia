@@ -524,6 +524,12 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
+    public void FinishFade()
+    {
+        lock (_gate)
+            _fade.Finish();
+    }
+
     public void EndFadeSession()
     {
         lock (_gate)

@@ -20,6 +20,8 @@ Decisions:
 - A player's fade on a deck is one ramp of the song's volume, not chained ramps timed by `Task.Delay`. So it stands still with
   a paused song or a lost output, where the timers ran on. The timers still serve players without a deck (unchanged), fades
   started while nothing plays, and envelopes that go down and up again.
+- A fade the song ends (or loops) under is done (true), as with the timed ramps, so a faded transition still loads the next
+  song.
 - An envelope's even points (up to 64) are kept exactly; uneven ones are sampled at 64 points.
 - Headphones on outputs 3 and 4 went without an event when the room moved to a device that has none: now `Lost` and `Opened`.
 

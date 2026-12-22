@@ -1099,6 +1099,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
                 return;
 
             // A fade that ran to the end must not leave a replay muted.
+            _fade.Finish();
             EndFadeSessionLocked(restoreGain: true);
             end = _activeTrimWindow?.PlayableEnd ?? _duration;
         }
@@ -1114,6 +1115,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         double start;
         lock (_gate)
         {
+            _fade.Finish();
             EndFadeSessionLocked(restoreGain: true);
             start = _sampleRate > 0 ? e.Value / (double)_sampleRate : _activeTrimWindow?.PlayableStart ?? 0;
         }
