@@ -13,12 +13,14 @@ namespace FatzMedia.Video.Audio;
 
 /// <summary>
 /// Plays audio files and archive entries through FatzAudio (037A), the player's audio engine. One
-/// FatzAudio engine, output device and mix bus per player.
+/// FatzAudio engine, output device and mix bus per player; or, for a player on a deck of a
+/// <see cref="FatzAudioMixerHost"/>, the host's engine and that deck.
 /// </summary>
 /// <remarks>
 /// <para>Gain stages: the stream's volume is the fade stage (<see cref="IAudioFadeGainTarget"/>,
 /// FatzAudio volume ramps); the player's mix bus carries the user volume. The equalizer is
-/// FatzAudio's built-in one, before both.</para>
+/// FatzAudio's built-in one, before both. On a deck the deck's fader is the user volume and the stream's pan the
+/// balance.</para>
 /// <para>Normalization is FatzAudio's loudness (LUFS) normalization and true-peak limiter, set from
 /// <see cref="MediaPlayerConfiguration.Normalization"/>: FatzAudio measures each song (tags, its
 /// scan cache, or a scan on all cores), applies the gain on top of every volume and glides to the
@@ -30,16 +32,19 @@ namespace FatzMedia.Video.Audio;
 /// </remarks>
 sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAnalysisOpenControl, IAudioTrimWindowProvider,
     IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
-    ICdgEngineSource, IPushAudioOutputSource, IAudioOutputLevelSource
+    ICdgEngineSource, IPushAudioOutputSource, IAudioOutputLevelSource, IAudioBeatGridHost
 {
     const string Category = "FatzAudioEngine";
 
     static readonly Fa.StreamOptions PlaybackOptions = new() { NoCdg = true };
 
+    readonly Fa.StreamOptions _playbackOptions = PlaybackOptions;
     readonly Fa.AudioEngine _engine;
+    // The deck this player plays on, and then no bus of its own (_bus is null); null for a player with its own output.
+    readonly MixerDeckLease? _deck;
     /// <summary>The output device (measurements record what it plays).</summary>
     internal Fa.OutputDevice OutputDevice { get; }
-    readonly Fa.MixBus _bus;
+    readonly Fa.MixBus? _bus;
     readonly Fa.SoundFont? _soundFont;
     readonly SilenceTrimOptions _silenceTrim;
     readonly NormalizationOptions _normalization;
@@ -85,14 +90,36 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     /// <summary>Creates the engine and opens the default output device.</summary>
     /// <param name="configuration">The player's configuration: soundfont, silence trim, normalization, device.</param>
     /// <param name="nullOutput">Plays to FatzAudio's null device (tests, machines without sound).</param>
-    internal FatzAudioEngine(MediaPlayerConfiguration configuration, bool nullOutput = false)
+    /// <param name="deck">The mixer deck to play on instead of an output device; the engine disposes it.</param>
+    internal FatzAudioEngine(MediaPlayerConfiguration configuration, bool nullOutput = false, MixerDeckLease? deck = null)
     {
         _silenceTrim = configuration.SilenceTrim;
-        _normalization = configuration.Normalization;
+        _normalization = deck?.Normalization ?? configuration.Normalization;
         _karaokeStyle = configuration.KaraokeStyle.Normalize();
         _cdgScaling = configuration.CdgScaling;
         _decodesSoundtracks = configuration.AudioEngineDecodesSoundtracks;
         _diagnosticOwner = DiagnosticRouter.Owner;
+        if (deck is not null)
+        {
+            // The mixer's owner chose the device, the loudness target and the limiter. The soundfont is the player's own,
+            // so it goes with each song instead of being the engine's default.
+            _engine = deck.Engine;
+            OutputDevice = deck.Output;
+            FatzAudioFileTypes.Register();
+            if (!string.IsNullOrWhiteSpace(configuration.MidiSoundfontPath))
+            {
+                _soundFont = Fa.SoundFont.FromFile(configuration.MidiSoundfontPath);
+                _playbackOptions = new() { NoCdg = true, SoundFont = _soundFont };
+            }
+
+            _deck = deck;
+            _deck.MixerClosed += OnMixerClosed;
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, $"Playing on deck {deck.Index + 1} of the application's mixer.");
+            if (!string.IsNullOrWhiteSpace(configuration.AudioOutputDeviceId))
+                DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, "AudioOutputDeviceId has no effect on a mixer deck: the mixer has its own output device.");
+            return;
+        }
+
         var cacheDirectory = EnsureCacheDirectory(FatzAudioMappings.ResolveCacheDirectory(_normalization.CacheDirectory));
         _engine = Fa.AudioEngine.Create(new Fa.AudioEngineOptions { NullOutput = nullOutput, CacheDirectory = cacheDirectory });
         try
@@ -151,7 +178,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             lock (_deviceWatchGate)
             {
                 _deviceChanged += value;
-                if (_deviceChanged is not null && _deviceWatch is null && !_disposed)
+                if (_deviceChanged is not null && _deviceWatch is null && !_disposed && _deck is null) // a mixer watches its own
                 {
                     _deviceEvents = new FatzAudioDeviceEvents(OutputDevice.Info?.Id, _noFallback);
                     if (ReadDevices() is { } baseline)
@@ -352,18 +379,19 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     }
 
     /// <summary>The bus volume (the user volume), for tests.</summary>
-    internal float OutputVolume => _bus.Volume;
+    internal float OutputVolume => _deck?.Deck.Gain ?? _bus!.Volume;
 
     /// <summary>CD+G drawn by FatzAudio on this engine (037A slice 3).</summary>
     ICdgEngine ICdgEngineSource.CreateCdgEngine() => new FatzAudioCdgEngine(_engine, _cdgScaling);
 
     /// <summary>Video audio, soundtracks and network audio through FFmpeg on this engine's device (037A slice 5).</summary>
     IPushAudioOutput IPushAudioOutputSource.CreatePushAudioOutput() =>
-        new FatzAudioPushAudioOutput(this, _engine, OutputDevice, _normalization, _decodesSoundtracks);
+        new FatzAudioPushAudioOutput(this, _engine, OutputDevice, _normalization, _decodesSoundtracks, _deck);
 
     /// <summary>
     /// The device's whole output (this engine's songs and every push output on it: video audio, soundtracks), after
-    /// the volumes and the limiter. Takes none of this engine's locks; a read racing Dispose is safe (the device handle is a SafeHandle) and returns false.
+    /// the volumes and the limiter. On a mixer deck, the deck's: after the player's volume and fades, before the mixer's
+    /// master volume and limiter, so the other deck is not in it. Takes none of this engine's locks; a read racing Dispose is safe (the device handle is a SafeHandle) and returns false.
     /// </summary>
     bool IAudioOutputLevelSource.TryGetOutputLevels(out AudioOutputLevels levels)
     {
@@ -375,7 +403,10 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         Span<float> rms = stackalloc float[2];
         try
         {
-            OutputDevice.GetLevels(peak, rms);
+            if (_deck is not null)
+                _deck.Deck.GetLevels(peak, rms);
+            else
+                OutputDevice.GetLevels(peak, rms);
         }
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
         {
@@ -441,7 +472,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         {
             try
             {
-                stream = source.Open(_engine, PlaybackOptions);
+                stream = source.Open(_engine, _playbackOptions);
             }
             catch (Fa.AudioException ex) when (ex.ErrorCode == Fa.ErrorCode.UnsupportedFormat
                 && (source.Path ?? archiveEntry?.Key) is { } path
@@ -454,7 +485,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
                 source = converted.IsInMemory
                     ? OpenedSource.ForMemory(converted.InMemoryData, path)
                     : OpenedSource.ForFile(converted.TempPath!);
-                stream = source.Open(_engine, PlaybackOptions);
+                stream = source.Open(_engine, _playbackOptions);
                 DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, $"FatzAudio cannot decode '{Path.GetFileName(path)}'; playing an FFmpeg conversion.", sourcePath: path);
             }
 
@@ -509,9 +540,13 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
                     }
                 }
 
+                // On the deck from here, so its cue point and beats are there before the first play.
+                _deck?.Load(opened);
                 opened.Loop = _loopPlayback;
                 ApplyEqualizerLocked();
                 ApplyKaraokeLocked();
+                if (_deck is not null)
+                    ApplyBalance();
                 CurrentTempo = 0;
             }
 
@@ -596,7 +631,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     {
         if (IsOutputLost)
         {
-            DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, "Play refused: the output device went away and this player has no fallback device.");
+            DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, "Play refused: this player's output is gone (its device went away with no fallback, or its mixer was disposed).");
             return false;
         }
 
@@ -608,8 +643,13 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             try
             {
                 // The stream joins the player's bus at its first play; later plays resume it.
-                if (stream.Device is null)
-                    stream.PlayOn(_bus);
+                if (_deck is not null)
+                {
+                    _deck.Load(stream);
+                    stream.Play();
+                }
+                else if (stream.Device is null)
+                    stream.PlayOn(_bus!);
                 else
                     stream.Play();
             }
@@ -713,6 +753,12 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         }
     }
 
+    bool IAudioBeatGridHost.SetBeatGrid(AudioBeatGrid? grid)
+    {
+        lock (_gate)
+            return TryLocked(stream => stream.BeatGrid = FatzAudioMappings.ToBeatGrid(grid), "Beat grid");
+    }
+
     int IAudioFadeGainTarget.BeginFadeSession()
     {
         lock (_gate)
@@ -757,7 +803,15 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         watch?.Dispose();
         CloseStream();
         SetState(AudioEngineState.Stopped);
-        _bus.Dispose();
+        if (_deck is not null)
+        {
+            _deck.MixerClosed -= OnMixerClosed;
+            _soundFont?.Dispose();
+            _deck.Dispose();
+            return;
+        }
+
+        _bus!.Dispose();
         OutputDevice.Dispose();
         _soundFont?.Dispose();
         _engine.Dispose();
@@ -817,7 +871,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     /// <c>%LOCALAPPDATA%\FatzMedia.Video\AudioCache</c> was never written on a machine without the
     /// parent folder (owner smoke 2026-11-05). Null (no cache) when it cannot be created.
     /// </summary>
-    static string? EnsureCacheDirectory(string? directory)
+    internal static string? EnsureCacheDirectory(string? directory)
     {
         if (directory is null)
             return null;
@@ -842,6 +896,12 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
         try
         {
+            if (_deck is not null)
+            {
+                _deck.SetNormalize(Normalize);
+                return;
+            }
+
             _engine.SetNormalization(Normalize ? Fa.NormalizeMode.Track : Fa.NormalizeMode.Off, _normalization.TargetLufs);
         }
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException or ArgumentException)
@@ -850,7 +910,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         }
     }
 
-    /// <summary>The user volume, on the player's bus (normalization is FatzAudio's, on top of it).</summary>
+    /// <summary>The user volume, on the player's bus or the deck's fader (normalization is FatzAudio's, on top of it).</summary>
     void ApplyOutputVolume(TimeSpan ramp)
     {
         if (_disposed)
@@ -859,10 +919,12 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         var target = (float)_userVolume;
         try
         {
-            if (ramp > TimeSpan.Zero)
-                _bus.Ramp(Fa.AudioParameter.Volume, target, ramp);
+            if (_deck is not null)
+                _deck.SetVolume(target, ramp);
+            else if (ramp > TimeSpan.Zero)
+                _bus!.Ramp(Fa.AudioParameter.Volume, target, ramp);
             else
-                _bus.Volume = target;
+                _bus!.Volume = target;
         }
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
         {
@@ -873,7 +935,10 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     bool ApplyKaraokeLocked() =>
         TryLocked(stream => FatzAudioMappings.ApplyKaraoke(stream, _karaoke), "Karaoke audio");
 
-    /// <summary>The balance, on the player's bus like the volume, so it holds across streams.</summary>
+    /// <summary>
+    /// The balance, on the player's bus like the volume, so it holds across streams. A deck has none: there it is the
+    /// open stream's pan (the same law), set again for each song. Caller holds _gate.
+    /// </summary>
     void ApplyBalance()
     {
         if (_disposed)
@@ -881,7 +946,10 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
         try
         {
-            _bus.Pan = (float)_karaoke.Balance;
+            if (_deck is not null)
+                _stream?.Pan = (float)_karaoke.Balance;
+            else
+                _bus!.Pan = (float)_karaoke.Balance;
         }
         catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
         {
@@ -1022,6 +1090,10 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
     void OnStreamDeviceChanged(object? sender, Fa.StreamEventArgs e) => OnStreamEvent(sender, "Device change", () =>
     {
+        // The mixer's owner hears about its devices from the mixer; the song waits on the deck and plays on.
+        if (_deck is not null)
+            return;
+
         if (e.Value == 2)
         {
             // No fallback: FatzAudio silenced, closed and stopped the output; nothing moved.
@@ -1097,7 +1169,20 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     /// </summary>
     internal void OnOutputLost()
     {
-        if (!_noFallback || Interlocked.Exchange(ref _outputLost, 1) != 0)
+        if (_noFallback)
+            StopForGood($"The output device {OutputDevice.Info?.Name ?? "(unknown)"} went away. With no fallback device the output stopped and plays nowhere else; create a new player to play again.");
+    }
+
+    /// <summary>The application disposed the mixer under this player: as after a lost output, nothing plays again.</summary>
+    void OnMixerClosed()
+    {
+        using var owner = DiagnosticRouter.EnterOwner(_diagnosticOwner);
+        StopForGood("The mixer this player plays on was disposed. The player stopped; create a new player to play again.");
+    }
+
+    void StopForGood(string reason)
+    {
+        if (Interlocked.Exchange(ref _outputLost, 1) != 0)
             return;
 
         bool wasActive;
@@ -1114,10 +1199,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         if (wasActive)
             SetState(AudioEngineState.Stopped);
 
-        DiagnosticRouter.Raise(
-            MediaDiagnosticLevel.Warning,
-            Category,
-            $"The output device {OutputDevice.Info?.Name ?? "(unknown)"} went away. With no fallback device the output stopped and plays nowhere else; create a new player to play again.");
+        DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, reason);
         OutputLost?.Invoke();
     }
 

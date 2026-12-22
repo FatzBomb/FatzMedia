@@ -1,0 +1,408 @@
+using System.Collections.Concurrent;
+using System.IO.Compression;
+using FatzMedia.Video.Audio;
+using FatzMedia.Video.Controllers;
+using FatzMedia.Video.Core.Abstractions;
+using FatzMedia.Video.Core.Cdg;
+using FatzMedia.Video.Core.Configuration;
+using FatzMedia.Video.Core.Files;
+using FatzMedia.Video.Core.Threading;
+using FatzMedia.Video.Software;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FatzMedia.Video.Linux.Tests;
+
+/// <summary>
+/// Whole players (<see cref="PlayerCore"/>, the software renderer, FFmpeg) on the decks of a
+/// <see cref="FatzAudioMixerHost"/> on the null output: every kind of song, two at once, the controls, beat grids, and
+/// that a player without a deck stays off the mixer. Real time, so the bounds are generous.
+/// </summary>
+[Collection(FatzAudioNativeGroup.Name)]
+public sealed class FatzAudioMixerPlayerNativeTests : IDisposable
+{
+    readonly string _root = Directory.CreateTempSubdirectory("fbm-mixer-player-").FullName;
+    readonly List<TestPlayer> _players = [];
+    FatzAudioMixerHost? _host;
+
+    FatzAudioMixerHost Host => _host ??= new FatzAudioMixerHost(
+        new FatzAudioMixerOptions { Normalization = new NormalizationOptions { CacheDirectory = string.Empty } },
+        nullOutput: true);
+
+    public void Dispose()
+    {
+        foreach (var player in _players)
+            player.Dispose();
+        _host?.Dispose();
+        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+    }
+
+    [NativeDeckFact]
+    public void TwoPlayers_AVideoAndAZipKaraokeSong_PlayOnTheirDecksAtOnce()
+    {
+        var left = Create(0);
+        var right = Create(1);
+        Assert.True(left.Core.Load(FatzAudioTestMedia.WriteAvi(_root, "video.avi", 20)), left.Log);
+        Assert.True(right.Core.Load(WriteZip()), right.Log);
+        Assert.True(left.Core.Play());
+        Assert.True(right.Core.Play());
+
+        WaitForSound(left);
+        WaitForSound(right);
+        Assert.NotNull(Host.Mixer.Decks[0].Stream);
+        Assert.NotNull(Host.Mixer.Decks[1].Stream);
+        Advances(left);
+        Advances(right);
+        WaitFor(() => left.Sink.Frames > 5 && right.Sink.Frames > 2, $"Pictures: {left.Sink.Frames}, {right.Sink.Frames}.");
+
+        // One paused, the other plays on; one gone, the same.
+        Assert.True(left.Core.Pause());
+        Thread.Sleep(150);
+        var held = left.Core.Position;
+        Advances(right);
+        Assert.Equal(held.TotalSeconds, left.Core.Position.TotalSeconds, 1);
+        left.Core.Dispose();
+        Assert.False(Host.Decks[0].IsInUse);
+        Advances(right);
+    }
+
+    [NativeDeckFact]
+    public void OneDeck_PlaysEveryKindOfSong_OneAfterTheOther()
+    {
+        var player = Create(0, new MediaPlayerConfiguration(VideoDecodingMethod.Software) { MidiSoundfontPath = FatzAudioTestMedia.WriteSoundFont(_root) });
+        string[] songs =
+        [
+            FatzAudioTestMedia.WriteWav(_root, "song.wav", new FatzAudioTestMedia.Section(20)),
+            WriteZip(),
+            FatzAudioTestMedia.WriteAvi(_root, "video.avi", 20),
+            FatzAudioTestMedia.WriteKaraoke(_root),
+            WriteCdg(),
+        ];
+        for (var round = 0; round < 2; round++)
+        {
+            foreach (var song in songs)
+            {
+                Assert.True(player.Core.Load(song), $"{song}: {player.Log}");
+                var stream = Host.Mixer.Decks[0].Stream;
+                Assert.NotNull(stream);
+                Assert.True(player.Core.Play(), song);
+                WaitForSound(player);
+                Assert.Same(stream, Host.Mixer.Decks[0].Stream);
+                Assert.True(player.Core.Seek(1.0));
+                WaitFor(() => player.Core.Position.TotalSeconds > 1.1, $"{song} did not go on after a seek.");
+                Assert.True(player.Core.Stop());
+                Assert.True(player.Core.Play());
+                WaitFor(() => player.Core.Position.TotalSeconds is > 0.05 and < 1, $"{song} did not start again after Stop.");
+                if (round == 1)
+                    player.Core.Close(); // else swapped for the next one
+            }
+        }
+
+        Assert.Null(Host.Mixer.Decks[0].Stream);
+        Assert.True(Host.Decks[0].IsInUse);
+        Assert.True(player.Core.Reset(player.Configuration, []), player.Log); // the player's engine made anew on its deck
+        Assert.True(player.Core.Load(songs[0]), player.Log);
+        Assert.True(player.Core.Play());
+        WaitForSound(player);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    public void Controls_ReachTheDeck(string kind)
+    {
+        var player = Create(1);
+        var core = player.Core;
+        Assert.True(core.Load(Song(kind)), player.Log);
+        core.Normalize = false;
+        Assert.True(core.Play());
+        WaitForSound(player);
+        var deck = Host.Mixer.Decks[1];
+
+        core.Effects.Volume = 0.25;
+        WaitFor(() => Math.Abs(deck.Gain - 0.25f) < 0.001f, $"The fader is at {deck.Gain}.");
+        WaitFor(() => Levels(player).Peak is > 0.1f and < 0.15f, $"0.5 at a quarter is {Levels(player).Peak}.");
+
+        core.Karaoke = core.Karaoke with { Balance = -1 };
+        WaitFor(() => Levels(player) is { PeakRight: < 0.001f, PeakLeft: > 0.05f }, $"Not to the left: {Levels(player)}.");
+        core.Karaoke = core.Karaoke with { Balance = 0 };
+
+        core.Effects.Tempo = 150;
+        Thread.Sleep(600);
+        var start = core.Position.TotalSeconds;
+        var clock = Host.Mixer.Output.Time.TotalSeconds;
+        Thread.Sleep(1500);
+        Assert.InRange((core.Position.TotalSeconds - start) / (Host.Mixer.Output.Time.TotalSeconds - clock), 1.25, 1.75);
+        core.Effects.Tempo = 100;
+        Assert.Equal(0, core.AudioEngineProblem.Length);
+
+        // The volume and the balance hold across songs, as with an output of the player's own.
+        core.Karaoke = core.Karaoke with { Balance = 1 };
+        Assert.True(core.Load(Song(kind)));
+        Assert.Equal(0.25f, deck.Gain, 3);
+        Assert.True(core.Play());
+        WaitFor(() => Levels(player) is { PeakLeft: < 0.001f, PeakRight: > 0.05f }, $"Not to the right: {Levels(player)}.");
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    public async Task Fades_AreHeardOnTheDeck_WithItsFaderWhereItWas(string kind)
+    {
+        var player = Create(0);
+        Assert.True(player.Core.Load(Song(kind)), player.Log);
+        Assert.True(player.Core.Play());
+        WaitForSound(player);
+        Assert.True(await player.Core.FadeOutAsync(TimeSpan.FromMilliseconds(400)));
+        WaitFor(() => Levels(player).Peak < 0.001f, "The fade is not heard on the deck.");
+        Assert.Equal(1, Host.Mixer.Decks[0].Gain);
+    }
+
+    [NativeDeckTheory]
+    [InlineData("wav")]
+    [InlineData("avi")]
+    [InlineData("zip")]
+    public void BeatGrid_IsTheDecks_UntilTheNextSong(string kind)
+    {
+        var player = Create(0);
+        var grid = new AudioBeatGrid { Bpm = 120, FirstBeat = TimeSpan.FromSeconds(0.25) };
+        Assert.False(player.Core.SetBeatGrid(grid)); // no song
+        Assert.True(player.Core.Load(Song(kind)), player.Log);
+        Assert.Null(Host.Mixer.Decks[0].BeatInfo);
+        Assert.True(player.Core.SetBeatGrid(grid), player.Log);
+        Assert.False(player.Core.SetBeatGrid(new AudioBeatGrid { Bpm = -1 })); // refused: the grid stays
+        Assert.True(player.Core.Play());
+        WaitFor(() => player.Core.Position.TotalSeconds > 1, "The song does not play.");
+        var info = Host.Mixer.Decks[0].BeatInfo;
+        Assert.NotNull(info);
+        Assert.Equal(120, info.Value.Bpm, 1);
+
+        Assert.True(player.Core.SetBeatGrid(null));
+        Assert.Null(Host.Mixer.Decks[0].BeatInfo);
+        Assert.True(player.Core.SetBeatGrid(grid));
+        Assert.True(player.Core.Load(Song(kind)), player.Log);
+        Assert.Null(Host.Mixer.Decks[0].BeatInfo);
+    }
+
+    [NativeDeckFact]
+    public void APlayerWithoutADeck_StaysOffTheMixer()
+    {
+        var alone = new TestPlayer(new MediaPlayerConfiguration(VideoDecodingMethod.Software) { AudioEngineFactory = new FatzAudioEngineFactory(nullOutput: true) });
+        _players.Add(alone);
+        foreach (var song in new[] { Song("wav"), Song("avi") })
+        {
+            _ = Host; // open beside it
+            Assert.True(alone.Core.Load(song), alone.Log);
+            Assert.True(alone.Core.Play());
+            WaitForSound(alone);
+            Assert.All(Host.Decks, static deck => Assert.False(deck.IsInUse));
+            Assert.All(Host.Mixer.Decks, static deck => Assert.Null(deck.Stream));
+            Assert.Equal(0, Host.Mixer.Output.GetLevels().Peak[0]);
+        }
+    }
+
+    [NativeDeckFact]
+    public void ASecondPlayerOnADeck_StartsWithoutSound_AndSaysWhy()
+    {
+        var first = Create(0);
+        var second = Create(0);
+        Assert.Contains("in use", second.Core.AudioEngineProblem, StringComparison.Ordinal);
+        Assert.True(first.Core.Load(Song("wav")), first.Log);
+        second.Core.Dispose();
+        Assert.True(Host.Decks[0].IsInUse);
+        Assert.True(first.Core.Play());
+        WaitForSound(first);
+    }
+
+    [NativeDeckFact]
+    public void AVideoWhoseOutputWentAway_GoesOnAfterOneCall()
+    {
+        var player = Create(0);
+        Assert.True(player.Core.Load(Song("avi")), player.Log);
+        Assert.True(player.Core.Play());
+        WaitForSound(player);
+        Host.Mixer.Output.Stop();
+        Host.OnLost(AudioMixerOutput.Master);
+        Thread.Sleep(1000);
+        var held = player.Core.Position.TotalSeconds;
+        Assert.True(Host.TryReopenOutput(out var problem), problem);
+        WaitFor(() => player.Core.Position.TotalSeconds > held + 0.5, "The video did not go on.");
+        WaitForSound(player);
+        Advances(player);
+    }
+
+    [NativeDeckFact]
+    public void TheMixerDisposedFirst_LeavesPlayersThatStopAndDisposeCleanly()
+    {
+        var left = Create(0);
+        var right = Create(1);
+        Assert.True(left.Core.Load(Song("avi")), left.Log);
+        Assert.True(right.Core.Load(Song("wav")), right.Log);
+        Assert.True(left.Core.Play());
+        Assert.True(right.Core.Play());
+        WaitForSound(left);
+        WaitForSound(right);
+
+        Host.Dispose();
+        Assert.False(left.Core.Play());
+        Assert.False(right.Core.Play());
+        _ = left.Core.Stop();
+        left.Core.Effects.Volume = 0.5;
+        right.Core.Close();
+        left.Core.Dispose();
+        right.Core.Dispose();
+    }
+
+    TestPlayer Create(int deck, MediaPlayerConfiguration? configuration = null)
+    {
+        var player = new TestPlayer((configuration ?? new MediaPlayerConfiguration(VideoDecodingMethod.Software)) with { AudioEngineFactory = Host.Decks[deck] });
+        _players.Add(player);
+        return player;
+    }
+
+    string Song(string kind) => kind switch
+    {
+        "avi" => FatzAudioTestMedia.WriteAvi(_root, $"{Guid.NewGuid():N}.avi", 20),
+        "zip" => WriteZip(),
+        _ => FatzAudioTestMedia.WriteWav(_root, $"{Guid.NewGuid():N}.wav", new FatzAudioTestMedia.Section(20)),
+    };
+
+    string WriteZip()
+    {
+        var name = Guid.NewGuid().ToString("N");
+        var path = Path.Combine(_root, $"{name}.zip");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        _ = zip.CreateEntryFromFile(FatzAudioTestMedia.WriteWav(_root, $"{name}.wav", new FatzAudioTestMedia.Section(20)), "song.wav", CompressionLevel.Fastest);
+        using var graphics = zip.CreateEntry("song.cdg", CompressionLevel.Fastest).Open();
+        graphics.Write(Graphics(20));
+        return path;
+    }
+
+    string WriteCdg()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(_root, "cdg")).FullName;
+        _ = FatzAudioTestMedia.WriteWav(directory, "disc.wav", new FatzAudioTestMedia.Section(20));
+        var cdg = Path.Combine(directory, "disc.cdg");
+        File.WriteAllBytes(cdg, Graphics(20));
+        return cdg;
+    }
+
+    /// <summary>The whole screen takes the next of the 16 colours every 0.1 s.</summary>
+    static byte[] Graphics(int seconds)
+    {
+        var cdg = new byte[seconds * CdgConstants.PacketsPerSecond * 24];
+        for (var step = 0; step < seconds * 10; step++)
+        {
+            var pack = cdg.AsSpan(step * 30 * 24, 24);
+            pack[0] = 9;
+            pack[1] = 1;
+            pack[4] = (byte)(step % 16);
+        }
+
+        return cdg;
+    }
+
+    static AudioOutputLevels Levels(TestPlayer player)
+    {
+        _ = player.Core.TryGetAudioOutputLevels(out var levels);
+        return levels;
+    }
+
+    static void WaitForSound(TestPlayer player) => WaitFor(() => Levels(player).Peak > 0.05f, $"No sound. {player.Log}");
+
+    static void Advances(TestPlayer player)
+    {
+        var start = player.Core.Position.TotalSeconds;
+        WaitFor(() => player.Core.Position.TotalSeconds > start + 0.4, $"Stands still at {start:F2} s. {player.Log}");
+    }
+
+    static void WaitFor(Func<bool> condition, string message) => Assert.True(
+        SpinWait.SpinUntil(() =>
+        {
+            if (condition())
+                return true;
+            Thread.Sleep(5);
+            return false;
+        }, TimeSpan.FromSeconds(10)),
+        message);
+
+    sealed class TestPlayer : IDisposable
+    {
+        readonly ConcurrentQueue<string> _log = [];
+        readonly MediaPresentationFrameSinkHandle _handle;
+
+        public TestPlayer(MediaPlayerConfiguration configuration)
+        {
+            Assert.True(NativeDeckTheoryAttribute.CanRun, "The FatzAudio or FFmpeg libraries are not here.");
+            FatzAudioVideoAudioNativeTests.ActivateFfmpeg(FatzAudioVideoAudioNativeTests.FfmpegDirectory()!);
+            Configuration = configuration with { Normalization = new NormalizationOptions { CacheDirectory = string.Empty } };
+            Core = new PlayerCore(new PortablePlatformFactory(), Configuration, []);
+            Core.MediaError += (_, e) => _log.Enqueue($"error: {e.Message}");
+            Core.MediaDiagnostic += (_, e) =>
+            {
+                if (e.Level != MediaDiagnosticLevel.Info)
+                    _log.Enqueue($"{e.Level} {e.Category}: {e.Message}");
+            };
+            _handle = new MediaPresentationFrameSinkHandle(Sink);
+            Assert.True(Core.AttachPresentationSurface(new MediaPresentationSurfaceDescriptor(
+                MediaPresentationSurfaceDescriptor.PrimarySurfaceId,
+                MediaPresentationSurfaceRole.Primary,
+                _handle.CreateSurfaceDescriptor(),
+                640,
+                360)));
+        }
+
+        public MediaPlayerConfiguration Configuration { get; }
+
+        public PlayerCore Core { get; }
+
+        public NativeTestFrameSink Sink { get; } = new();
+
+        public string Log => string.Join(" | ", _log);
+
+        public void Dispose()
+        {
+            Core.Dispose();
+            _handle.Dispose();
+        }
+    }
+
+    /// <summary>The software renderer and no native loading of its own, so the players run on Windows too.</summary>
+    sealed class PortablePlatformFactory : IPlatformFactory
+    {
+        public string LastNativeLoadMessage => string.Empty;
+
+        public VideoDecodeCapabilities GetVideoDecodeCapabilities() => VideoDecodeCapabilities.Create([], []);
+
+        public IMediaPresentationCoordinator CreatePresentationCoordinator(IMediaEngine mediaEngine, MediaPlayerConfiguration configuration) =>
+            new SoftwarePresentationCoordinatorFactory().Create(mediaEngine, configuration);
+
+        public IServiceProvider CreateServiceProvider(MediaPlayerConfiguration configuration, IReadOnlyList<string> nativeLibraryPaths) =>
+            PlayerServiceProvider.Create(configuration, nativeLibraryPaths, new Services());
+
+        sealed class Services : IPlatformServices
+        {
+            public void EnsureNativeLibrariesLoaded(IReadOnlyList<string> nativeLibraryPaths) =>
+                FileTypes.Video.Add(".avi"); // as the platforms do; this group runs with nothing beside it
+
+            public void AddPlatformServices(IServiceCollection services, MediaPlayerConfiguration configuration)
+            {
+                _ = services.AddSingleton<IPrecisionWaiterFactory>(_ => new Threading.LinuxPrecisionWaiterFactory());
+                _ = services.AddSingleton<IVideoPipelinePlatformServices>(_ => new Video.LinuxVideoPipelinePlatformServices(LinuxPlatformOptions.Default));
+                _ = services.AddSingleton<IVideoHardwareAccelerationServices>(_ => SoftwareOnlyVideoHardwareAccelerationServices.Instance);
+            }
+        }
+    }
+}
+
+/// <summary><see cref="NativeDeckFactAttribute"/> for a test with cases.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class NativeDeckTheoryAttribute : TheoryAttribute
+{
+    public NativeDeckTheoryAttribute()
+    {
+        if (!NativeDeckFactAttribute.Required && !CanRun)
+            Skip = "The FatzAudio or FFmpeg libraries are not here.";
+    }
+
+    public static bool CanRun => FatzAudioNativeGroup.CanRun && FatzAudioVideoAudioNativeTests.FfmpegDirectory() is not null;
+}

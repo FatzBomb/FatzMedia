@@ -21,3 +21,91 @@ static FatzMedia.Video.AudioOutputLevels.operator !=(FatzMedia.Video.AudioOutput
 static FatzMedia.Video.AudioOutputLevels.operator ==(FatzMedia.Video.AudioOutputLevels left, FatzMedia.Video.AudioOutputLevels right) -> bool
 ~override FatzMedia.Video.AudioOutputLevels.Equals(object obj) -> bool
 ~override FatzMedia.Video.AudioOutputLevels.ToString() -> string
+FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.AudioMixerCueMode.Channels34 = 1 -> FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.AudioMixerCueMode.None = 0 -> FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.AudioMixerCueMode.SecondDevice = 3 -> FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.AudioMixerCueMode.SplitCable = 2 -> FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceChange.Lost = 0 -> FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceChange.Opened = 2 -> FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceChange.Returned = 1 -> FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceChange.Unavailable = 3 -> FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs.Change.get -> FatzMedia.Video.Audio.AudioMixerDeviceChange
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs.DeviceId.get -> string?
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs.DeviceName.get -> string?
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs.Message.get -> string!
+FatzMedia.Video.Audio.AudioMixerDeviceEventArgs.Output.get -> FatzMedia.Video.Audio.AudioMixerOutput
+FatzMedia.Video.Audio.AudioMixerLatencyMode
+FatzMedia.Video.Audio.AudioMixerLatencyMode.Exclusive = 2 -> FatzMedia.Video.Audio.AudioMixerLatencyMode
+FatzMedia.Video.Audio.AudioMixerLatencyMode.Low = 1 -> FatzMedia.Video.Audio.AudioMixerLatencyMode
+FatzMedia.Video.Audio.AudioMixerLatencyMode.Normal = 0 -> FatzMedia.Video.Audio.AudioMixerLatencyMode
+FatzMedia.Video.Audio.AudioMixerOutput
+FatzMedia.Video.Audio.AudioMixerOutput.Cue = 1 -> FatzMedia.Video.Audio.AudioMixerOutput
+FatzMedia.Video.Audio.AudioMixerOutput.Master = 0 -> FatzMedia.Video.Audio.AudioMixerOutput
+FatzMedia.Video.Audio.FatzAudioMixerDeck
+FatzMedia.Video.Audio.FatzAudioMixerDeck.Create(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Core.Abstractions.IAudioEngine!
+FatzMedia.Video.Audio.FatzAudioMixerDeck.Index.get -> int
+FatzMedia.Video.Audio.FatzAudioMixerDeck.IsInUse.get -> bool
+FatzMedia.Video.Audio.FatzAudioMixerDeck.Name.get -> string!
+FatzMedia.Video.Audio.FatzAudioMixerHost
+FatzMedia.Video.Audio.FatzAudioMixerHost.CueDeviceId.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerHost.CueProblem.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerHost.Decks.get -> System.Collections.Generic.IReadOnlyList<FatzMedia.Video.Audio.FatzAudioMixerDeck!>!
+FatzMedia.Video.Audio.FatzAudioMixerHost.DeviceChanged -> System.EventHandler<FatzMedia.Video.Audio.AudioMixerDeviceEventArgs!>?
+FatzMedia.Video.Audio.FatzAudioMixerHost.Dispose() -> void
+FatzMedia.Video.Audio.FatzAudioMixerHost.FatzAudioMixerHost(FatzMedia.Video.Audio.FatzAudioMixerOptions? options = null) -> void
+FatzMedia.Video.Audio.FatzAudioMixerHost.IsCueAvailable.get -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.IsOutputAvailable.get -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.MasterVolume.get -> double
+FatzMedia.Video.Audio.FatzAudioMixerHost.MasterVolume.set -> void
+FatzMedia.Video.Audio.FatzAudioMixerHost.OutputDeviceId.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerHost.OutputProblem.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerHost.TryReopenCue(out string? problem) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.TryReopenOutput(out string? problem) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.TrySetCueDevice(string? deviceId, out string? problem) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerHost.TrySetOutputDevice(string? deviceId, out string? problem) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerOptions
+FatzMedia.Video.Audio.FatzAudioMixerOptions.CueDeviceId.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerOptions.CueDeviceId.init -> void
+FatzMedia.Video.Audio.FatzAudioMixerOptions.CueMode.get -> FatzMedia.Video.Audio.AudioMixerCueMode
+FatzMedia.Video.Audio.FatzAudioMixerOptions.CueMode.init -> void
+FatzMedia.Video.Audio.FatzAudioMixerOptions.FatzAudioMixerOptions() -> void
+FatzMedia.Video.Audio.FatzAudioMixerOptions.LatencyMode.get -> FatzMedia.Video.Audio.AudioMixerLatencyMode
+FatzMedia.Video.Audio.FatzAudioMixerOptions.LatencyMode.init -> void
+FatzMedia.Video.Audio.FatzAudioMixerOptions.Normalization.get -> FatzMedia.Video.NormalizationOptions
+FatzMedia.Video.Audio.FatzAudioMixerOptions.Normalization.init -> void
+FatzMedia.Video.Audio.FatzAudioMixerOptions.OutputDeviceId.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerOptions.OutputDeviceId.init -> void
+FatzMedia.Video.AudioBeatGrid
+FatzMedia.Video.AudioBeatGrid.AudioBeatGrid() -> void
+FatzMedia.Video.AudioBeatGrid.BarOffset.get -> int
+FatzMedia.Video.AudioBeatGrid.BarOffset.init -> void
+FatzMedia.Video.AudioBeatGrid.BeatsPerBar.get -> int
+FatzMedia.Video.AudioBeatGrid.BeatsPerBar.init -> void
+FatzMedia.Video.AudioBeatGrid.Bpm.get -> double
+FatzMedia.Video.AudioBeatGrid.Bpm.init -> void
+FatzMedia.Video.AudioBeatGrid.Confidence.get -> double
+FatzMedia.Video.AudioBeatGrid.Confidence.init -> void
+FatzMedia.Video.AudioBeatGrid.FirstBeat.get -> System.TimeSpan
+FatzMedia.Video.AudioBeatGrid.FirstBeat.init -> void
+FatzMedia.Video.AudioBeatGrid.TempoChanges.get -> System.Collections.Generic.IReadOnlyList<FatzMedia.Video.AudioTempoChange>!
+FatzMedia.Video.AudioBeatGrid.TempoChanges.init -> void
+FatzMedia.Video.AudioTempoChange
+FatzMedia.Video.AudioTempoChange.AudioTempoChange() -> void
+FatzMedia.Video.AudioTempoChange.AudioTempoChange(System.TimeSpan Start, double Bpm, double Beat) -> void
+FatzMedia.Video.AudioTempoChange.Beat.get -> double
+FatzMedia.Video.AudioTempoChange.Beat.init -> void
+FatzMedia.Video.AudioTempoChange.Bpm.get -> double
+FatzMedia.Video.AudioTempoChange.Bpm.init -> void
+FatzMedia.Video.AudioTempoChange.Deconstruct(out System.TimeSpan Start, out double Bpm, out double Beat) -> void
+FatzMedia.Video.AudioTempoChange.Equals(FatzMedia.Video.AudioTempoChange other) -> bool
+FatzMedia.Video.AudioTempoChange.Start.get -> System.TimeSpan
+FatzMedia.Video.AudioTempoChange.Start.init -> void
+FatzMedia.Video.PlayerCore.SetBeatGrid(FatzMedia.Video.AudioBeatGrid? grid) -> bool
+override FatzMedia.Video.AudioTempoChange.GetHashCode() -> int
+static FatzMedia.Video.AudioTempoChange.operator !=(FatzMedia.Video.AudioTempoChange left, FatzMedia.Video.AudioTempoChange right) -> bool
+static FatzMedia.Video.AudioTempoChange.operator ==(FatzMedia.Video.AudioTempoChange left, FatzMedia.Video.AudioTempoChange right) -> bool
+~override FatzMedia.Video.AudioTempoChange.Equals(object obj) -> bool
+~override FatzMedia.Video.AudioTempoChange.ToString() -> string

@@ -1021,6 +1021,9 @@ reference from Core) behind `IAudioEngine` and Core's internal seams. The code l
   `IPushAudioOutputSource` the outputs that video audio, soundtracks and network audio through FFmpeg
   play on (`VideoAudioEngine` keeps the FFmpeg side; `FatzAudioPushAudioOutput` is the FatzAudio side).
   An engine without them leaves video silent; without any engine CD+G is not shown (`UnavailableCdgEngine` raises one Warning).
+- **Shared mixer:** `FatzAudioMixerHost` owns one FatzAudio engine and a two-deck `DjMixer`; each `FatzAudioMixerDeck` is an
+  `IAudioEngineFactory`. A `FatzAudioEngine` made by one holds a `MixerDeckLease` instead of its own engine, output and bus:
+  its file streams and push outputs go on that deck. Details: `docs/site/articles/audio/mixer-host.md`.
 - **Seams:** `IAudioFadeGainTarget` (fades), `IAudioFilterHost` (equalizer), `IAudioAnalysisOpenControl`
   and `IAudioTrimWindowProvider` (trim), `IAudioLoopControl`, `IAudioVolumeSlide`, the normalization
   members of `IAudioEngine`, `IAudioDeviceChangeSource` (device events), `ICdgEngineSource`, `IPushAudioOutputSource`.

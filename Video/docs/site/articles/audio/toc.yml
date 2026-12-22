@@ -10,5 +10,7 @@
   href: audio-engine.md
 - name: Audio output devices
   href: output-devices.md
+- name: Players on a shared mixer
+  href: mixer-host.md
 - name: Sync offsets
   href: sync-offsets.md
