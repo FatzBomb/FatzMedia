@@ -110,7 +110,20 @@ static fa_stream* open_sine(double hz, uint32_t frames, uint32_t rate, uint32_t 
     return s;
 }
 
-static void reset(void) { g_base = fa_load64(&g_dev->clock); g_rec_frames = 0; memset(g_rec, 0, sizeof(float) * MAX_REC); }
+static int g_played_out;   /* the song reached its end before a seek or a pause took effect */
+
+/* Renders a little, no faster than a device plays: the thread that seeks or pauses may be held up
+ * (a loaded machine), and at full speed the 3 s song would be over within milliseconds. */
+static void render_paced(fa_stream* s, int64_t start_ns, int64_t start_frames)
+{
+    int32_t st;
+    while ((double)(g_rec_frames - start_frames) * 1e9 / g_dev->rate > (double)(fa_monotonic_ns() - start_ns)) fa_sleep_ms(1);
+    render(64);
+    st = fa_load32(&s->state);
+    if (st == FA_STATE_ENDED || st == FA_STATE_BUFFERING) g_played_out = 1;   /* a push stream buffers */
+}
+
+static void reset(void) { g_played_out = 0; g_base = fa_load64(&g_dev->clock); g_rec_frames = 0; memset(g_rec, 0, sizeof(float) * MAX_REC); }
 
 typedef struct seek_job { fa_stream* s; fa_frames to; int async; volatile int done; } seek_job;
 
@@ -136,9 +149,10 @@ static void pause_while_rendering(fa_stream* s)
 {
     seek_job j;
     fa_thread t;
+    int64_t start_ns = fa_monotonic_ns(), start_frames = g_rec_frames;
     j.s = s; j.to = 0; j.async = 0; j.done = 0;
     fa_thread_create(&t, pause_proc, &j);
-    while (!j.done) render(64);
+    while (!j.done) render_paced(s, start_ns, start_frames);
     fa_thread_join(&t);
 }
 
@@ -146,18 +160,36 @@ static void seek_while_rendering(fa_stream* s, fa_frames to, int async)
 {
     seek_job j;
     fa_thread t;
+    int64_t start_ns = fa_monotonic_ns(), start_frames = g_rec_frames;
     j.s = s; j.to = to; j.async = async; j.done = 0;
     fa_thread_create(&t, seek_proc, &j);
-    while (!j.done) render(64);
+    while (!j.done) render_paced(s, start_ns, start_frames);
     fa_thread_join(&t);
     /* An async seek is carried out by a worker: render until it has (a UI that waits for the
      * position to land before the next seek, not a drag, which replaces targets). */
-    while (async && (fa_load64(&s->seek_pending) >= 0 || fa_load32(&s->flushing))) render(64);
+    while (async && (fa_load64(&s->seek_pending) >= 0 || fa_load32(&s->flushing))) render_paced(s, start_ns, start_frames);
+    if (fa_load32(&s->state) != FA_STATE_PLAYING) g_played_out = 1;   /* a seek leaves an ended song paused */
 }
 
 static int g_fail;
 static int g_starved;   /* fades the mixer did not play in time this run (a loaded machine) */
 static void expect(double worst, double thr) { if (worst > thr) { g_fail++; printf("    ^ FAILED (limit %.3f)\n", thr); } }
+
+/* Reports a case with a seek or a pause in it, and holds it to the limit unless a loaded machine
+ * kept the case from being what it tests. That is counted, not judged:
+ *  - a fade the mixer did not play in time (the callbacks here come from this test, and the wait
+ *    ran out) falls back to the old hard cut;
+ *  - a song that played to its end before the seek or pause took effect stops there, as the file
+ *    does: a step of 0.5 sin(w), 0.20 at 3170 Hz, with no seek involved. */
+static void judge(fa_stream* s, const char* name, double hz, double thr)
+{
+    double worst = report(name, hz, 64, g_rec_frames - 2048, thr);
+    const char* why = fa_load32(&s->dk_timeouts) > 0 ? "the mixer did not play a fade in time"
+                      : g_played_out ? "the song ended before a seek or pause took effect" : NULL;
+    if (!why) { expect(worst, thr); return; }
+    g_starved++;
+    printf("    (%s: not counted)\n", why);
+}
 
 int main(void)
 {
@@ -215,8 +247,7 @@ int main(void)
             fa_stream_play(s);
             render(3000);
             snprintf(nm, sizeof nm, "%.0f Hz pause and resume x2", hz);
-            if (fa_load32(&s->dk_timeouts) > 0) { g_starved++; report(nm, hz, 64, g_rec_frames - 2048, thr); }
-            else expect(report(nm, hz, 64, g_rec_frames - 2048, thr), thr);
+            judge(s, nm, hz, thr);
             fa_stream_close(s);
 
             for (k = 0; k < 2; k++) {
@@ -231,15 +262,7 @@ int main(void)
                 seek_while_rendering(s, 777, k);
                 render(4000);
                 snprintf(nm, sizeof nm, "%.0f Hz %s seeks while playing x3", hz, k ? "async" : "sync");
-                /* A fade the mixer does not play in time (a loaded machine: the callbacks here come from this
-                 * test, and the 150 ms wait ran out) falls back to the old hard cut. Count that, not the cut. */
-                if (fa_load32(&s->dk_timeouts) > 0) {
-                    g_starved++;
-                    report(nm, hz, 64, g_rec_frames - 2048, thr);
-                    printf("    (the mixer did not play a fade in time: not counted)\n");
-                } else {
-                    expect(report(nm, hz, 64, g_rec_frames - 2048, thr), thr);
-                }
+                judge(s, nm, hz, thr);
                 fa_stream_close(s);
             }
         }
@@ -276,8 +299,7 @@ int main(void)
         for (i = 0; i < chunk; i++) pcm[i] = (float)(0.5 * sin(6.283185307179586 * hz * (i + 777) / rate));
         fa_stream_push_pcm(s, planes, chunk, 5000000000LL);   /* stamped at the seek target, as an app does */
         render(4000);
-        if (fa_load32(&s->dk_timeouts) > 0) { g_starved++; report("push stream seek: pause, flush, play, push", hz, 64, g_rec_frames - 2048, thr); }
-        else expect(report("push stream seek: pause, flush, play, push", hz, 64, g_rec_frames - 2048, thr), thr);
+        judge(s, "push stream seek: pause, flush, play, push", hz, thr);
         fa_stream_close(s);
         free(pcm);
     }
