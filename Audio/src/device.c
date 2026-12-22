@@ -503,14 +503,15 @@ fa_result fa_device_reopen_mode(fa_device* d, fa_latency_mode mode, void (*betwe
         d->device_ok = 1;
         store_latency(d);
         if (d->volume != 1.0f) ma_device_set_master_volume(&d->device, d->volume);
+        /* Open again: a loss before the switch is over. Cleared before the start, so one
+         * reported from here on is kept. */
+        fa_store32(&d->lost, 0);
+        fa_store32(&d->gone, 0);
     }
     fa_store32(&d->reopening, 0);
     if (!ok || (fa_load32(&d->want_started) && ma_device_start(&d->device) != MA_SUCCESS)) {
         /* Gone meanwhile: the event thread reopens it on the default, as after a loss. */
         flag_lost_locked(d);
-    } else {
-        fa_store32(&d->lost, 0);   /* open again: a loss before the switch is over */
-        fa_store32(&d->gone, 0);
     }
     fa_mutex_unlock(&d->life_lock);
     return r;
@@ -576,14 +577,15 @@ fa_result fa_device_move_to(fa_device* device, const ma_device_id* to, int has_i
         device->device_ok = 1;
         store_latency(device);
         if (device->volume != 1.0f) ma_device_set_master_volume(&device->device, device->volume);
+        /* Open again: a loss before the move is over (a FA_DEVICE_NO_FALLBACK one stays
+         * stopped). Cleared before the start, so one reported from here on is kept. */
+        fa_store32(&device->lost, 0);
+        fa_store32(&device->gone, 0);
     }
     fa_store32(&device->reopening, 0);
     if (!ok || (fa_load32(&device->want_started) && ma_device_start(&device->device) != MA_SUCCESS)) {
         /* Neither opens now: the event thread reopens it on the default, as after a loss. */
         flag_lost_locked(device);
-    } else {
-        fa_store32(&device->lost, 0);   /* open again: a loss before the move is over */
-        fa_store32(&device->gone, 0);   /* FA_DEVICE_NO_FALLBACK: open again, still stopped */
     }
     fa_mutex_unlock(&device->life_lock);
     return r;

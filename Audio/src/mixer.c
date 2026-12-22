@@ -664,6 +664,7 @@ FA_API fa_result FA_CALL fa_mixer_get_output_channels(fa_mixer* mixer, uint32_t*
 static fa_result move_locked(struct fa_mixer* m, const ma_device_id* id, int has_id)
 {
     if (m->closing) return FA_ERROR_INVALID_ARG;
+    if (fa_load32(&m->checking)) return FA_ERROR_BUSY;   /* not under a latency check */
     if (fa_mixer_pinned(m) &&
         (!has_id || (m->cue_dev && memcmp(id, &m->cue_dev->id, sizeof(*id)) == 0)))
         return FA_ERROR_INVALID_ARG;
@@ -689,7 +690,7 @@ FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device
     r = fa_device_parse_id(mixer->engine, FA_DEVICE_PLAYBACK, device_id, &id, &has_id);
     if (r != FA_OK) return r;
     fa_mutex_lock(&mixer->lock);
-    r = fa_load32(&mixer->checking) ? FA_ERROR_BUSY : move_locked(mixer, &id, has_id);
+    r = move_locked(mixer, &id, has_id);
     if (r == FA_OK) r = fa_device_start(mixer->device);   /* after a loss it was opened stopped */
     fa_mutex_unlock(&mixer->lock);
     return r;

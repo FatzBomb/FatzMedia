@@ -2133,7 +2133,9 @@ FA_API fa_result FA_CALL fa_mixer_get_latency_mode(fa_mixer* mixer, fa_latency_m
  * FA_ERROR_INVALID_ARG for a malformed id and, on a FA_MIXER_NO_FALLBACK mixer, for NULL, ""
  * or the headphones' device; FA_ERROR_NOT_FOUND for an unknown one: nothing changes.
  * FA_ERROR_DEVICE when it can't be opened: the output stays on the device it had, or stays
- * silent when that is gone (call it again). FA_ERROR_BUSY while fa_mixer_measure_latency runs. */
+ * silent when that is gone (call it again); also when it opens but won't start, and is then
+ * on the new device, silent. FA_ERROR_BUSY while fa_mixer_measure_latency runs.
+ * fa_device_move on the mixer's device has the same checks. */
 FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device_id);
 /* FA_CUE_DEVICE: opens other headphones (fa_device_info.id, NULL = the default output), or
  * the same again after FA_EVENT_CUE_LOST; the cue is silent meanwhile and is lined up

@@ -1792,6 +1792,7 @@ static void test_set_device(void)
     CHECK_EQ(started, 1);
     fa_store32(&m->checking, 1);
     CHECK_EQ(fa_mixer_set_device(m, "01"), FA_ERROR_BUSY);   /* not under a latency check */
+    CHECK_EQ(fa_device_move(dev, "01"), FA_ERROR_BUSY);
     fa_store32(&m->checking, 0);
     fa_mixer_destroy(m);
 }

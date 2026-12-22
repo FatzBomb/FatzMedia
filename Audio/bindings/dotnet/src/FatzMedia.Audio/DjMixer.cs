@@ -330,7 +330,8 @@ public sealed partial class DjMixer : IDisposable
     /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> with <see cref="DjMixerOptions.NoFallback"/>
     /// for the default or the headphones' device, <see cref="ErrorCode.NotFound"/> for an unknown one (nothing changes);
     /// <see cref="ErrorCode.Device"/> when it can't be opened (the output stays where it was, or silent when that is
-    /// gone); <see cref="ErrorCode.Busy"/> while a latency check runs.</exception>
+    /// gone), or when it opens but won't start (it is then on the new device, silent; call again);
+    /// <see cref="ErrorCode.Busy"/> while a latency check runs.</exception>
     /// <example>
     /// <code>
     /// mixer.OutputLost += (_, _) => ShowOutputLost();        // the room is silent, not in the headphones
