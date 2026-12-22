@@ -1647,7 +1647,9 @@ FA_API fa_result FA_CALL fa_stream_get_mute(fa_stream* stream, int32_t* out_mute
  * - It includes the device latency (the device buffer and the limiter), so it is
  *   the time actually heard, not the time decoded or mixed.
  * - It moves smoothly between audio callbacks (interpolated from the device's
- *   sample clock), so it can be read every video frame.
+ *   sample clock), so it can be read every video frame. When a callback comes late
+ *   (a busy machine) it corrects itself and can step back a little, by at most about
+ *   the device latency (fa_device_get_latency) times the tempo: that is not a seek.
  * - It stops when the stream pauses, stalls or ends (once the last audio has left
  *   the speaker), jumps to the target on a seek, and continues when playback does.
  * - File streams: the position in the file as time (0 = the start). Push and

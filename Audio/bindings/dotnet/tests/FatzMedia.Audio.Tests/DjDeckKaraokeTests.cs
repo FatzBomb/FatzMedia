@@ -12,6 +12,10 @@ public sealed class DjDeckKaraokeTests : IDisposable
     const int PacksPerStep = 30;   // the picture changes colour every 0.1 s (300 packs a second)
     const double StepSeconds = PacksPerStep / 300.0;
 
+    // The clock runs on between device callbacks; one that comes late (a busy machine) makes it correct itself, back by at
+    // most the device latency (32 ms here, a few device periods) times the tempo. More is a fault.
+    const double MaxStepBackSeconds = 0.05;
+
     readonly AudioEngine _engine = AudioEngine.Create(new AudioEngineOptions { NullOutput = true, NoCache = true });
     readonly DjMixer _mixer;
 
@@ -58,7 +62,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
 
         song.Play();
         await TestAudio.WaitFor(() => song.Clock > held);
-        Assert.InRange((song.Clock - held).TotalSeconds, 0, 2);   // from there, not from elsewhere
+        Assert.InRange((song.Clock - held).TotalSeconds, -MaxStepBackSeconds, 2);   // from there, not from elsewhere
         Follow(song, graphics, firstColor: 0, rate: 1);
     }
 
@@ -98,7 +102,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
         {
             var before = song.Clock;
             song.Tempo = tempo;
-            Assert.InRange((song.Clock - before).TotalSeconds, 0, 1);     // no jump
+            Assert.InRange((song.Clock - before).TotalSeconds, -MaxStepBackSeconds, 1);   // no jump
             await Task.Delay(400);                                        // what was already decoded at the old tempo
             Follow(song, graphics, firstColor: 0, rate: tempo);
         }
@@ -215,12 +219,18 @@ public sealed class DjDeckKaraokeTests : IDisposable
 
     static int Color(CdgSurface graphics) => graphics.Update().BackgroundIndex;
 
-    /// <summary>The picture is the one of a moment between the clock read before it and the one after (a pack either way).</summary>
+    /// <summary>
+    /// The picture is the one of a moment between the clock read before it and the one after (a pack either way). The clock
+    /// may have stepped back in between, from as far as it could have run in that time (at 1.25, the fastest here).
+    /// </summary>
     static void AssertPicture(AudioStream song, CdgSurface graphics, int firstColor)
     {
-        var from = song.Clock.TotalSeconds;
+        var watch = Stopwatch.StartNew();
+        var before = song.Clock.TotalSeconds;
         var color = Color(graphics);
-        var to = song.Clock.TotalSeconds;
+        var after = song.Clock.TotalSeconds;
+        var from = Math.Min(before, after);
+        var to = after < before ? before + (watch.Elapsed.TotalSeconds * 1.25) : after;
         if (color < 0 && from < 0.01) return;   // nothing drawn before the first pack
         for (var step = (int)Math.Floor((from - 0.004) / StepSeconds); step <= (int)Math.Floor((to + 0.004) / StepSeconds); step++)
             if (color == (firstColor + Math.Max(0, step)) % 16) return;
@@ -241,7 +251,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
     }
 
     /// <summary>
-    /// The clock runs at <paramref name="rate"/> of the mixer's own for 0.8 s, never goes back, and every picture is that of
+    /// The clock runs at <paramref name="rate"/> of the mixer's own for 0.8 s, never jumps back, and every picture is that of
     /// the clock. A busy machine that holds the sound up gets more tries at the rate, for up to 10 s.
     /// </summary>
     void Follow(AudioStream song, CdgSurface graphics, int firstColor, double rate)
@@ -255,7 +265,7 @@ public sealed class DjDeckKaraokeTests : IDisposable
             {
                 AssertPicture(song, graphics, firstColor);
                 var clock = song.Clock;
-                Assert.True(clock >= previous, $"The clock went back: {previous} -> {clock}");
+                Assert.True((previous - clock).TotalSeconds <= MaxStepBackSeconds, $"The clock went back: {previous} -> {clock}");
                 previous = clock;
                 Thread.Sleep(5);
             }

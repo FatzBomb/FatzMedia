@@ -26,6 +26,10 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
     // A frame is shown up to its own length (40 ms) after its time; the rest is a loaded machine.
     const double PictureTolerance = 0.12;
 
+    // The clock runs on between device callbacks; one that comes late (a busy machine) makes it correct itself, back by at
+    // most the device latency (32 ms here, a few device periods) times the tempo. More is a fault.
+    const double MaxStepBack = 0.05;
+
     readonly string _root = Directory.CreateTempSubdirectory("fbm-fatzaudio-deck-").FullName;
     readonly ConcurrentQueue<(double Pts, double Clock, int Grey)> _shown = [];
     int _stalls;
@@ -74,7 +78,7 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
 
         Assert.True(video.Play());
         WaitFor(() => video.Position > held, "The video did not resume.");
-        Assert.InRange(video.Position - held, 0, 2); // from there, not from elsewhere
+        Assert.InRange(video.Position - held, -MaxStepBack, 2); // from there, not from elsewhere
         FollowOnceRunning(rate: 1);
     }
 
@@ -253,13 +257,17 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
             _mixer!.Decks[0].Load(player.CurrentStream);
         }
 
-        // The picture of a moment between the position read before it and the one after (a pack either way).
+        // The picture of a moment between the position read before it and the one after (a pack either way). It may have
+        // stepped back in between, from as far as it could have run in that time (at 1.25, the fastest here).
         void AssertSongPicture(int firstColor)
         {
-            var from = player.Position;
+            var watch = Stopwatch.StartNew();
+            var before = player.Position;
             graphics.RenderAtSeconds(player.Position);
             Assert.True(graphics.TryCreateCdgSnapshot(consumeDirtyRegions: true, out var picture));
-            var to = player.Position;
+            var after = player.Position;
+            var from = Math.Min(before, after);
+            var to = after < before ? before + (watch.Elapsed.TotalSeconds * 1.25) : after;
             if (picture.BackgroundColorIndex < 0 && from < 0.01)
                 return; // nothing drawn before the first pack
             for (var step = (int)Math.Floor((from - 0.004) * 10); step <= (int)Math.Floor((to + 0.004) * 10); step++)
@@ -404,8 +412,8 @@ public sealed class FatzAudioDeckNativeTests : IDisposable
         var previous = start;
         while (watch.Elapsed < TimeSpan.FromSeconds(1))
         {
-            var position = video.Position; // the clock may correct itself a little after a late callback on a loaded machine
-            Assert.True(position >= previous - 0.03, $"The position went back: {previous:F4} -> {position:F4}");
+            var position = video.Position;
+            Assert.True(position >= previous - MaxStepBack, $"The position went back: {previous:F4} -> {position:F4}");
             previous = position;
             Thread.Sleep(5);
         }
