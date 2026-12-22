@@ -237,6 +237,9 @@ typedef struct fa_engine_stats {
     uint32_t attached_streams; /* streams attached to an output */
     uint32_t underruns;      /* dropouts of all streams since the engine was created
                                 (fa_stream_stats.underruns added up, closed streams too) */
+    float worker_late_peak;  /* milliseconds: the longest a decode worker woke after the time
+                                it had set itself, over the same time as worker_load. Dropouts
+                                with a high value here: the CPU was busy with other threads */
 } fa_engine_stats;
 
 FA_API fa_result FA_CALL fa_engine_get_stats(fa_engine* engine, fa_engine_stats* out_stats);

@@ -57,7 +57,7 @@ public sealed partial class AudioEngine : IDisposable
         AudioException.ThrowIfFailed(NativeMethods.fa_engine_get_stats(Handle, &st));
         return new EngineStats(st.AudioLoad, st.AudioLoadPeak, st.WorkerLoad, (int)st.Workers, (int)st.Devices,
             (int)st.AttachedStreams)
-        { Underruns = st.Underruns };
+        { Underruns = st.Underruns, WorkerLatePeak = TimeSpan.FromMilliseconds(st.WorkerLatePeak) };
     }
 
     /// <summary>Creates an engine.</summary>

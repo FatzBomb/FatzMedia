@@ -267,7 +267,11 @@ static void worker_main(void* arg)
                 e->work_poller = 1;
                 e->work_poll_until = until;
                 fa_cond_wait_ms(&e->work_cond, &e->list_lock, ms);
-                if (e->work_poll_turn == turn) e->work_poller = 0;
+                if (e->work_poll_turn == turn) {
+                    int64_t late = fa_monotonic_ns() - until;
+                    if (late > e->worker_late_ns) e->worker_late_ns = late;
+                    e->work_poller = 0;
+                }
             } else {
                 fa_cond_wait_ms(&e->work_cond, &e->list_lock, UINT32_MAX);   /* until woken */
             }
@@ -307,10 +311,13 @@ FA_API fa_result FA_CALL fa_engine_get_stats(fa_engine* engine, fa_engine_stats*
     busy = fa_load64(&engine->worker_busy_ns);
     if (now - engine->stats_at >= 100000000) {
         engine->stats_worker_load = (float)(100.0 * (double)(busy - engine->stats_busy_ns) / (double)(now - engine->stats_at));
+        engine->stats_worker_late = (float)((double)engine->worker_late_ns / 1e6);
+        engine->worker_late_ns = 0;
         engine->stats_at = now;
         engine->stats_busy_ns = busy;
     }
     st.worker_load = engine->stats_worker_load;
+    st.worker_late_peak = engine->stats_worker_late;
     fa_mutex_unlock(&engine->list_lock);
     fa_copy_sized(out_stats, &st, sizeof(st));
     return FA_OK;

@@ -1230,6 +1230,8 @@ struct fa_engine {
     fa_atomic32 underruns;       /* every stream's dropouts, ever (fa_engine_get_stats) */
     int64_t stats_at, stats_busy_ns; /* list_lock: the previous fa_engine_get_stats */
     float stats_worker_load;     /* list_lock: what it reported */
+    int64_t worker_late_ns;      /* list_lock: the poller's latest wake-up since stats_at (worker_main) */
+    float stats_worker_late;     /* list_lock: what it reported, ms */
 
     /* Normalization and limiter settings, read by the audio thread. */
     fa_atomic32 norm_mode;       /* fa_normalize_mode */
