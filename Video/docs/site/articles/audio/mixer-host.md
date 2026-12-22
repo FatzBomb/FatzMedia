@@ -48,7 +48,8 @@ normalization off. The loudness target, the ceiling and the cache folder are the
 The player's fades run in the mixer too, exact to the sample and free of the application's timers. They belong to the song,
 so a fade waits while the song is paused or its output is lost, and goes on with it; stopping or loading a song ends it.
 A fade in can be asked for before `Play`: the song is silent until then, and the fade begins with it. Its task is not over
-before that, so don't await it first:
+before that, so don't await it first. Cancelled before `Play`, the song stays silent, as any cancelled fade stays where it
+is, until a stop, a load or another fade:
 
 ```csharp
 Task<bool> fadeIn = right.FadeInAsync(TimeSpan.FromSeconds(3));
@@ -86,6 +87,8 @@ mixer.Decks[1].TrySetRoute(AudioMixerDeckRoute.Room, out _);
 ```
 
 - Choose `CueOnly` before `Play`. On a song that plays, the room hears it for another 5 ms.
+- `Room` puts the fader at the player's volume. If `FadeVolumeAsync` had moved it, it goes where that left it (also 0) until
+  the volume is set or a song is loaded.
 - The headphones hear a deck before its fader: with the song's fades, tempo and key, at `CueVolume`, without the player's
   volume. Their meter is `TryGetCueLevels`; the deck's own reads silence in `CueOnly`.
 - The headphones only ever hear decks that were sent there, never the room's mix.

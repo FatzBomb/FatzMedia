@@ -1206,6 +1206,19 @@ static void test_closed_before_play(void)
     }
     CHECK(room);
     CHECK(step < 0.25 * 2.0 * 3.1416 * 1000.0 / g_rate * 1.1);   /* about the sine's own steepest */
+
+    /* The same for the crossfader side: moved to the closed side while silent, then started. */
+    CHECK_EQ(fa_stream_pause(s), FA_OK);
+    CHECK_EQ(fa_mixer_set_param(r.m, FA_MIX_CROSSFADER, 1.0f), FA_OK);
+    for (done = 0; done < 8192; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_XFADER_SIDE, 1.0f), FA_OK);
+    CHECK_EQ(fa_stream_play(s), FA_OK);
+    leaked = 0;
+    for (done = 0; done < 8192; done += 1024) {
+        rig_render(&r, buf, 1024);
+        for (i = 0; i < 1024; i++) leaked |= fabsf(buf[i * 4]) > 1e-6f || fabsf(buf[i * 4 + 1]) > 1e-6f;
+    }
+    CHECK(!leaked);
     fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
     fa_stream_close(s);
     fa_mixer_destroy(r.m);

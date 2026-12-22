@@ -45,6 +45,7 @@ public sealed class SimulatedAudioDevicesTests
         _devices.Connect(device);
         Assert.True(SpinWait.SpinUntil(() => events.Any(static e => e.Change == AudioMixerDeviceChange.Returned), TimeSpan.FromSeconds(30)));
         Assert.True(output == AudioMixerOutput.Master ? host.TryReopenOutput(out var problem) : host.TryReopenCue(out problem), problem);
+        Assert.True(SpinWait.SpinUntil(() => events.Count >= 3, TimeSpan.FromSeconds(30)));   // told on a background thread
         Assert.All(events, e => Assert.Equal(output, e.Output));
         Assert.Equal([AudioMixerDeviceChange.Lost, AudioMixerDeviceChange.Returned, AudioMixerDeviceChange.Opened], events.Select(static e => e.Change));
     }

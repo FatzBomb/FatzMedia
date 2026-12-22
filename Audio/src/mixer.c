@@ -345,6 +345,10 @@ void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t f
     for (i = 0; i < m->deck_count; i++) {
         struct fa_deck* d = &m->decks[i];
         for (p = 0; p < DECK_LANES; p++) fa_lane_take(&d->lanes[p], d->sounding, dev->rate, NULL);
+        if (!d->sounding) {   /* the crossfader side too: it is no lane */
+            int side = fa_load32(&d->side);
+            for (p = 0; p < 3; p++) d->side_w[p] = p == side ? 1.0f : 0.0f;
+        }
         d->sounding = any_sound(d->bus->buf, frames);
     }
     for (off = 0, k = 0;; off += MIXER_SUB, k++) {

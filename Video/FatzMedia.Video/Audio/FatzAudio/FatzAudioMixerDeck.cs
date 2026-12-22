@@ -61,7 +61,8 @@ public sealed class FatzAudioMixerDeck : IAudioEngineFactory
     /// volume is set or another song is loaded. The headphones hear it before the fader: at
     /// <see cref="FatzAudioMixerHost.CueVolume"/>, with the player's fades, tempo and key, but not its volume.</para>
     /// <para>To let the room hear it from the same place, choose <see cref="AudioMixerDeckRoute.Room"/>: the fader goes to the
-    /// player's volume at once, without a click. Or call <see cref="FadeVolumeAsync"/>, which brings it up from silence; the
+    /// player's volume at once, without a click. (After a <see cref="FadeVolumeAsync"/> it goes where that left it, also to 0,
+    /// until the volume is set or a song is loaded.) Or call <see cref="FadeVolumeAsync"/>, which brings it up from silence; the
     /// deck then stays in the headphones too until <see cref="AudioMixerDeckRoute.Room"/> is chosen.</para>
     /// </remarks>
     /// <param name="route">Where the deck is to be heard.</param>
