@@ -878,6 +878,7 @@ struct FaEngineStats
     public uint Devices;
     public uint AttachedStreams;
     public uint Underruns;
+    public float WorkerLatePeak;
 }
 
 [StructLayout(LayoutKind.Sequential)]

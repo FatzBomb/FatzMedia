@@ -31,6 +31,7 @@ rule has not started yet: everything listed here, breaking changes included, wil
 
 ### Added
 
+- `fa_engine_stats.worker_late_peak` (.NET `EngineStats.WorkerLatePeak`): the longest a decode worker woke after the time it had set itself. It tells dropouts on a busy CPU from other causes. ([How busy it is](docs/features/playback.md#how-busy-it-is))
 - DJ mixer: `FA_MIXER_NO_FALLBACK` (.NET `DjMixerOptions.NoFallback`): the master and the headphones of a second-device cue each play on the device they were given and nowhere else, so the room's sound can never land in the headphones. Off by default; it needs named devices, two different ones with `FA_CUE_DEVICE`. A master output that goes away, or that the system moves, goes silent at once, is closed, and raises `FA_EVENT_DEVICE_CHANGED` value 2 to the mixer's event callback (.NET `OutputLost`) and to the decks' streams; headphones that go away do the same with `FA_EVENT_CUE_LOST`. Neither comes back by itself, nor with a latency mode change. ([DJ mixer](docs/features/dj-mixer.md#no-fallback-the-sound-stays-where-it-was-put))
 - DJ mixer: `FA_MIXER_CUE_OPTIONAL` (.NET `DjMixerOptions.CueOptional`), with `FA_MIXER_NO_FALLBACK` and a second-device cue: headphones that can't be had when the mixer is made no longer fail it. The room plays and the cue is silent until `fa_mixer_set_cue_device`. ([DJ mixer](docs/features/dj-mixer.md#no-fallback-the-sound-stays-where-it-was-put))
 - DJ mixer: the end of a deck or mixer ramp can be awaited. A ramp with a tag (`fa_ramp.tag` not 0) in `fa_deck_ramp_param` or `fa_mixer_ramp_param` raises exactly one `FA_EVENT_RAMP_DONE` to the mixer's event callback, with the new field `fa_mixer_event.reached` saying whether it got to its target or was replaced; ramps without a tag raise none, as before. .NET: `DjDeck.RampAsync` and `DjMixer.RampAsync`. ([DJ mixer](docs/features/dj-mixer.md#volume-moves))
@@ -45,6 +46,7 @@ rule has not started yet: everything listed here, breaking changes included, wil
 
 ### Fixed
 
+- Decode workers: a stream that got audio again after running dry could run dry once more about 60 ms later. The worker that filled it left the next look to one already asleep for up to 100 ms, longer than a deck with tempo in use (60 ms) holds. A worker now takes over when a stream needs a look sooner.
 - Push, live and web streams with tempo, pitch or rate in use on a DJ deck (or any `fa_tempo_options.latency_ms` under about 100 ms): once the stream ran dry for a moment it never played on, however much audio came after. It stayed in `FA_STATE_BUFFERING` with its clock standing still, so a video whose sound it is kept a frozen picture. It waited for 100 ms of decoded audio while the shorter latency keeps only 60 ms; it now waits for no more than what is kept. ([Tempo and pitch](docs/features/tempo-pitch.md))
 - Mixer: two mixers loading the same stream into their decks at the same moment (a stream on no deck) could leave both decks holding it, with the stream playing through only one. The last load now wins: the stream ends up on one deck and the other deck is left empty. ([DJ mixer](docs/features/dj-mixer.md))
 - CD+G: the border showed what a song drew into the border tiles, so discs that XOR their lyric wipes into the border column (seen on a real disc) showed white bars down the right edge. The border now shows its own colour, that of the last border or memory preset, as CD+G players do; what is drawn there is kept for scrolls and smooth-scroll offsets to bring into the picture. Songs that never draw in the border and never scroll look the same. ([CD+G](docs/features/cdg.md#the-cdg-format))
@@ -66,6 +68,8 @@ rule has not started yet: everything listed here, breaking changes included, wil
 
 ### Changed
 
+- macOS and iOS: the decode workers (and the null output's thread) run at the user-interactive QoS class, so the system
+  is less likely to deliver their timers late. ([Dropouts](docs/features/streams.md#dropouts-underruns))
 - ARM: the varispeed resampler (rate and pitch changes, device-rate conversion), the stream equalizer, the DJ mixer's
   isolator and the lyric surface's blend (64-bit ARM only) now have NEON versions (the SSE ones already existed), so iPhone, Android and
   Apple Silicon no longer run the scalar loops. Results match the scalar code within float rounding; x86 is unchanged.

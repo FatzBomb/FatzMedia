@@ -72,6 +72,12 @@ public sealed record EngineStats(double AudioLoad, double AudioLoadPeak, double 
     /// added up, closed streams too).
     /// </summary>
     public long Underruns { get; init; }
+
+    /// <summary>
+    /// The longest a decode worker woke after the time it had set itself, over the same time as
+    /// <see cref="WorkerLoad"/>. Dropouts with a high value here: the CPU was busy with other threads.
+    /// </summary>
+    public TimeSpan WorkerLatePeak { get; init; }
 }
 
 /// <summary>How well the decode workers keep up with a stream (<see cref="AudioStream.GetStats"/>).</summary>

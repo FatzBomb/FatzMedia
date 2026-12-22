@@ -171,6 +171,10 @@ int fa_thread_lower_priority(void);
 void fa_thread_restore_priority(int saved);
 #define FA_THREAD_LOW_NICE 5
 #define FA_THREAD_PRIORITY_KEPT INT32_MIN   /* fa_thread_lower_priority changed nothing */
+/* For a thread that wakes itself by timed waits to keep sound going (the decode workers,
+ * the null output). Apple: QOS_CLASS_USER_INTERACTIVE, because the system may deliver the
+ * timers of lower classes late, and a deck with tempo holds only 60 ms. Does nothing elsewhere. */
+void fa_thread_raise_for_audio(void);
 
 void fa_sleep_ms(uint32_t ms);
 
