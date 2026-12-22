@@ -57,15 +57,12 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
         Assert.Contains("gone", error.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
+    [NativeAudioTheory]
     [InlineData(null, null)]   // both the system default
     [InlineData("01", "01")]
     [InlineData("01", null)]
     public void HeadphonesOnTheRoomsDevice_TheRoomPlaysWithoutThem(string? room, string? cue)
     {
-        if (!FatzAudioNativeGroup.CanRun)
-            return;
-
         using var host = Create(Second(room, cue));
         host.DeviceChanged += (_, e) => _events.Enqueue(e);
 
@@ -368,6 +365,17 @@ public sealed class FatzAudioMixerHostNativeTests : IDisposable
 public sealed class NativeAudioFactAttribute : FactAttribute
 {
     public NativeAudioFactAttribute()
+    {
+        if (!NativeDeckFactAttribute.Required && !FatzAudioNativeGroup.CanRun)
+            Skip = "The FatzAudio native library is not here.";
+    }
+}
+
+/// <summary><see cref="NativeAudioFactAttribute"/> for a theory.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class NativeAudioTheoryAttribute : TheoryAttribute
+{
+    public NativeAudioTheoryAttribute()
     {
         if (!NativeDeckFactAttribute.Required && !FatzAudioNativeGroup.CanRun)
             Skip = "The FatzAudio native library is not here.";

@@ -71,6 +71,7 @@ sealed class MixerDeckLease : IDisposable
     // Guards what is on the deck: the player's engines may load it from different threads.
     readonly Lock _loadGate = new();
     int _disposed;
+    volatile bool _mixerClosed;
 
     internal MixerDeckLease(FatzAudioMixerHost host, Fa.AudioEngine engine, Fa.DjMixer mixer, int index, NormalizationOptions normalization)
     {
@@ -85,6 +86,9 @@ sealed class MixerDeckLease : IDisposable
 
     /// <summary>Raised once when the mixer is disposed while the player still has the deck, before the sound stops.</summary>
     public event Action? MixerClosed;
+
+    /// <summary>Whether <see cref="MixerClosed"/> was raised, for a subscriber that came too late for it.</summary>
+    public bool IsMixerClosed => _mixerClosed;
 
     public Fa.AudioEngine Engine { get; }
 
@@ -118,7 +122,11 @@ sealed class MixerDeckLease : IDisposable
 
     public void SetNormalize(bool on) => _host.SetNormalize(this, on);
 
-    internal void OnMixerClosed() => MixerClosed?.Invoke();
+    internal void OnMixerClosed()
+    {
+        _mixerClosed = true;
+        MixerClosed?.Invoke();
+    }
 
     public void Dispose()
     {

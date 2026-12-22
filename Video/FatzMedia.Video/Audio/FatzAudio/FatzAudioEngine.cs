@@ -114,6 +114,8 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
 
             _deck = deck;
             _deck.MixerClosed += OnMixerClosed;
+            if (_deck.IsMixerClosed) // disposed while this engine was being made
+                OnMixerClosed();
             DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, $"Playing on deck {deck.Index + 1} of the application's mixer.");
             if (!string.IsNullOrWhiteSpace(configuration.AudioOutputDeviceId))
                 DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, "AudioOutputDeviceId has no effect on a mixer deck: the mixer has its own output device.");

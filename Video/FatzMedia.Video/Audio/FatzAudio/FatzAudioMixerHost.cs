@@ -61,6 +61,8 @@ public sealed class FatzAudioMixerHost : IDisposable
     readonly MixerDeckLease?[] _leases = new MixerDeckLease?[2];
     EventHandler<AudioMixerDeviceEventArgs>? _deviceChanged;
     bool _cueProblemUnreported;
+    // Headphones were asked for, but the mixer had to be made without any: nothing can open them later.
+    bool _mixerHasNoCue;
     Timer? _watch;
     bool _disposed;
     bool _mixerClosed;
@@ -107,8 +109,6 @@ public sealed class FatzAudioMixerHost : IDisposable
         foreach (var deck in Mixer.Decks)
             deck.Side = Fa.CrossfaderSide.Thru; // on the crossfader's sides each deck would play 3 dB down
         Decks = [new FatzAudioMixerDeck(this, 0), new FatzAudioMixerDeck(this, 1)];
-        Mixer.OutputLost += (_, _) => OnLost(_master);
-        Mixer.CueLost += (_, _) => OnLost(_cue);
         if (_cue.Waiting)
             StartWatch();
         DiagnosticRouter.Raise(MediaDiagnosticLevel.Info, Category, $"Mixer open on {_master.Name}; headphones: {(_cueMode == AudioMixerCueMode.None ? "none" : _cue.Problem ?? _cue.Name ?? _cueMode.ToString())}.");
@@ -237,7 +237,7 @@ public sealed class FatzAudioMixerHost : IDisposable
             if (IsCueAvailable)
                 return true;
 
-            if (_cueMode == AudioMixerCueMode.SecondDevice)
+            if (_cueMode == AudioMixerCueMode.SecondDevice && !_mixerHasNoCue)
                 return OpenChosen(_cue, out problem);
 
             problem = CueProblem ?? NoSecondDevice;
@@ -259,11 +259,11 @@ public sealed class FatzAudioMixerHost : IDisposable
     /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
     public bool TrySetCueDevice(string? deviceId, [NotNullWhen(false)] out string? problem)
     {
-        if (_cueMode == AudioMixerCueMode.SecondDevice)
+        if (_cueMode == AudioMixerCueMode.SecondDevice && !_mixerHasNoCue)
             return TryChoose(_cue, deviceId, out problem);
 
         ThrowIfDisposed();
-        problem = NoSecondDevice;
+        problem = _mixerHasNoCue ? CueProblem ?? NoSecondDevice : NoSecondDevice;
         return false;
     }
 
@@ -393,8 +393,9 @@ public sealed class FatzAudioMixerHost : IDisposable
             catch (Fa.AudioException ex) when (_cueMode != AudioMixerCueMode.None && ex.ErrorCode is Fa.ErrorCode.NotEnoughChannels or Fa.ErrorCode.NotImplemented)
             {
                 _cue.Problem = ex.ErrorCode == Fa.ErrorCode.NotEnoughChannels
-                    ? $"{output.Name} has no outputs 3 and 4 for the headphones."
+                    ? $"{output.Name} has no outputs 3 and 4 for the headphones: make the mixer again on a device that has them."
                     : "This system can't play the headphones that way.";
+                _mixerHasNoCue = true;
                 mixer = Create(Fa.CueOutput.None);
             }
         }
@@ -406,7 +407,7 @@ public sealed class FatzAudioMixerHost : IDisposable
         if (_cueMode == AudioMixerCueMode.SecondDevice && _cue.Problem is null)
         {
             if (!pinned)
-                _cue.Problem = "This system's output devices have no ids, so headphones can't be told from the room's output.";
+                (_cue.Problem, _mixerHasNoCue) = ("This system's output devices have no ids, so headphones can't be told from the room's output.", true);
             else if (Resolve(devices, options.CueDeviceId) is not { } headphones)
                 (_cue.Problem, _cue.Waiting) = (NotFound("The headphones", options.CueDeviceId), true);
             else
@@ -418,19 +419,27 @@ public sealed class FatzAudioMixerHost : IDisposable
             DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"The mixer opened without headphones: {_cue.Problem}");
         return mixer;
 
-        Fa.DjMixer Create(Fa.CueOutput headphones) => _engine.CreateDjMixer(new Fa.DjMixerOptions
+        Fa.DjMixer Create(Fa.CueOutput headphones)
         {
-            Output = pinned ? output : null,
-            Cue = headphones,
-            Latency = options.LatencyMode switch
+            var created = _engine.CreateDjMixer(new Fa.DjMixerOptions
             {
-                AudioMixerLatencyMode.Low => Fa.LatencyMode.Low,
-                AudioMixerLatencyMode.Exclusive => Fa.LatencyMode.Exclusive,
-                _ => Fa.LatencyMode.Normal,
-            },
-            NoFallback = pinned,
-            CueOptional = _cueMode == AudioMixerCueMode.SecondDevice && !ReferenceEquals(headphones, Fa.CueOutput.None),
-        });
+                Output = pinned ? output : null,
+                Cue = headphones,
+                Latency = options.LatencyMode switch
+                {
+                    AudioMixerLatencyMode.Low => Fa.LatencyMode.Low,
+                    AudioMixerLatencyMode.Exclusive => Fa.LatencyMode.Exclusive,
+                    _ => Fa.LatencyMode.Normal,
+                },
+                NoFallback = pinned,
+                CueOptional = _cueMode == AudioMixerCueMode.SecondDevice && !ReferenceEquals(headphones, Fa.CueOutput.None),
+            });
+
+            // At once: a notice raised with no handler is gone, and a device can go while the headphones open.
+            created.OutputLost += (_, _) => OnLost(_master);
+            created.CueLost += (_, _) => OnLost(_cue);
+            return created;
+        }
     }
 
     void OpenCueAtStart(Fa.DjMixer mixer, Fa.AudioDeviceInfo headphones)
@@ -449,7 +458,8 @@ public sealed class FatzAudioMixerHost : IDisposable
         }
         catch (Fa.AudioException ex)
         {
-            (_cue.Problem, _cue.Waiting) = (WontOpen(headphones.Name, ex), true);
+            _cue.Problem = WontOpen(headphones.Name, ex);
+            _cue.WaitAfterFailure(_watchInterval);
         }
     }
 
@@ -508,15 +518,21 @@ public sealed class FatzAudioMixerHost : IDisposable
         catch (Exception ex) when (ex is Fa.AudioException or ArgumentException)
         {
             problem = WontOpen(device.Name, ex);
-            // A refused move leaves the room playing where it was; headphones are closed first.
-            if (!isMaster || !Mixer.Output.IsStarted)
+            // A refused move leaves the room playing where it was. Headphones are closed only by a device that would
+            // not open (and FatzAudio then keeps the room off it); any other refusal leaves them as they were.
+            var closed = isMaster ? !Mixer.Output.IsStarted : ex is Fa.AudioException { ErrorCode: Fa.ErrorCode.Device };
+            if (closed)
             {
                 lock (_state)
                 {
                     if (!isMaster)
+                    {
                         slot.Choose(device);
+                        slot.IsOnDevice = true;
+                    }
+
                     slot.Problem = problem;
-                    slot.Waiting = true;
+                    slot.WaitAfterFailure(_watchInterval);
                 }
 
                 StartWatch();
@@ -526,7 +542,8 @@ public sealed class FatzAudioMixerHost : IDisposable
             return false;
         }
 
-        var lacksCueChannels = isMaster && _cueMode == AudioMixerCueMode.Channels34 && Mixer.CueChannel is null;
+        var hasCueChannels = isMaster && _cueMode == AudioMixerCueMode.Channels34 && !_mixerHasNoCue;
+        var lacksCueChannels = hasCueChannels && Mixer.CueChannel is null;
         AudioMixerDeviceEventArgs opened;
         var watch = false;
         lock (_state)
@@ -535,7 +552,8 @@ public sealed class FatzAudioMixerHost : IDisposable
             slot.IsOnDevice = !isMaster;
             slot.Problem = null;
             slot.Waiting = false;
-            if (isMaster && _cueMode == AudioMixerCueMode.Channels34)
+            slot.ForgetFailures();
+            if (hasCueChannels)
                 _cue.Problem = lacksCueChannels ? $"{device.Name} has no outputs 3 and 4 for the headphones." : null;
             // Headphones refused for being the room's device can be had now.
             if (isMaster && _cueMode == AudioMixerCueMode.SecondDevice && _cue is { Problem: not null, IsOnDevice: false, Id: { } cueId } && cueId != device.Id)
@@ -553,6 +571,17 @@ public sealed class FatzAudioMixerHost : IDisposable
     // FatzAudio's event thread.
     void OnLost(OutputSlot slot)
     {
+        // A notice that arrives after the room was opened again is old news. (No mixer yet: it is being made.)
+        try
+        {
+            if (ReferenceEquals(slot, _master) && Mixer is { } mixer && mixer.Output.IsStarted)
+                return;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
         AudioMixerDeviceEventArgs lost;
         lock (_state)
         {
@@ -563,6 +592,8 @@ public sealed class FatzAudioMixerHost : IDisposable
                 ? $"{slot.Name ?? "The output device"} went away: the room is silent until it is opened again."
                 : $"The headphones {slot.Name} went away; the room plays on.";
             slot.Waiting = true;
+            slot.Losses++;
+            slot.ForgetFailures();
             lost = slot.Event(AudioMixerDeviceChange.Lost, slot.Problem);
         }
 
@@ -590,12 +621,15 @@ public sealed class FatzAudioMixerHost : IDisposable
             return;
 
         IReadOnlyList<Fa.AudioDeviceInfo> devices;
+        int masterLosses, cueLosses;
         try
         {
             lock (_state)
             {
                 if (_disposed)
                     return;
+
+                (masterLosses, cueLosses) = (_master.Losses, _cue.Losses);
             }
 
             devices = ReadDevices();
@@ -611,11 +645,18 @@ public sealed class FatzAudioMixerHost : IDisposable
         {
             foreach (var slot in new[] { _master, _cue })
             {
-                if (!slot.Waiting)
+                // A list read before the output was lost can't say that its device is back.
+                if (!slot.Waiting || slot.Losses != (ReferenceEquals(slot, _master) ? masterLosses : cueLosses))
                     continue;
 
                 var device = slot.Id is { Length: > 0 } id ? devices.FirstOrDefault(listed => listed.Id == id) : Resolve(devices, slot.Wanted);
                 if (device is null)
+                {
+                    slot.ForgetFailures(); // it left: its return is news at once
+                    continue;
+                }
+
+                if (Environment.TickCount64 < slot.NotBefore)
                     continue;
 
                 slot.Choose(device);
@@ -703,6 +744,27 @@ public sealed class FatzAudioMixerHost : IDisposable
 
         /// <summary>The headphones were given to FatzAudio (open or lost), so it keeps the room off their device.</summary>
         public bool IsOnDevice { get; set; }
+
+        /// <summary>How often the output was lost, so a look at the list can tell that it is older than a loss.</summary>
+        public int Losses { get; set; }
+
+        /// <summary>Before this <see cref="Environment.TickCount64"/> the device is not announced as returned.</summary>
+        public long NotBefore { get; private set; }
+
+        int _failures;
+
+        /// <summary>
+        /// Waits for a device that would not open. It may well be in the list still, so it is announced again only after
+        /// a pause that doubles with each failure (up to 64 looks): a handler that reopens must not be called in a loop.
+        /// </summary>
+        public void WaitAfterFailure(TimeSpan interval)
+        {
+            Waiting = true;
+            _failures = Math.Min(_failures + 1, 6);
+            NotBefore = Environment.TickCount64 + (long)(interval.TotalMilliseconds * (1 << _failures));
+        }
+
+        public void ForgetFailures() => (_failures, NotBefore) = (0, 0);
 
         public void Choose(Fa.AudioDeviceInfo device) => (Id, Name) = (device.Id, device.Name);
 
