@@ -38,8 +38,8 @@ enum AudioFadeOutcome
 }
 
 /// <summary>
-/// Runs one fade envelope as chained native ramps. Latest wins: starting a fade cancels the
-/// previous one, which leaves the gain where its last ramp had reached.
+/// Runs one fade envelope: whole, on a target that can (<see cref="IAudioNativeFade"/>), else as chained native ramps. Latest
+/// wins: starting a fade cancels the previous one, which leaves the gain where its last ramp had reached.
 /// </summary>
 sealed class AudioFadeRunner(Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
@@ -82,6 +82,14 @@ sealed class AudioFadeRunner(Func<TimeSpan, CancellationToken, Task>? delay = nu
             // jumping to this envelope's start would be an audible step. Otherwise the envelope
             // starts exactly at its own start gain.
             var segments = AudioFadeSchedule.Build(envelope, duration, startPosition);
+            if (segments.Count > 0
+                && target is IAudioNativeFade native
+                && native.RunFade(session, envelope, duration * (1 - startPosition), startPosition, superseded) is { } run)
+            {
+                using (cts.Token.Register(() => native.HoldFade(session)))
+                    return await run.ConfigureAwait(false) ? AudioFadeOutcome.Completed : AudioFadeOutcome.Interrupted;
+            }
+
             if ((!superseded || segments.Count == 0)
                 && !target.SetFadeGain(session, envelope.Evaluate(startPosition), TimeSpan.Zero))
             {

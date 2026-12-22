@@ -56,6 +56,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
     AudioEqualizerSettings _equalizer = AudioEqualizerSettings.Disabled;
     AudioKaraokeSettings _karaoke = AudioKaraokeSettings.Default;
     int _fadeSession;
+    readonly DeckSongFade _fade = new();
     double? _nextContinuousStart;
     // Guarded by _gate: a failed packet push was reported for this stream.
     bool _packetFailureReported;
@@ -291,7 +292,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         {
             stream = _stream;
             _stream = null;
-            _fadeSession = NextSession(_fadeSession);
+            NextFadeSessionLocked();
             _nextContinuousStart = null;
             _holding = false;
             _packetFailureReported = false;
@@ -479,7 +480,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             if (_stream is null)
                 return 0;
 
-            _fadeSession = NextSession(_fadeSession);
+            NextFadeSessionLocked();
             return _fadeSession;
         }
     }
@@ -491,6 +492,7 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             if (session == 0 || session != _fadeSession || _stream is null)
                 return false;
 
+            _fade.End();
             var target = (float)(double.IsFinite(gain) ? Math.Clamp(gain, 0, 1) : 0);
             return ramp > TimeSpan.Zero
                 ? TryLocked(stream => stream.Ramp(Fa.AudioParameter.Volume, target, ramp), "Fade")
@@ -498,11 +500,35 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
         }
     }
 
+    public Task<bool>? RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain)
+    {
+        lock (_gate)
+        {
+            if (_deck is null)
+                return null; // a player with its own output fades as it always did
+
+            if (session == 0 || session != _fadeSession || _stream is not { } stream)
+                return Task.FromResult(false);
+
+            Task<bool>? run = null;
+            return TryLocked(_ => run = _fade.Start(stream, envelope, duration, startPosition, fromCurrentGain), "Fade") ? run : Task.FromResult(false);
+        }
+    }
+
+    public void HoldFade(int session)
+    {
+        lock (_gate)
+        {
+            if (session != 0 && session == _fadeSession)
+                _ = TryLocked(_fade.Hold, "Fade hold");
+        }
+    }
+
     public void EndFadeSession()
     {
         lock (_gate)
         {
-            _fadeSession = NextSession(_fadeSession);
+            NextFadeSessionLocked();
             _ = TryLocked(static stream => stream.Volume = 1f, "Fade reset");
         }
     }
@@ -703,6 +729,12 @@ sealed class FatzAudioPushAudioOutput : IPushAudioOutput
             DiagnosticRouter.Raise(MediaDiagnosticLevel.Warning, Category, $"{operation} failed: {ex.Message}", innerException: ex);
             return false;
         }
+    }
+
+    void NextFadeSessionLocked()
+    {
+        _fadeSession = NextSession(_fadeSession);
+        _fade.End();
     }
 
     static int NextSession(int session) => session == int.MaxValue ? 1 : session + 1;

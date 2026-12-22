@@ -31,7 +31,7 @@ namespace FatzMedia.Video.Audio;
 /// <para>Events arrive on FatzAudio's event thread; handlers re-enter the player's diagnostic owner.</para>
 /// </remarks>
 sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAnalysisOpenControl, IAudioTrimWindowProvider,
-    IAudioFadeGainTarget, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
+    IAudioFadeGainTarget, IAudioNativeFade, IAudioFilterHost, IAudioKaraokeHost, IAudioVolumeSlide, IAudioDeviceChangeSource,
     ICdgEngineSource, IPushAudioOutputSource, IAudioOutputLevelSource, IAudioBeatGridHost
 {
     const string Category = "FatzAudioEngine";
@@ -42,6 +42,8 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
     readonly Fa.AudioEngine _engine;
     // The deck this player plays on, and then no bus of its own (_bus is null); null for a player with its own output.
     readonly MixerDeckLease? _deck;
+    // Guarded by _gate, as the stream it fades.
+    readonly DeckSongFade _fade = new();
     /// <summary>The output device (measurements record what it plays).</summary>
     internal Fa.OutputDevice OutputDevice { get; }
     readonly Fa.MixBus? _bus;
@@ -768,7 +770,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             if (_stream is null)
                 return 0;
 
-            _fadeSession = NextSession(_fadeSession);
+            NextFadeSessionLocked();
             return _fadeSession;
         }
     }
@@ -780,10 +782,35 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             if (session == 0 || session != _fadeSession || _stream is null)
                 return false;
 
+            _fade.End();
             var target = (float)(double.IsFinite(gain) ? Math.Clamp(gain, 0, 1) : 0);
             return ramp > TimeSpan.Zero
                 ? TryLocked(stream => stream.Ramp(Fa.AudioParameter.Volume, target, ramp), "Fade")
                 : TryLocked(stream => stream.Volume = target, "Fade");
+        }
+    }
+
+    Task<bool>? IAudioNativeFade.RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain)
+    {
+        lock (_gate)
+        {
+            if (_deck is null)
+                return null; // a player with its own output fades as it always did
+
+            if (session == 0 || session != _fadeSession || _stream is not { } stream)
+                return Task.FromResult(false);
+
+            Task<bool>? run = null;
+            return TryLocked(_ => run = _fade.Start(stream, envelope, duration, startPosition, fromCurrentGain), "Fade") ? run : Task.FromResult(false);
+        }
+    }
+
+    void IAudioNativeFade.HoldFade(int session)
+    {
+        lock (_gate)
+        {
+            if (session != 0 && session == _fadeSession)
+                _ = TryLocked(_fade.Hold, "Fade hold");
         }
     }
 
@@ -978,7 +1005,7 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
             _duration = 0;
             _sampleRate = 0;
             _activeTrimWindow = null;
-            _fadeSession = NextSession(_fadeSession);
+            NextFadeSessionLocked();
             ForgetLyricSurfaceLocked();
         }
 
@@ -996,9 +1023,15 @@ sealed partial class FatzAudioEngine : IAudioEngine, IAudioLoopControl, IAudioAn
         converted?.Dispose();
     }
 
-    void EndFadeSessionLocked(bool restoreGain)
+    void NextFadeSessionLocked()
     {
         _fadeSession = NextSession(_fadeSession);
+        _fade.End();
+    }
+
+    void EndFadeSessionLocked(bool restoreGain)
+    {
+        NextFadeSessionLocked();
         if (restoreGain)
             _ = TryLocked(static stream => stream.Volume = 1f, "Fade reset");
     }

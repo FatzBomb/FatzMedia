@@ -59,6 +59,8 @@ public sealed class FatzAudioMixerHost : IDisposable
     readonly OutputSlot _master = new(AudioMixerOutput.Master);
     readonly OutputSlot _cue = new(AudioMixerOutput.Cue);
     readonly MixerDeckLease?[] _leases = new MixerDeckLease?[2];
+    readonly MixerFader _masterFader;
+    readonly MixerFader[] _deckFaders;
     EventHandler<AudioMixerDeviceEventArgs>? _deviceChanged;
     bool _cueProblemUnreported;
     // Headphones were asked for, but the mixer had to be made without any: nothing can open them later.
@@ -108,6 +110,14 @@ public sealed class FatzAudioMixerHost : IDisposable
 
         foreach (var deck in Mixer.Decks)
             deck.Side = Fa.CrossfaderSide.Thru; // on the crossfader's sides each deck would play 3 dB down
+        _masterFader = new MixerFader(
+            () => Mixer.MasterGain,
+            volume => Mixer.MasterGain = volume,
+            (volume, duration, curve) => Mixer.RampAsync(Fa.MixerParameter.MasterGain, volume, duration, curve));
+        _deckFaders = [.. Mixer.Decks.Select(static deck => new MixerFader(
+            () => deck.Gain,
+            volume => deck.Gain = volume,
+            (volume, duration, curve) => deck.RampAsync(Fa.DeckParameter.Gain, volume, duration, curve)))];
         Decks = [new FatzAudioMixerDeck(this, 0), new FatzAudioMixerDeck(this, 1)];
         if (_cue.Waiting)
             StartWatch();
@@ -117,27 +127,20 @@ public sealed class FatzAudioMixerHost : IDisposable
     /// <summary>Gets the two decks. Give one to a player as its <c>AudioEngineFactory</c>.</summary>
     public IReadOnlyList<FatzAudioMixerDeck> Decks { get; }
 
-    /// <summary>Gets or sets the volume of the whole mix in the room, 0 to 1, before the limiter. 1 by default.</summary>
+    /// <summary>
+    /// Gets or sets the volume of the whole mix in the room, 0 to 1, before the limiter. 1 by default. Setting it ends a move
+    /// (<see cref="FadeMasterVolumeAsync"/>); while one runs, this is where it is.
+    /// </summary>
     /// <exception cref="ObjectDisposedException">Set after <see cref="Dispose"/>.</exception>
     public double MasterVolume
     {
-        get
-        {
-            lock (_state)
-                return field;
-        }
-
+        get => _masterFader.Volume;
         set
         {
-            var volume = Math.Clamp(double.IsFinite(value) ? value : 0, 0, 1);
-            lock (_state)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                Mixer.MasterGain = (float)volume;
-                field = volume;
-            }
+            ThrowIfDisposed();
+            _masterFader.Set(value);
         }
-    } = 1;
+    }
 
     /// <summary>Gets the id of the room's chosen device, also while it is away. Never the system default's <see langword="null"/>.</summary>
     public string? OutputDeviceId => Read(static host => host._master.Id);
@@ -203,6 +206,37 @@ public sealed class FatzAudioMixerHost : IDisposable
 
     /// <summary>The mixer, for tests.</summary>
     internal Fa.DjMixer Mixer { get; }
+
+    /// <summary>
+    /// Reads the live levels of the whole mix for a level meter: what the room hears, after both decks,
+    /// <see cref="MasterVolume"/> and the limiter. One deck's are <see cref="FatzAudioMixerDeck.TryGetLevels"/>. Cheap enough
+    /// for every frame of the user interface: it allocates nothing and does not wait while the mixer opens a device.
+    /// </summary>
+    /// <param name="levels">The levels; silence when nothing plays, while the output is lost, or on false.</param>
+    /// <returns>False only after <see cref="Dispose"/>. The first read starts measuring, so it reads silence.</returns>
+    public bool TryGetMasterLevels(out AudioOutputLevels levels) => TryRead(Mixer.Output.GetLevels, out levels);
+
+    /// <summary>
+    /// Moves <see cref="MasterVolume"/> to a volume over a time and completes when it is over. The mixer runs the move, exact to
+    /// the sample, whatever is on the decks. It starts from where the volume is, also in the middle of another move, without a
+    /// click. While the room's output is lost it stands still with the songs, and goes on once the output is opened again.
+    /// </summary>
+    /// <param name="volume">The volume to move to, 0 to 1.</param>
+    /// <param name="duration">How long it takes; zero sets the volume at once.</param>
+    /// <param name="curve">The shape of the move.</param>
+    /// <param name="cancellationToken">Stops the move: the volume stays where it is.</param>
+    /// <returns>True when the volume got there; false when the move was cancelled, or ended by another move, by setting
+    /// <see cref="MasterVolume"/> or by <see cref="Dispose"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> is negative, or an unknown <paramref name="curve"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <example>
+    /// <code>
+    /// if (await mixer.FadeMasterVolumeAsync(0, TimeSpan.FromSeconds(3), AudioVolumeCurve.EqualPower))
+    ///     ShowBreakScreen();
+    /// </code>
+    /// </example>
+    public Task<bool> FadeMasterVolumeAsync(double volume, TimeSpan duration, AudioVolumeCurve curve = AudioVolumeCurve.Linear, CancellationToken cancellationToken = default) =>
+        FadeAsync(_masterFader, volume, duration, curve, cancellationToken);
 
     /// <summary>
     /// Opens the room's output on its chosen device again after it was lost: the songs play on from where they stood, and
@@ -285,6 +319,9 @@ public sealed class FatzAudioMixerHost : IDisposable
         watch?.Dispose();
         foreach (var lease in leases)
             lease?.OnMixerClosed();
+        _masterFader.Close();
+        foreach (var fader in _deckFaders)
+            fader.Close();
         lock (_deviceGate)
             Mixer.Dispose();
         _events.Dispose();
@@ -298,6 +335,36 @@ public sealed class FatzAudioMixerHost : IDisposable
 
         if (last)
             _engine.Dispose();
+    }
+
+    internal MixerFader Fader(int index) => _deckFaders[index];
+
+    internal Task<bool> FadeAsync(MixerFader fader, double volume, TimeSpan duration, AudioVolumeCurve curve, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        return fader.MoveAsync(volume, duration, curve, cancellationToken);
+    }
+
+    internal bool TryGetDeckLevels(int index, out AudioOutputLevels levels) => TryRead(Mixer.Decks[index].GetLevels, out levels);
+
+    delegate void LevelReader(Span<float> peak, Span<float> rms, TimeSpan? window);
+
+    static bool TryRead(LevelReader read, out AudioOutputLevels levels)
+    {
+        Span<float> peak = stackalloc float[2];
+        Span<float> rms = stackalloc float[2];
+        try
+        {
+            read(peak, rms, null);
+        }
+        catch (Exception ex) when (ex is Fa.AudioException or ObjectDisposedException)
+        {
+            levels = default;
+            return false;
+        }
+
+        levels = new AudioOutputLevels(peak[0], peak[1], rms[0], rms[1]);
+        return true;
     }
 
     internal bool IsTaken(int index)
@@ -314,7 +381,7 @@ public sealed class FatzAudioMixerHost : IDisposable
             if (_leases[index] is not null)
                 throw new InvalidOperationException($"Deck {index + 1} of the mixer is in use by another player: dispose that player first.");
 
-            return _leases[index] = new MixerDeckLease(this, _engine, Mixer, index, _normalization);
+            return _leases[index] = new MixerDeckLease(this, _engine, Mixer, _deckFaders[index], index, _normalization);
         }
     }
 
@@ -542,8 +609,6 @@ public sealed class FatzAudioMixerHost : IDisposable
             return false;
         }
 
-        var hasCueChannels = isMaster && _cueMode == AudioMixerCueMode.Channels34 && !_mixerHasNoCue;
-        var lacksCueChannels = hasCueChannels && Mixer.CueChannel is null;
         AudioMixerDeviceEventArgs opened;
         var watch = false;
         lock (_state)
@@ -553,8 +618,6 @@ public sealed class FatzAudioMixerHost : IDisposable
             slot.Problem = null;
             slot.Waiting = false;
             slot.ForgetFailures();
-            if (hasCueChannels)
-                _cue.Problem = lacksCueChannels ? $"{device.Name} has no outputs 3 and 4 for the headphones." : null;
             // Headphones refused for being the room's device can be had now.
             if (isMaster && _cueMode == AudioMixerCueMode.SecondDevice && _cue is { Problem: not null, IsOnDevice: false, Id: { } cueId } && cueId != device.Id)
                 watch = _cue.Waiting = true;
@@ -564,8 +627,31 @@ public sealed class FatzAudioMixerHost : IDisposable
         if (watch)
             StartWatch();
         Report(opened, MediaDiagnosticLevel.Info);
+        if (isMaster && _cueMode == AudioMixerCueMode.Channels34 && !_mixerHasNoCue)
+            OnCueChannels(Mixer.CueChannel is not null, device.Name);
         problem = null;
         return true;
+    }
+
+    /// <summary>
+    /// The room moved to a device with or without outputs 3 and 4, and the headphones on them with it. Internal for tests:
+    /// FatzAudio's null output has as many outputs as it is asked for.
+    /// </summary>
+    internal void OnCueChannels(bool available, string roomDevice)
+    {
+        AudioMixerDeviceEventArgs change;
+        lock (_state)
+        {
+            if (available == _cue.Problem is null)
+                return;
+
+            _cue.Problem = available ? null : $"{roomDevice} has no outputs 3 and 4 for the headphones.";
+            change = _cue.Event(
+                available ? AudioMixerDeviceChange.Opened : AudioMixerDeviceChange.Lost,
+                _cue.Problem ?? $"The headphones are on outputs 3 and 4 of {roomDevice}.");
+        }
+
+        Report(change, available ? MediaDiagnosticLevel.Info : MediaDiagnosticLevel.Warning);
     }
 
     // FatzAudio's event thread.

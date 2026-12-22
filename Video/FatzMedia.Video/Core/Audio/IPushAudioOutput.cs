@@ -107,6 +107,12 @@ interface IPushAudioOutput : IDisposable
 
     bool SetFadeGain(int session, double gain, TimeSpan ramp);
 
+    /// <summary>As <see cref="Fade.IAudioNativeFade.RunFade"/>; null when the output can't.</summary>
+    Task<bool>? RunFade(int session, AudioFadeEnvelope envelope, TimeSpan duration, double startPosition, bool fromCurrentGain) => null;
+
+    /// <summary>As <see cref="Fade.IAudioNativeFade.HoldFade"/>.</summary>
+    void HoldFade(int session) { }
+
     /// <summary>Ends the fade session and restores full gain (a natural end, a loop wrap, a stop).</summary>
     void EndFadeSession();
 

@@ -44,17 +44,26 @@ FatzMedia.Video.Audio.AudioMixerLatencyMode.Normal = 0 -> FatzMedia.Video.Audio.
 FatzMedia.Video.Audio.AudioMixerOutput
 FatzMedia.Video.Audio.AudioMixerOutput.Cue = 1 -> FatzMedia.Video.Audio.AudioMixerOutput
 FatzMedia.Video.Audio.AudioMixerOutput.Master = 0 -> FatzMedia.Video.Audio.AudioMixerOutput
+FatzMedia.Video.Audio.AudioVolumeCurve
+FatzMedia.Video.Audio.AudioVolumeCurve.EqualPower = 1 -> FatzMedia.Video.Audio.AudioVolumeCurve
+FatzMedia.Video.Audio.AudioVolumeCurve.Linear = 0 -> FatzMedia.Video.Audio.AudioVolumeCurve
+FatzMedia.Video.Audio.AudioVolumeCurve.Logarithmic = 2 -> FatzMedia.Video.Audio.AudioVolumeCurve
+FatzMedia.Video.Audio.AudioVolumeCurve.SCurve = 3 -> FatzMedia.Video.Audio.AudioVolumeCurve
 FatzMedia.Video.Audio.FatzAudioMixerDeck
 FatzMedia.Video.Audio.FatzAudioMixerDeck.Create(FatzMedia.Video.Core.Configuration.MediaPlayerConfiguration configuration) -> FatzMedia.Video.Core.Abstractions.IAudioEngine!
+FatzMedia.Video.Audio.FatzAudioMixerDeck.FadeVolumeAsync(double volume, System.TimeSpan duration, FatzMedia.Video.Audio.AudioVolumeCurve curve = FatzMedia.Video.Audio.AudioVolumeCurve.Linear, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 FatzMedia.Video.Audio.FatzAudioMixerDeck.Index.get -> int
 FatzMedia.Video.Audio.FatzAudioMixerDeck.IsInUse.get -> bool
 FatzMedia.Video.Audio.FatzAudioMixerDeck.Name.get -> string!
+FatzMedia.Video.Audio.FatzAudioMixerDeck.TryGetLevels(out FatzMedia.Video.AudioOutputLevels levels) -> bool
+FatzMedia.Video.Audio.FatzAudioMixerDeck.Volume.get -> double
 FatzMedia.Video.Audio.FatzAudioMixerHost
 FatzMedia.Video.Audio.FatzAudioMixerHost.CueDeviceId.get -> string?
 FatzMedia.Video.Audio.FatzAudioMixerHost.CueProblem.get -> string?
 FatzMedia.Video.Audio.FatzAudioMixerHost.Decks.get -> System.Collections.Generic.IReadOnlyList<FatzMedia.Video.Audio.FatzAudioMixerDeck!>!
 FatzMedia.Video.Audio.FatzAudioMixerHost.DeviceChanged -> System.EventHandler<FatzMedia.Video.Audio.AudioMixerDeviceEventArgs!>?
 FatzMedia.Video.Audio.FatzAudioMixerHost.Dispose() -> void
+FatzMedia.Video.Audio.FatzAudioMixerHost.FadeMasterVolumeAsync(double volume, System.TimeSpan duration, FatzMedia.Video.Audio.AudioVolumeCurve curve = FatzMedia.Video.Audio.AudioVolumeCurve.Linear, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 FatzMedia.Video.Audio.FatzAudioMixerHost.FatzAudioMixerHost(FatzMedia.Video.Audio.FatzAudioMixerOptions? options = null) -> void
 FatzMedia.Video.Audio.FatzAudioMixerHost.IsCueAvailable.get -> bool
 FatzMedia.Video.Audio.FatzAudioMixerHost.IsOutputAvailable.get -> bool
@@ -62,6 +71,7 @@ FatzMedia.Video.Audio.FatzAudioMixerHost.MasterVolume.get -> double
 FatzMedia.Video.Audio.FatzAudioMixerHost.MasterVolume.set -> void
 FatzMedia.Video.Audio.FatzAudioMixerHost.OutputDeviceId.get -> string?
 FatzMedia.Video.Audio.FatzAudioMixerHost.OutputProblem.get -> string?
+FatzMedia.Video.Audio.FatzAudioMixerHost.TryGetMasterLevels(out FatzMedia.Video.AudioOutputLevels levels) -> bool
 FatzMedia.Video.Audio.FatzAudioMixerHost.TryReopenCue(out string? problem) -> bool
 FatzMedia.Video.Audio.FatzAudioMixerHost.TryReopenOutput(out string? problem) -> bool
 FatzMedia.Video.Audio.FatzAudioMixerHost.TrySetCueDevice(string? deviceId, out string? problem) -> bool
