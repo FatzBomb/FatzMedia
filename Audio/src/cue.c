@@ -242,7 +242,7 @@ void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode)
 {
     fa_cue_dev* q = m->cue_dev;
     int was_lost;
-    if (!q || q->test_owned) return;
+    if (!q || q->test_owned || q->closed) return;
     /* FA_MIXER_NO_FALLBACK: headphones that are gone come back only when the app says so. */
     if (fa_mixer_pinned(m) && (fa_load32(&q->lost) || !fa_load32(&q->running))) return;
     was_lost = fa_load32(&q->lost) && q->lost_reported;
@@ -275,9 +275,29 @@ FA_API fa_result FA_CALL fa_mixer_set_cue_device(fa_mixer* mixer, const char* de
     cue_close(q);
     q->id = did;
     q->has_id = has_id;
+    q->closed = 0;
     r = cue_open(q, cue_mode_for(mixer->device->open_mode));
     fa_mutex_unlock(&mixer->lock);
     return r;
+}
+
+FA_API fa_result FA_CALL fa_mixer_close_cue_device(fa_mixer* mixer)
+{
+    fa_cue_dev* q;
+    if (!mixer) return FA_ERROR_INVALID_ARG;
+    fa_mutex_lock(&mixer->lock);
+    q = mixer->cue_dev;
+    if (q) {
+        cue_close(q);
+        memset(&q->id, 0, sizeof(q->id));   /* no longer the headphones': the master may have it */
+        q->has_id = 0;
+        q->closed = 1;
+        /* As after a loss that was reported: silent, and no event. */
+        q->lost_reported = 1;
+        fa_store32(&q->lost, 1);
+    }
+    fa_mutex_unlock(&mixer->lock);
+    return q ? FA_OK : FA_ERROR_INVALID_ARG;
 }
 
 int fa_mixer_cue_take_loss(struct fa_mixer* m)
@@ -408,23 +428,9 @@ static void delay_run(fa_master_delay* d, fa_device* dev, float* x, uint32_t fra
     }
 }
 
-void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames, float mute0, float mute1)
+void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames)
 {
-    fa_cue_dev* q = m->cue_dev;
-    float mute = mute0;
-    uint32_t i;
-    /* The cue as channels 3-4 would carry it: the sends (silenced with the device's mute,
-     * gliding as the master did) and the master's share, before the master's delay. */
-    for (i = 0; i < frames; i++) {
-        const float* cs = m->cue + (size_t)i * 2;
-        const float* mm = master + (size_t)i * 2;
-        float audible;
-        if (mute != mute1) mute = fa_glide(mute, mute1, 1, dev->rate);
-        audible = 1.0f - mute;
-        q->cue[i * 2] = clip1(cs[0] * audible + m->cue_master[i] * mm[0]);
-        q->cue[i * 2 + 1] = clip1(cs[1] * audible + m->cue_master[i] * mm[1]);
-    }
-    fa_bridge_write(&q->br, q->cue, frames);
+    fa_bridge_write(&m->cue_dev->br, m->cue, frames);   /* as channels 3-4 would carry it, before the master's delay */
     align(m, dev);
     if (m->mdelay.buf) delay_run(&m->mdelay, dev, master, frames);
 }

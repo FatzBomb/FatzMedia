@@ -183,6 +183,10 @@ public class DjMixerTests
             Assert.True(mixer.Output.IsStarted);
             Assert.Equal(ErrorCode.InvalidArgument, Assert.Throws<AudioException>(() => mixer.SetCueDevice(speakers)).ErrorCode);
             mixer.SetCueDevice(headphones);
+            mixer.CloseCueDevice();
+            mixer.CloseCueDevice();
+            Assert.Equal(0, mixer.GetCueLevels().Peak[0]);
+            mixer.SetCueDevice(headphones);
         }
     }
 

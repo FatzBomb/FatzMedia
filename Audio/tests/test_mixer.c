@@ -1112,6 +1112,113 @@ static void test_meter_accuracy(void)
     free(buf);
 }
 
+/* The headphones' meter: a deck with its fader down and its cue on is in it and not in the room's,
+ * a deck without its cue on is not in it, and it follows the cue's gain and mix. */
+static void cue_meter_in(fa_cue_mode mode)
+{
+    rig r;
+    float* buf = (float*)malloc(sizeof(float) * 4 * 1024);
+    float peak[2] = { 9.0f, 9.0f }, rms[2] = { 9.0f, 9.0f };
+    fa_stream *sa, *sb;
+    uint32_t done;
+    int c;
+    CHECK(buf && rig_open(&r, mode));
+    CHECK_EQ(fa_mixer_get_cue_levels(NULL, 50000000, peak, rms, 2), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_get_cue_levels(r.m, 0, peak, rms, 2), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_get_cue_levels(r.m, 50000000, peak, rms, 2), FA_OK);
+    CHECK(peak[0] == 0.0f && rms[1] == 0.0f);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_XFADER_SIDE, 0.0f), FA_OK);
+    CHECK_EQ(fa_deck_set_param(r.b, FA_DECK_XFADER_SIDE, 0.0f), FA_OK);
+    sa = load_sine(r.a, 1000.0);
+    sb = load_sine(r.b, 1000.0);
+    CHECK(sa && sb);
+
+    /* A plays to the room, B nowhere yet. */
+    CHECK_EQ(fa_deck_set_param(r.b, FA_DECK_GAIN, 0.0f), FA_OK);
+    CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+    for (done = 0; done < g_rate / 2; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_mixer_get_cue_levels(r.m, 50000000, peak, rms, 2), FA_OK);
+    CHECK(peak[0] == 0.0f && peak[1] == 0.0f && rms[0] == 0.0f && rms[1] == 0.0f);
+    CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+    CHECK_NEAR(peak[0], 0.25, 0.001);
+
+    /* B in the headphones only, at half their volume; A silent in the room so that B would show there. */
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_GAIN, 0.0f), FA_OK);
+    CHECK_EQ(fa_deck_set_param(r.b, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK_EQ(fa_mixer_set_param(r.m, FA_MIX_CUE_GAIN, 0.5f), FA_OK);
+    for (done = 0; done < g_rate / 2; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_mixer_get_cue_levels(r.m, 50000000, peak, rms, 2), FA_OK);
+    for (c = 0; c < 2; c++) {
+        CHECK_NEAR(peak[c], mode == FA_CUE_NONE ? 0.0 : 0.125, 0.0005);
+        CHECK_NEAR(rms[c], mode == FA_CUE_NONE ? 0.0 : 0.125 / 1.41421356, 0.0005);
+    }
+    CHECK_EQ(fa_device_get_levels(r.dev, 50000000, peak, rms, 2), FA_OK);
+    CHECK(peak[0] < 1e-6f && rms[0] < 1e-6f);
+
+    /* The master in the headphones, only because it was asked for. */
+    CHECK_EQ(fa_deck_set_param(r.b, FA_DECK_CUE, 0.0f), FA_OK);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_GAIN, 1.0f), FA_OK);
+    CHECK_EQ(fa_mixer_set_param(r.m, FA_MIX_CUE_MIX, 1.0f), FA_OK);
+    for (done = 0; done < g_rate / 2; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_mixer_get_cue_levels(r.m, 50000000, peak, rms, 2), FA_OK);
+    CHECK_NEAR(peak[0], mode == FA_CUE_NONE ? 0.0 : 0.125, 0.0005);
+    fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+    fa_deck_load(r.b, NULL, FA_DECK_LOAD_FORCE);
+    fa_stream_close(sa);
+    fa_stream_close(sb);
+    fa_mixer_destroy(r.m);
+    free(buf);
+}
+
+/* The fader closed just before the song starts: not one frame of it in the room, though the
+ * fader was up until then. While it plays the same set glides. */
+static void test_closed_before_play(void)
+{
+    rig r;
+    float* buf = (float*)malloc(sizeof(float) * 4 * 1024);
+    fa_stream* s = open_wav(g_rate * 4, 1, 1000.0);
+    uint32_t i, done;
+    int leaked = 0, heard_cue = 0, room = 0;
+    double step = 0.0, last = 0.0;
+    CHECK(buf && s && rig_open(&r, FA_CUE_CHANNELS));
+    CHECK_EQ(fa_deck_load(r.a, s, 0), FA_OK);
+    for (done = 0; done < 4096; done += 1024) rig_render(&r, buf, 1024);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_GAIN, 0.0f), FA_OK);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK_EQ(fa_stream_play(s), FA_OK);
+    for (done = 0; done < 16384; done += 1024) {
+        rig_render(&r, buf, 1024);
+        for (i = 0; i < 1024; i++) {
+            leaked |= buf[i * 4] != 0.0f || buf[i * 4 + 1] != 0.0f;
+            heard_cue |= fabsf(buf[i * 4 + 2]) > 0.05f;
+        }
+    }
+    CHECK(!leaked);
+    CHECK(heard_cue);
+    CHECK_EQ(fa_deck_set_param(r.a, FA_DECK_GAIN, 1.0f), FA_OK);
+    for (done = 0; done < 8192; done += 1024) {
+        rig_render(&r, buf, 1024);
+        for (i = 0; i < 1024; i++) {
+            step = fmax(step, fabs((double)buf[i * 4] - last));
+            last = buf[i * 4];
+            room |= fabsf(buf[i * 4]) > 0.05f;
+        }
+    }
+    CHECK(room);
+    CHECK(step < 0.25 * 2.0 * 3.1416 * 1000.0 / g_rate * 1.1);   /* about the sine's own steepest */
+    fa_deck_load(r.a, NULL, FA_DECK_LOAD_FORCE);
+    fa_stream_close(s);
+    fa_mixer_destroy(r.m);
+    free(buf);
+}
+
+static void test_cue_meter(void)
+{
+    cue_meter_in(FA_CUE_CHANNELS);
+    cue_meter_in(FA_CUE_SPLIT);
+    cue_meter_in(FA_CUE_NONE);
+}
+
 /* The FA_EVENT_RAMP_DONE a mixer raised, by tag (1..MAX_TAG). */
 #define MAX_TAG 1000
 typedef struct ramp_log {
@@ -2074,6 +2181,115 @@ static void test_cue_lost_during_moves(void)
     pinned_close(&p);
 }
 
+/* Whether the headphones' meter gets above (or down to) silence within 10 s. */
+static int cue_metered(pinned* p, int loud)
+{
+    float peak = 0.0f, rms = 0.0f;
+    int i;
+    for (i = 0; i < 2000; i++) {
+        fa_mixer_get_cue_levels(p->m, 50000000, &peak, &rms, 1);
+        if (loud ? peak > 0.05f : peak == 0.0f) return 1;
+        fa_sleep_ms(5);
+    }
+    return 0;
+}
+
+/* A deck in the headphones only: the room never gets it, whichever output goes away, and the
+ * headphones get nothing of the room's deck. The meter follows. */
+static void test_no_fallback_cue_only(void)
+{
+    pinned p;
+    fa_deck* b = NULL;
+    fa_stream* room = open_wav(g_rate * 60, 1, 440.0);
+    int32_t quiet;
+    CHECK(room && pinned_open(&p, FA_CUE_DEVICE));
+    fa_mixer_get_deck(p.m, 1, &b);
+    CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_GAIN, 0.0f), FA_OK);
+    CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK(heard(&g_ears_loud[0]));
+    CHECK(cue_metered(&p, 1));
+    fa_sleep_ms(100);
+    quiet = fa_load32(&g_room_loud[0]);
+    lose_ears(&p, 0);
+    CHECK_EQ(pinned_count(&p, &p.cue_lost, 1), 1);
+    CHECK(cue_metered(&p, 0));
+    CHECK_EQ(loud_in(&g_room_loud[0], 200), 0);
+    CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_OK);
+    hook_ears(&p);
+    CHECK(heard(&g_ears_loud[0]));
+    CHECK(cue_metered(&p, 1));
+    CHECK_EQ(fa_load32(&g_room_loud[0]), quiet);
+
+    /* The room's own deck, and the speakers gone: nothing of it in the headphones. */
+    CHECK_EQ(fa_stream_pause(p.s), FA_OK);
+    CHECK_EQ(fa_deck_load(b, room, 0), FA_OK);
+    CHECK_EQ(fa_stream_play(room), FA_OK);
+    CHECK(heard(&g_room_loud[0]));
+    CHECK(cue_metered(&p, 0));
+    fa_sleep_ms(200);                                      /* what the headphones still held of deck A */
+    quiet = fa_load32(&g_ears_loud[0]);
+    fa_device_simulate(p.dev, 1);
+    CHECK_EQ(pinned_count(&p, &p.gone, 1), 1);
+    CHECK_EQ(loud_in(&g_ears_loud[0], 200), 0);
+    CHECK_EQ(fa_mixer_set_device(p.m, "02"), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_set_device(p.m, "01"), FA_OK);
+    hook_room(&p);
+    CHECK(heard(&g_room_loud[0]));
+    CHECK_EQ(fa_load32(&g_ears_loud[0]), quiet);
+    fa_deck_load(b, NULL, FA_DECK_LOAD_FORCE);
+    pinned_close(&p);
+    fa_stream_close(room);
+}
+
+/* Closed by the app: silent, no event, the room plays on, the device free for the room, and
+ * only fa_mixer_set_cue_device opens headphones again. With and without no fallback. */
+static void test_close_cue(void)
+{
+    pinned p;
+    fa_mixer_config c;
+    fa_mixer* m = NULL;
+    int i;
+    CHECK(pinned_open(&p, FA_CUE_DEVICE));
+    CHECK_EQ(fa_deck_set_param(p.a, FA_DECK_CUE, 1.0f), FA_OK);
+    CHECK(heard(&g_ears_loud[0]));
+    CHECK(cue_metered(&p, 1));
+    for (i = 0; i < 2; i++) {                              /* twice is fine */
+        CHECK_EQ(fa_mixer_close_cue_device(p.m), FA_OK);
+        CHECK(!p.m->cue_dev->device_ok);
+    }
+    CHECK_EQ(loud_in(&g_ears_loud[0], 100), 0);
+    CHECK(cue_metered(&p, 0));
+    CHECK(heard(&g_room_loud[0]));
+    CHECK_EQ(fa_mixer_set_latency_mode(p.m, FA_LATENCY_LOW), FA_OK);
+    CHECK(!p.m->cue_dev->device_ok);
+    CHECK_EQ(fa_mixer_set_device(p.m, "02"), FA_OK);       /* theirs no longer */
+    CHECK_EQ(fa_mixer_set_cue_device(p.m, "02"), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_set_cue_device(p.m, "01"), FA_OK);
+    hook_ears(&p);
+    CHECK(heard(&g_ears_loud[0]));
+    CHECK(cue_metered(&p, 1));
+    CHECK_EQ(p.cue_lost, 0);
+    CHECK_EQ(p.gone, 0);
+    CHECK_EQ(p.other, 0);
+    pinned_close(&p);
+
+    /* Headphones that follow the default: a latency mode must not bring them back either. */
+    fa_mixer_config_init(&c);
+    c.cue_mode = FA_CUE_DEVICE;
+    c.latency = FA_LATENCY_NORMAL;
+    CHECK_EQ(fa_mixer_create(g_engine, &c, &m), FA_OK);
+    CHECK_EQ(fa_mixer_close_cue_device(m), FA_OK);
+    CHECK_EQ(fa_mixer_set_latency_mode(m, FA_LATENCY_LOW), FA_OK);
+    CHECK(!m->cue_dev->device_ok);
+    CHECK_EQ(fa_mixer_set_cue_device(m, NULL), FA_OK);
+    CHECK(m->cue_dev->device_ok);
+    fa_mixer_destroy(m);
+    CHECK_EQ(fa_mixer_create(g_engine, NULL, &m), FA_OK);
+    CHECK_EQ(fa_mixer_close_cue_device(m), FA_ERROR_INVALID_ARG);
+    CHECK_EQ(fa_mixer_close_cue_device(NULL), FA_ERROR_INVALID_ARG);
+    fa_mixer_destroy(m);
+}
+
 /* Lost headphones are silent before the event thread closes them. */
 static void test_no_fallback_cue_silent_at_once(void)
 {
@@ -2227,6 +2443,8 @@ int main(void)
     RUN(test_cue_split);
     RUN(test_deck_meter);
     RUN(test_meter_accuracy);
+    RUN(test_cue_meter);
+    RUN(test_closed_before_play);
     RUN(test_ramp_is_sample_accurate);
     RUN(test_ramp_events);
     RUN(test_tempo_deck_resumes_after_stall);
@@ -2241,6 +2459,8 @@ int main(void)
 #if PIN_CUE_DEVICE
     RUN(test_no_fallback_cue_lost);
     RUN(test_cue_lost_during_moves);
+    RUN(test_no_fallback_cue_only);
+    RUN(test_close_cue);
     RUN(test_no_fallback_cue_silent_at_once);
     RUN(test_no_fallback_both_lost);
 #endif

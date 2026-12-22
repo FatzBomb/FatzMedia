@@ -324,6 +324,13 @@ static int lanes_end(fa_lane* lanes, fa_ramp_watch* ramps, int n, int64_t clock,
     return done;
 }
 
+static int any_sound(const float* x, uint32_t frames)
+{
+    uint32_t i;
+    for (i = 0; i < frames * FA_DEVICE_CHANNELS; i++) if (x[i] != 0.0f) return 1;
+    return 0;
+}
+
 void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t frames)
 {
     int64_t clock = fa_load64(&dev->clock);
@@ -333,7 +340,13 @@ void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t f
     mix_edges me;
     m->check_now = (struct fa_mic_check*)fa_load_ptr(&m->check);   /* the same for the mics and the render */
     fa_lanes_take(m->lanes, MIX_LANES, dev->rate);
-    for (i = 0; i < m->deck_count; i++) fa_lanes_take(m->decks[i].lanes, DECK_LANES, dev->rate);
+    /* A set on a deck without sound applies at once: a fader closed just before the song starts
+     * lets nothing of it through. */
+    for (i = 0; i < m->deck_count; i++) {
+        struct fa_deck* d = &m->decks[i];
+        for (p = 0; p < DECK_LANES; p++) fa_lane_take(&d->lanes[p], d->sounding, dev->rate, NULL);
+        d->sounding = any_sound(d->bus->buf, frames);
+    }
     for (off = 0, k = 0;; off += MIXER_SUB, k++) {
         uint32_t at = off < frames ? off : frames;
         for (p = 0; p < MIX_LANES; p++) {
@@ -379,14 +392,39 @@ void fa_mixer_process(struct fa_mixer* m, fa_device* dev, float* out, uint32_t f
 }
 
 
-/* The master (after the limiter and the device mute) and the cue onto the device's channels.
- * The device mute silences the cue sends too, gliding as the master did over the block
- * (from mute0 to mute1). */
-static void lay_out(struct fa_mixer* m, const float* master, float* out, uint32_t channels, uint32_t frames,
-                    float mute0, float mute1, uint32_t rate)
+/* What the headphones get, into m->cue: the cue sends and the master's share (after the limiter
+ * and the device mute). The device mute silences the sends too, gliding as the master did over
+ * the block (from mute0 to mute1). */
+static void cue_finish(struct fa_mixer* m, const float* master, uint32_t frames, float mute0, float mute1, uint32_t rate)
+{
+    float mute = mute0;
+    uint32_t i;
+    for (i = 0; i < frames; i++) {
+        float* cs = m->cue + (size_t)i * 2;
+        const float* mm = master + (size_t)i * 2;
+        float audible;
+        if (mute != mute1) mute = fa_glide(mute, mute1, 1, rate);
+        audible = 1.0f - mute;
+        cs[0] = clip1(cs[0] * audible + m->cue_master[i] * mm[0]);
+        cs[1] = clip1(cs[1] * audible + m->cue_master[i] * mm[1]);
+    }
+}
+
+/* The cue's meter: silence while no headphones are open (a gap in what is written reads as that). */
+static void cue_meter(struct fa_mixer* m, uint32_t channels, uint32_t frames, int64_t clock)
+{
+    fa_tap* tap = (fa_tap*)fa_load_ptr(&m->cue_tap);
+    int open = m->cue_dev ? fa_load32(&m->cue_dev->running) && !fa_load32(&m->cue_dev->lost)
+                          : channels >= (m->cue_mode == FA_CUE_CHANNELS ? m->cue_channel + 2 : 2);
+    if (!tap) return;
+    if (!open) memset(m->cue, 0, (size_t)frames * FA_DEVICE_CHANNELS * sizeof(float));
+    fa_tap_write(tap, clock, m->cue, frames);
+}
+
+/* The master and the cue (cue_finish) onto the device's channels. */
+static void lay_out(struct fa_mixer* m, const float* master, float* out, uint32_t channels, uint32_t frames)
 {
     uint32_t i, c, cue_at = m->cue_mode == FA_CUE_CHANNELS && channels >= m->cue_channel + 2 ? m->cue_channel : 0;
-    float mute = mute0;
     int cue_here = m->cue_mode == FA_CUE_CHANNELS || m->cue_mode == FA_CUE_SPLIT;   /* not a second device */
     if (channels == 2 && m->cue_mode != FA_CUE_SPLIT) {
         memcpy(out, master, (size_t)frames * 2 * sizeof(float));
@@ -397,12 +435,8 @@ static void lay_out(struct fa_mixer* m, const float* master, float* out, uint32_
         float* o = out + (size_t)i * channels;
         float cl = 0.0f, cr = 0.0f;
         if (cue_here) {
-            const float* cs = m->cue + (size_t)i * 2;
-            float audible;
-            if (mute != mute1) mute = fa_glide(mute, mute1, 1, rate);
-            audible = 1.0f - mute;
-            cl = clip1(cs[0] * audible + m->cue_master[i] * mm[0]);
-            cr = clip1(cs[1] * audible + m->cue_master[i] * mm[1]);
+            cl = m->cue[(size_t)i * 2];
+            cr = m->cue[(size_t)i * 2 + 1];
         }
         for (c = 0; c < channels; c++) o[c] = 0.0f;
         if (channels == 1) {
@@ -431,8 +465,12 @@ void fa_mixer_render(struct fa_mixer* m, fa_device* dev, float* out, uint32_t ch
             fa_mic_check_render(m->check_now, m->master, n, clock);
             m->check_now = NULL;
         }
-        if (m->cue_dev) fa_mixer_cue_render(m, dev, m->master, n, mute0, dev->mute_level);   /* the headphones */
-        lay_out(m, m->master, out + (size_t)done * channels, channels, n, mute0, dev->mute_level, dev->rate);
+        if (m->cue_mode != FA_CUE_NONE) {
+            cue_finish(m, m->master, n, mute0, dev->mute_level, dev->rate);
+            cue_meter(m, channels, n, clock);
+        }
+        if (m->cue_dev) fa_mixer_cue_render(m, dev, m->master, n);   /* the headphones */
+        lay_out(m, m->master, out + (size_t)done * channels, channels, n);
     }
 }
 
@@ -460,6 +498,7 @@ static void free_mixer(struct fa_mixer* m)
     fa_mic_bus_free((fa_mic_bus*)fa_load_ptr(&m->bus));
     fa_mutex_destroy(&m->cb_lock);
     fa_mutex_destroy(&m->lock);
+    fa_tap_free((fa_tap*)fa_load_ptr(&m->cue_tap));
     free(m->cue);
     free(m->cue_master);
     free(m->ramp_ev);
@@ -1281,5 +1320,15 @@ FA_API fa_result FA_CALL fa_deck_get_levels(fa_deck* deck, fa_time window, float
     fa_mutex_lock(&dev->lock);
     r = fa_tap_levels(&deck->tap, dev, window, out_peak, out_rms, channels);
     fa_mutex_unlock(&dev->lock);
+    return r;
+}
+
+FA_API fa_result FA_CALL fa_mixer_get_cue_levels(fa_mixer* mixer, fa_time window, float* out_peak, float* out_rms, uint32_t channels)
+{
+    fa_result r;
+    if (!mixer) return FA_ERROR_INVALID_ARG;
+    fa_mutex_lock(&mixer->device->lock);   /* as fa_deck_get_levels */
+    r = fa_tap_levels(&mixer->cue_tap, mixer->device, window, out_peak, out_rms, channels);
+    fa_mutex_unlock(&mixer->device->lock);
     return r;
 }

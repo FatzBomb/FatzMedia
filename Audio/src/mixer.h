@@ -74,6 +74,7 @@ struct fa_deck {
     float side_w[3];             /* thru, A, B: glide between sides over 5 ms */
     float gain_in[DECK_LANES];   /* lane_gain's last dB per lane (trim, EQ), and its gain */
     float gain_out[DECK_LANES];
+    int sounding;                /* its stream gave sound in the last block */
     float z[ISO_SECTIONS][2][2]; /* isolator filter memory, per section and channel */
 };
 
@@ -134,9 +135,11 @@ struct fa_mixer {
     biquad lp1, hp1, lp2, hp2, ap2;
     /* audio thread */
     float master[FA_MIXER_BLOCK * FA_DEVICE_CHANNELS];
-    float* cue;                  /* FA_MIXER_BLOCK stereo frames: the cue sends, scaled by (1 - mix) x gain */
+    float* cue;                  /* FA_MIXER_BLOCK stereo frames: the cue sends, scaled by (1 - mix) x gain;
+                                    from cue_finish on, what the headphones get */
     float* cue_master;           /* FA_MIXER_BLOCK: mix x gain, the master's share of the cue.
                                     Both made only with a cue (cue_mode not FA_CUE_NONE) */
+    fa_atomic_ptr cue_tap;       /* fa_mixer_get_cue_levels */
     /* Mics (mic.c): slots published to the audio thread, which runs them each block. */
     fa_atomic_ptr mics[FA_MIC_MAX];                   /* struct fa_mic*; changed under the lock */
     struct fa_mic* removed[FA_MIC_MAX];               /* fa_mixer_destroy's mics, freed with the mixer
@@ -294,13 +297,13 @@ typedef struct fa_cue_dev {
     int lost_reported;           /* FA_EVENT_CUE_LOST raised (mixer lock) */
     ma_device_id id;             /* the headphones asked for, when has_id (else the default output); mixer lock */
     int has_id;
+    int closed;                  /* fa_mixer_close_cue_device: only fa_mixer_set_cue_device opens it (mixer lock) */
     fa_bridge br;
     fa_atomic32 stopping;        /* closing it: not a loss */
     fa_atomic32 lost;
     fa_atomic32 running;         /* the headphones are open: the master lines up with them */
     fa_atomic32 rate, period;    /* the headphones as opened (frames, at their rate) */
     fa_atomic64 os_ns;           /* their buffer, as the OS reports it */
-    float cue[FA_MIXER_BLOCK * FA_DEVICE_CHANNELS];   /* master callback: this block's cue */
 } fa_cue_dev;
 
 enum { MIC_GAIN = 0, MIC_MUTE, MIC_PAN, MIC_MONITOR, MIC_LOW_CUT, MIC_REVERB, MIC_ECHO, MIC_LANES };
@@ -378,11 +381,9 @@ static inline int fa_mixer_pinned(const struct fa_mixer* m) { return (m->flags &
 fa_result fa_mixer_cue_create(struct fa_mixer* m, const char* id);   /* fa_mixer_create */
 void fa_mixer_cue_free(struct fa_mixer* m);                           /* the device closes */
 void fa_mixer_cue_reopen(struct fa_mixer* m, fa_latency_mode mode);  /* master closed, mixer lock */
-/* Master callback, FA_CUE_DEVICE: the cue (stereo; the device mute glides from mute0 to
- * mute1 over the block) into the bridge, the alignment, and the master's delay on
- * `master` in place. */
-void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames, float mute0,
-                         float mute1);
+/* Master callback, FA_CUE_DEVICE: the cue (m->cue, finished) into the bridge, the alignment,
+ * and the master's delay on `master` in place. */
+void fa_mixer_cue_render(struct fa_mixer* m, fa_device* dev, float* master, uint32_t frames);
 /* fa_mixer_get_latency: the cue's latency, the alignment, its kind. */
 void fa_mixer_cue_latency(struct fa_mixer* m, fa_time* cue, fa_time* alignment, int32_t* kind);
 /* fa_mixer_service, mixer lock: whether a loss is to be reported (once). With

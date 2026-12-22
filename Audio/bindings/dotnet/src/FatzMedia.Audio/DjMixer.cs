@@ -310,7 +310,7 @@ public sealed partial class DjMixer : IDisposable
     /// <exception cref="ArgumentException"><paramref name="headphones"/> is not a playback device.</exception>
     /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> when the mixer was made without
     /// <see cref="CueOutput.Device"/>, or with <see cref="DjMixerOptions.NoFallback"/> for the default or the master's
-    /// device (the headphones stay as they are); the open error (the cue stays silent) when the device won't open.</exception>
+    /// device (the headphones stay as they are; <see cref="CloseCueDevice"/> is how to have none); the open error (the cue stays silent) when the device won't open.</exception>
     public unsafe void SetCueDevice(AudioDeviceInfo? headphones)
     {
         if (headphones is { Kind: not DeviceKind.Playback })
@@ -324,6 +324,55 @@ public sealed partial class DjMixer : IDisposable
         finally
         {
             if (id != null) Marshal.FreeCoTaskMem((nint)id);
+        }
+    }
+
+    /// <summary>
+    /// Second-device cue: closes the headphones and forgets their device, which the master may then move to. The cue is
+    /// silent, without a <see cref="CueLost"/>, and the master plays on untouched, until <see cref="SetCueDevice"/> opens
+    /// headphones again. Does nothing when none are open.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    /// <exception cref="AudioException"><see cref="ErrorCode.InvalidArgument"/> when the mixer was made without
+    /// <see cref="CueOutput.Device"/>.</exception>
+    public void CloseCueDevice()
+    {
+        using var lease = Lease();
+        AudioException.ThrowIfFailed(NativeMethods.fa_mixer_close_cue_device(Native));
+    }
+
+    /// <summary>
+    /// The headphones' meter: peak and RMS of what the cue sends them, after <see cref="CueMix"/> and
+    /// <see cref="CueGain"/> (in stereo, also with <see cref="CueOutput.Split"/>). A deck's own meter is after its fader, so
+    /// this one shows a deck that is in the headphones only. Silence without headphones: none asked for, not open, closed or
+    /// gone. The first call starts measuring, so it reads silence.
+    /// </summary>
+    /// <param name="window">Length of the measurement window; defaults to 50 ms, at most about 1 s.</param>
+    /// <returns>Levels for left and right.</returns>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    public StreamLevels GetCueLevels(TimeSpan? window = null)
+    {
+        var peak = new float[2];
+        var rms = new float[2];
+        GetCueLevels(peak, rms, window);
+        return new StreamLevels(peak, rms);
+    }
+
+    /// <summary>Like <see cref="GetCueLevels(TimeSpan?)"/>, into your own buffers (no allocation per call).</summary>
+    /// <param name="peak">Receives the left and right peaks (at least 2 values).</param>
+    /// <param name="rms">Receives the left and right RMS values (at least 2 values).</param>
+    /// <param name="window">Length of the measurement window; defaults to 50 ms, at most about 1 s.</param>
+    /// <exception cref="ArgumentException">A span shorter than 2.</exception>
+    /// <exception cref="ObjectDisposedException">The mixer was disposed.</exception>
+    public unsafe void GetCueLevels(Span<float> peak, Span<float> rms, TimeSpan? window = null)
+    {
+        if (peak.Length < 2 || rms.Length < 2) throw new ArgumentException("Room for left and right is needed.", peak.Length < 2 ? nameof(peak) : nameof(rms));
+        using var lease = Lease();
+        fixed (float* pp = peak)
+        fixed (float* pr = rms)
+        {
+            AudioException.ThrowIfFailed(NativeMethods.fa_mixer_get_cue_levels(
+                Native, TimeConvert.ToNanoseconds(window ?? StreamLevels.DefaultWindow), pp, pr, 2));
         }
     }
 

@@ -2083,7 +2083,7 @@ FA_API fa_result FA_CALL fa_stream_get_vocal_removal(fa_stream* stream, float* o
 
 ### DJ mixer
 
-Functions: `fa_mixer_config_init`, `fa_mixer_create`, `fa_mixer_destroy`, `fa_mixer_get_device`, `fa_mixer_get_deck`, `fa_mixer_get_output_channels`, `fa_mixer_set_latency_mode`, `fa_mixer_get_latency_mode`, `fa_mixer_set_device`, `fa_mixer_set_cue_device`, `fa_mixer_set_param`, `fa_mixer_get_param`, `fa_mixer_ramp_param`, `fa_mixer_set_crossfader_curve`, `fa_mixer_get_crossfader_curve`
+Functions: `fa_mixer_config_init`, `fa_mixer_create`, `fa_mixer_destroy`, `fa_mixer_get_device`, `fa_mixer_get_deck`, `fa_mixer_get_output_channels`, `fa_mixer_set_latency_mode`, `fa_mixer_get_latency_mode`, `fa_mixer_set_device`, `fa_mixer_set_cue_device`, `fa_mixer_close_cue_device`, `fa_mixer_set_param`, `fa_mixer_get_param`, `fa_mixer_ramp_param`, `fa_mixer_set_crossfader_curve`, `fa_mixer_get_crossfader_curve`
 
 ```c
 /* A DJ mixer: two decks on one output device, each with a channel fader, a trim,
@@ -2233,10 +2233,16 @@ FA_API fa_result FA_CALL fa_mixer_set_device(fa_mixer* mixer, const char* device
  * anew. A malformed id is FA_ERROR_INVALID_ARG and changes nothing; when the device won't
  * open the cue stays silent and the result is the open error.
  * FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE; on a
- * FA_MIXER_NO_FALLBACK mixer also for NULL, "" or the master's device (changing nothing). The headphones
+ * FA_MIXER_NO_FALLBACK mixer also for NULL, "" or the master's device (changing nothing;
+ * fa_mixer_close_cue_device is how to have none). The headphones
  * follow the latency mode (fa_mixer_set_latency_mode), with FA_LATENCY_LOW's period in
  * exclusive mode: they are reopened with the master. */
 FA_API fa_result FA_CALL fa_mixer_set_cue_device(fa_mixer* mixer, const char* device_id);
+/* FA_CUE_DEVICE: closes the headphones and forgets their device, which the master may then
+ * move to. The cue is silent, with no event and nothing changed for the master, until
+ * fa_mixer_set_cue_device opens headphones again; nothing else does. FA_OK also when there
+ * are none open; FA_ERROR_INVALID_ARG when the mixer was made without FA_CUE_DEVICE. */
+FA_API fa_result FA_CALL fa_mixer_close_cue_device(fa_mixer* mixer);
 
 typedef enum fa_mix_param {
     FA_MIX_CROSSFADER = 0, /* 0 = side A only, 0.5 = the middle (default), 1 = side B only */
@@ -2249,9 +2255,10 @@ typedef enum fa_mix_param {
                               effect at once; not rampable */
 } fa_mix_param;
 
-/* Sets glide over 5 ms; ramps take the curve in `ramp` and start at `device_time` on
- * the device clock (0 = at once), as fa_stream_ramp_param does. Out-of-range values
- * are clamped.
+/* Sets glide over 5 ms (a deck's apply at once while it has no sound: a fader closed before
+ * the song starts lets nothing of it through); ramps take the curve in `ramp` and start
+ * at `device_time` on the device clock (0 = at once), as fa_stream_ramp_param does.
+ * Out-of-range values are clamped.
  * A mixer or deck ramp runs on the device clock, whatever is on the decks: it goes on while
  * a deck is empty, paused or loaded anew, and stands still only while the master output is
  * stopped or lost. A new ramp starts from the value the old one reached.
@@ -2276,7 +2283,7 @@ FA_API fa_result FA_CALL fa_mixer_get_crossfader_curve(fa_mixer* mixer, fa_xfade
 
 ### Decks
 
-Functions: `fa_deck_load`, `fa_deck_get_stream`, `fa_deck_set_param`, `fa_deck_get_param`, `fa_deck_ramp_param`, `fa_deck_set_cue_point`, `fa_deck_get_cue_point`, `fa_deck_cue`, `fa_deck_set_loop`, `fa_deck_get_loop`, `fa_deck_set_slip`, `fa_deck_get_slip`, `fa_deck_get_slip_position`, `fa_deck_slip_return`, `fa_deck_get_levels`
+Functions: `fa_deck_load`, `fa_deck_get_stream`, `fa_deck_set_param`, `fa_deck_get_param`, `fa_deck_ramp_param`, `fa_deck_set_cue_point`, `fa_deck_get_cue_point`, `fa_deck_cue`, `fa_deck_set_loop`, `fa_deck_get_loop`, `fa_deck_set_slip`, `fa_deck_get_slip`, `fa_deck_get_slip_position`, `fa_deck_slip_return`, `fa_deck_get_levels`, `fa_mixer_get_cue_levels`
 
 ```c
 #define FA_DECK_LOAD_FORCE  (1u << 0)  /* replace a stream that is playing and heard */
@@ -2357,6 +2364,12 @@ FA_API fa_result FA_CALL fa_deck_slip_return(fa_deck* deck);
  * Neither waits for a device that is being opened. */
 FA_API fa_result FA_CALL fa_deck_get_levels(fa_deck* deck, fa_time window, float* out_peak, float* out_rms,
                                             uint32_t channels);
+/* The headphones' meter: what the cue sends them, after FA_MIX_CUE_MIX and FA_MIX_CUE_GAIN (in
+ * stereo, also with FA_CUE_SPLIT), otherwise as fa_deck_get_levels. A deck's own meter is after
+ * its fader, so this one shows a deck that is in the headphones only. Zeros without
+ * headphones: none asked for, not open, closed or gone. */
+FA_API fa_result FA_CALL fa_mixer_get_cue_levels(fa_mixer* mixer, fa_time window, float* out_peak, float* out_rms,
+                                                 uint32_t channels);
 ```
 
 
