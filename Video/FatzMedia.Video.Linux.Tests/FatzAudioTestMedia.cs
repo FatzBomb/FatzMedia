@@ -48,6 +48,106 @@ static class FatzAudioTestMedia
     }
 
     /// <summary>
+    /// Writes a 25 fps AVI with uncompressed video (64x48, each frame one grey: <see cref="AviGrey"/>), a 16-bit stereo
+    /// 440 Hz tone in 0.2 s chunks and an index, so it can be sought; no encoder is needed. Whole multiples of 0.2 s.
+    /// </summary>
+    public static string WriteAvi(string directory, string name, double seconds)
+    {
+        const int Width = 64, Height = 48, FrameBytes = Width * Height * 3;
+        const int AudioPerFrame = SampleRate / AviFramesPerSecond;
+        const int FramesPerChunk = AviFramesPerSecond / 5, AudioPerChunk = AudioPerFrame * FramesPerChunk;
+        const int AudioBytes = AudioPerChunk * 2 * sizeof(short);
+        var frames = (int)Math.Round(seconds * AviFramesPerSecond);
+
+        var movi = new MemoryStream();
+        var index = new MemoryStream();
+        using (var data = new BinaryWriter(movi, Encoding.ASCII, leaveOpen: true))
+        using (var entries = new BinaryWriter(index, Encoding.ASCII, leaveOpen: true))
+        {
+            var picture = new byte[FrameBytes];
+            var sound = new short[AudioPerChunk * 2];
+            for (var frame = 0; frame < frames; frame++)
+            {
+                if (frame % FramesPerChunk == 0)
+                {
+                    for (var i = 0; i < AudioPerChunk; i++)
+                        sound[i * 2] = sound[(i * 2) + 1] = (short)(0.5 * short.MaxValue * Math.Sin(2 * Math.PI * 440 * ((frame * AudioPerFrame) + i) / SampleRate));
+                    WriteChunk(data, entries, "01wb", System.Runtime.InteropServices.MemoryMarshal.AsBytes(sound.AsSpan()));
+                }
+
+                Array.Fill(picture, AviGrey(frame));
+                WriteChunk(data, entries, "00db", picture);
+            }
+        }
+
+        var headers = List("hdrl",
+            Chunk("avih", Bytes(w =>
+            {
+                foreach (var value in new[] { 1_000_000 / AviFramesPerSecond, (FrameBytes * AviFramesPerSecond) + (SampleRate * 4), 0, 0x10, frames, 0, 2, FrameBytes, Width, Height, 0, 0, 0, 0 })
+                    w.Write(value);
+            })),
+            List("strl",
+                Chunk("strh", StreamHeader("vids", 1, AviFramesPerSecond, frames, FrameBytes, 0)),
+                Chunk("strf", Bytes(w =>
+                {
+                    w.Write(40);
+                    w.Write(Width);
+                    w.Write(Height);
+                    w.Write((short)1);
+                    w.Write((short)24);
+                    foreach (var value in new[] { 0, FrameBytes, 0, 0, 0, 0 })
+                        w.Write(value);
+                }))),
+            List("strl",
+                Chunk("strh", StreamHeader("auds", 4, SampleRate * 4, frames * AudioPerFrame, AudioBytes, 4)),
+                Chunk("strf", Bytes(w =>
+                {
+                    w.Write((short)1);
+                    w.Write((short)2);
+                    w.Write(SampleRate);
+                    w.Write(SampleRate * 4);
+                    w.Write((short)4);
+                    w.Write((short)16);
+                }))));
+        var body = List("movi", movi.ToArray());
+        var idx1 = Chunk("idx1", index.ToArray());
+
+        var path = Path.Combine(directory, name);
+        using var file = new BinaryWriter(File.Create(path));
+        file.Write("RIFF"u8);
+        file.Write(4 + headers.Length + body.Length + idx1.Length);
+        file.Write("AVI "u8);
+        file.Write(headers);
+        file.Write(body);
+        file.Write(idx1);
+        return path;
+
+        static void WriteChunk(BinaryWriter data, BinaryWriter entries, string id, ReadOnlySpan<byte> bytes)
+        {
+            entries.Write(Encoding.ASCII.GetBytes(id));
+            entries.Write(0x10); // a key frame
+            entries.Write((int)data.BaseStream.Position + 4); // from the "movi" name
+            entries.Write(bytes.Length);
+            data.Write(Encoding.ASCII.GetBytes(id));
+            data.Write(bytes.Length);
+            data.Write(bytes);
+        }
+
+        static byte[] StreamHeader(string type, int scale, int rate, int length, int buffer, int sampleSize) => Bytes(w =>
+        {
+            w.Write(Encoding.ASCII.GetBytes(type));
+            foreach (var value in new[] { 0, 0, 0, 0, scale, rate, 0, length, buffer, -1, sampleSize })
+                w.Write(value);
+            w.Write(0L); // the frame rectangle
+        });
+    }
+
+    public const int AviFramesPerSecond = 25;
+
+    /// <summary>The grey of frame <paramref name="frame"/> of a <see cref="WriteAvi"/> file.</summary>
+    public static byte AviGrey(int frame) => (byte)(16 + (frame % 20 * 10));
+
+    /// <summary>
     /// Writes a minimal SF2: one preset (bank 0, program 0) whose one instrument plays a looped
     /// 441 Hz sine sample over every key.
     /// </summary>

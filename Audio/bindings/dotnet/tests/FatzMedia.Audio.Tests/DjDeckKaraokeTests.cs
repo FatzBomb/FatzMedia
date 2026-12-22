@@ -1,0 +1,252 @@
+using System.Diagnostics;
+using Xunit;
+
+namespace FatzMedia.Audio.Tests;
+
+/// <summary>
+/// A CD+G song on a mixer deck, on the null output in real time: its sound goes through the deck, and the graphics show
+/// what is heard across pause, seek, tempo, fade-out and song swap. Real time, so the bounds are generous.
+/// </summary>
+public sealed class DjDeckKaraokeTests : IDisposable
+{
+    const int PacksPerStep = 30;   // the picture changes colour every 0.1 s (300 packs a second)
+    const double StepSeconds = PacksPerStep / 300.0;
+
+    readonly AudioEngine _engine = AudioEngine.Create(new AudioEngineOptions { NullOutput = true, NoCache = true });
+    readonly DjMixer _mixer;
+
+    public DjDeckKaraokeTests() => _mixer = _engine.CreateDjMixer(new DjMixerOptions { Latency = LatencyMode.Normal });
+
+    public void Dispose()
+    {
+        _mixer.Dispose();
+        _engine.Dispose();
+    }
+
+    [Fact]
+    public async Task Song_IsHeardThroughTheDeck_AndTheGraphicsFollow()
+    {
+        using var song = OpenSong(firstColor: 0);
+        using var graphics = Surface(song);
+        _mixer.Decks[0].Load(song);
+        song.Play();
+        await WaitForSound();
+        Follow(song, graphics, firstColor: 0, rate: 1);
+        await TestAudio.WaitFor(() => _mixer.Decks[0].GetLevels().Peak[0] > 0.1f);
+
+        _mixer.Decks[0].Gain = 0;      // the deck's fader is what the room hears
+        await WaitForSilence();
+        Follow(song, graphics, firstColor: 0, rate: 1);
+    }
+
+    [Fact]
+    public async Task Pause_HoldsClockAndPicture_AndResumeGoesOnFromThere()
+    {
+        using var song = OpenSong(firstColor: 0);
+        using var graphics = Surface(song);
+        _mixer.Decks[0].Load(song);
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock > TimeSpan.FromSeconds(0.5));
+        song.Pause();
+        await WaitForSilence();
+        await Task.Delay(100);         // what the device still held
+        var held = song.Clock;
+        var color = Color(graphics);
+        AssertPicture(song, graphics, 0);
+        await Task.Delay(300);
+        Assert.Equal(held, song.Clock);
+        Assert.Equal(color, Color(graphics));
+
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock > held);
+        Assert.InRange((song.Clock - held).TotalSeconds, 0, 0.5);
+        Follow(song, graphics, firstColor: 0, rate: 1);
+    }
+
+    [Fact]
+    public async Task Seek_PlayingOrPaused_ShowsThePictureOfTheTarget()
+    {
+        using var song = OpenSong(firstColor: 0);
+        using var graphics = Surface(song);
+        _mixer.Decks[0].Load(song);
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock > TimeSpan.FromSeconds(0.3));
+        foreach (var target in new[] { 12.34, 3.21 })
+        {
+            song.Position = TimeSpan.FromSeconds(target);
+            await TestAudio.WaitFor(() => Math.Abs(song.Clock.TotalSeconds - target) < 1 && song.Clock.TotalSeconds > target + 0.05);
+            Follow(song, graphics, firstColor: 0, rate: 1);
+        }
+
+        song.Pause();
+        song.Position = TimeSpan.FromSeconds(8.05);
+        await TestAudio.WaitFor(() => Math.Abs(song.Clock.TotalSeconds - 8.05) < 0.02);
+        Assert.Equal(80 % 16, Color(graphics));
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock.TotalSeconds > 8.1);
+        Follow(song, graphics, firstColor: 0, rate: 1);
+    }
+
+    [Fact]
+    public async Task Tempo_ChangedWhilePlaying_KeepsThePictureWithTheSound()
+    {
+        using var song = OpenSong(firstColor: 0);
+        using var graphics = Surface(song);
+        _mixer.Decks[0].Load(song);
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock > TimeSpan.FromSeconds(0.3));
+        foreach (var tempo in new[] { 1.25f, 0.8f, 1f })
+        {
+            var before = song.Clock;
+            song.Tempo = tempo;
+            Assert.InRange((song.Clock - before).TotalSeconds, 0, 0.2);   // no jump
+            await Task.Delay(400);                                        // what was already decoded at the old tempo
+            Follow(song, graphics, firstColor: 0, rate: tempo);
+        }
+
+        // Paused, sought and resumed with the tempo changed.
+        song.Tempo = 1.25f;
+        song.Pause();
+        song.Position = TimeSpan.FromSeconds(15);
+        song.Play();
+        await TestAudio.WaitFor(() => song.Clock.TotalSeconds is > 15.1 and < 17);
+        await Task.Delay(200);
+        Follow(song, graphics, firstColor: 0, rate: 1.25);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FadeOut_SilencesTheSong_WhileThePictureGoesOn(bool byDeck)
+    {
+        using var song = OpenSong(firstColor: 0);
+        using var graphics = Surface(song);
+        var deck = _mixer.Decks[0];
+        deck.Load(song);
+        song.Play();
+        await WaitForSound();
+        if (byDeck) deck.Ramp(DeckParameter.Gain, 0, TimeSpan.FromSeconds(1));
+        else song.Ramp(AudioParameter.Volume, 0, TimeSpan.FromSeconds(1));
+        Follow(song, graphics, firstColor: 0, rate: 1);   // during the fade
+        await WaitForSilence();
+        Follow(song, graphics, firstColor: 0, rate: 1);   // and after it
+    }
+
+    [Fact]
+    public async Task SongSwap_ShowsTheNewSongFromItsStart_AndLeavesTheOldOneWhereItWas()
+    {
+        using var first = OpenSong(firstColor: 0);
+        using var second = OpenSong(firstColor: 7);
+        using var firstGraphics = Surface(first);
+        using var secondGraphics = Surface(second);
+        var deck = _mixer.Decks[0];
+        deck.Load(first);
+        first.Tempo = 1.25f;           // the next song has its own tempo
+        first.Play();
+        await TestAudio.WaitFor(() => first.Clock > TimeSpan.FromSeconds(0.7));
+        deck.Load(second, force: true);
+        Assert.Same(second, deck.Stream);
+        Assert.Equal(TimeSpan.Zero, second.Clock);
+        second.Play();
+        await WaitForSound();
+        Follow(second, secondGraphics, firstColor: 7, rate: 1);
+        var left = first.Clock;
+        AssertPicture(first, firstGraphics, 0);
+        await Task.Delay(200);
+        Assert.Equal(left, first.Clock);
+
+        // Back again, crossfaded from deck to deck: each picture follows its own song.
+        _mixer.Decks[1].Load(first);
+        first.Play();
+        _mixer.Crossfader.Position = 0;
+        _mixer.Crossfader.Ramp(1, TimeSpan.FromSeconds(0.5));
+        await TestAudio.WaitFor(() => first.Clock > left + TimeSpan.FromSeconds(0.6));   // past what 1.25 left decoded
+        Follow(first, firstGraphics, firstColor: 0, rate: 1.25);
+        Follow(second, secondGraphics, firstColor: 7, rate: 1);
+    }
+
+    /// <summary>A fed soundtrack (a video's) with its tempo changed on a deck runs dry for a moment: the clock goes on with the new audio.</summary>
+    [Theory]
+    [InlineData(1.25f)]
+    [InlineData(0.8f)]
+    public async Task FedSoundtrack_WithTempo_GoesOnAfterAStall(float tempo)
+    {
+        using var sound = _engine.CreatePushStream(new AudioFormat(SampleFormat.Float32, 48000, 2));
+        _mixer.Decks[0].Load(sound);
+        sound.Tempo = tempo;
+        sound.Push(Tone(0.5));
+        sound.Play();
+        await TestAudio.WaitFor(() => sound.State == StreamState.Buffering && sound.Clock > TimeSpan.FromSeconds(0.3));
+        var dry = sound.Clock;
+        sound.Push(Tone(3));
+        await TestAudio.WaitFor(() => sound.Clock > dry + TimeSpan.FromSeconds(0.5));
+        Assert.Equal(StreamState.Playing, sound.State);
+    }
+
+    AudioStream OpenSong(int firstColor)
+    {
+        var song = _engine.OpenMemory(TestAudio.SineWav(seconds: 30));
+        song.LoadCdg(Steps(30, firstColor));
+        Assert.True(song.HasCdg);
+        return song;
+    }
+
+    static CdgSurface Surface(AudioStream song) => song.CreateCdgSurface(new CdgSurfaceOptions { PixelFormat = CdgPixelFormat.Indexed8 });
+
+    /// <summary>Graphics whose whole screen takes the next of the 16 colours every 0.1 s.</summary>
+    static byte[] Steps(int seconds, int firstColor)
+    {
+        var cdg = new byte[seconds * 300 * 24];
+        for (var step = 0; step * PacksPerStep < seconds * 300; step++)
+        {
+            var pack = cdg.AsSpan(step * PacksPerStep * 24, 24);
+            pack[0] = 9;                                  // CD+G
+            pack[1] = 1;                                  // memory preset
+            pack[4] = (byte)((firstColor + step) % 16);   // the colour
+        }
+
+        return cdg;
+    }
+
+    static float[] Tone(double seconds)
+    {
+        var samples = new float[(int)(seconds * 48000) * 2];
+        for (var i = 0; i < samples.Length; i++) samples[i] = 0.3f * MathF.Sin(2 * MathF.PI * 440 * (i / 2) / 48000f);
+        return samples;
+    }
+
+    static int Color(CdgSurface graphics) => graphics.Update().BackgroundIndex;
+
+    /// <summary>The picture is the one of a moment between the clock read before it and the one after (a pack either way).</summary>
+    static void AssertPicture(AudioStream song, CdgSurface graphics, int firstColor)
+    {
+        var from = song.Clock.TotalSeconds;
+        var color = Color(graphics);
+        var to = song.Clock.TotalSeconds;
+        if (color < 0 && from < 0.01) return;   // nothing drawn before the first pack
+        for (var step = (int)Math.Floor((from - 0.004) / StepSeconds); step <= (int)Math.Floor((to + 0.004) / StepSeconds); step++)
+            if (color == (firstColor + Math.Max(0, step)) % 16) return;
+        Assert.Fail($"Colour {color} shown at {from:F3}..{to:F3} s (first colour {firstColor}).");
+    }
+
+    /// <summary>For 0.8 s: the clock never goes back and runs at <paramref name="rate"/>, and every picture is that of the clock.</summary>
+    static void Follow(AudioStream song, CdgSurface graphics, int firstColor, double rate)
+    {
+        var watch = Stopwatch.StartNew();
+        TimeSpan start = song.Clock, previous = start;
+        while (watch.Elapsed < TimeSpan.FromSeconds(0.8))
+        {
+            AssertPicture(song, graphics, firstColor);
+            var clock = song.Clock;
+            Assert.True(clock >= previous, $"The clock went back: {previous} -> {clock}");
+            previous = clock;
+            Thread.Sleep(5);
+        }
+
+        Assert.InRange((song.Clock - start) / watch.Elapsed, rate * 0.85, rate * 1.15);
+    }
+
+    Task WaitForSound() => TestAudio.WaitFor(() => _mixer.Output.GetLevels().Peak[0] > 0.1f);
+
+    Task WaitForSilence() => TestAudio.WaitFor(() => _mixer.Output.GetLevels().Peak[0] < 0.001f);
+}
