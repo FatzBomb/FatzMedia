@@ -146,7 +146,7 @@ static void publish_callback_time(fa_device* dev, int64_t frame, uint32_t frames
 {
     int64_t t = now_ns, slew = slew_bits(0.0), slew_ns = dev->rate ? (int64_t)((double)frames * 1e9 / (double)dev->rate) : 0;
     if (dev->cb_prev_time && dev->rate) {
-        int64_t expected = dev->cb_prev_time + (int64_t)((double)dev->cb_prev_frames * 1e9 / (double)dev->rate);
+        int64_t expected = dev->cb_prev_time + (int64_t)((double)fa_load32(&dev->cb_prev_frames) * 1e9 / (double)dev->rate);
         int64_t err = now_ns - expected;
         if (err > -20000000 && err < 20000000) {
             /* Only this thread writes these, so it reads them without the seqlock. */
@@ -181,7 +181,7 @@ static void render_block(fa_device* dev, float* out, uint32_t frames, int64_t no
     struct fa_mixer* mixer = (struct fa_mixer*)fa_load_ptr(&dev->mixer);
     uint32_t i;
     publish_callback_time(dev, fa_load64(&dev->clock), frames, now_ns);
-    dev->cb_prev_frames = frames;
+    fa_store32(&dev->cb_prev_frames, (int32_t)frames);
     dev->xf_busy = !fa_mutex_trylock(&dev->xf_lock);   /* never waits */
     memset(out, 0, (size_t)frames * FA_DEVICE_CHANNELS * sizeof(float));
     fa_buses_begin(dev);

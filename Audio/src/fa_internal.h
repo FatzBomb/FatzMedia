@@ -1298,7 +1298,7 @@ struct fa_device {
     fa_atomic64 cb_slew, cb_slew_from, cb_slew_ns;   /* the step left to glide over (publish_callback_time) */
     uintptr_t null_thread;       /* audio thread: the null output's thread that was raised (data_callback) */
     int64_t cb_prev_time;        /* audio thread: smoothing state */
-    uint32_t cb_prev_frames;
+    fa_atomic32 cb_prev_frames;  /* frames of the last callback; the meters read it too */
     fa_atomic64 epoch;           /* odd while the audio callback runs */
     /* Callback load (fa_engine_get_stats), in percent of the audio each callback made:
      * written by the audio callback, read by any thread. */
