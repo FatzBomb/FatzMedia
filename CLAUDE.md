@@ -11,6 +11,6 @@ FatzMedia.Video in `Video/` (was FatzBombMedia).
   from Audio's CMake build (`Audio\build\bin\Release` by default). `FatzMedia.sln` at the root opens both.
 - The native library and C API keep the FatzAudio names (`fatzaudio.dll`, `fa_*`); the .NET names are
   `FatzMedia.Audio` and `FatzMedia.Video`.
-- No Claude or Copilot review workflows in .github/workflows; review with /code-review before a PR.
+- No Claude or Copilot review workflows in .github/workflows.
 - Workflows live in the root `.github/workflows`: Audio's run in `Audio/`, the `video-*` ones in `Video/`.
 - Merging a PR here: squash, except a PR that brings in another repository's history (merge commit).

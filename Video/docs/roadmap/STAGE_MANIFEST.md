@@ -1,5 +1,7 @@
 # Stage Manifest
 
+Not kept up to date after 2026-12-24: it records the stages up to then.
+
 ## Active
 
 Stages with a slice pending the owner's smoke or planned slices still to do. A stage moves to

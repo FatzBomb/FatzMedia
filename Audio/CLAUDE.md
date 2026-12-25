@@ -3,7 +3,7 @@
 The `Audio\` folder of the FatzMedia repo: FatzMedia.Audio. See the root CLAUDE.md.
 
 - Docs are part of every feature: header comments, .NET XML docs (CS1591 is an error in the
-  binding) and a `docs/features` page with C and C# examples. The API should be intuitive.
+  binding) and a `docs/features` page with C and C# examples.
 - The .NET package and assembly are `FatzMedia.Audio` (namespace `FatzMedia.Audio`); the native library
   and C API keep their names (`fatzaudio.dll` / `libfatzaudio`, `fa_*`). Never name the managed assembly
   `FatzAudio.dll`: it would collide with the native `fatzaudio.dll` on Windows.

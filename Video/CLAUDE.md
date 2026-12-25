@@ -10,8 +10,8 @@ The `Video\` folder of the FatzMedia repo: FatzMedia.Video, the video engine. Se
 
 ## FatzMedia.Video
 .NET 10 media engine: UI-agnostic Core, renderer packages, platform packages, UI adapters, and
-test hosts. Read `docs/CURRENT_ARCHITECTURE.md`, `docs/VALIDATION.md`,
-`docs/NATIVE_DEPENDENCIES.md` and `docs/roadmap/STAGE_MANIFEST.md` when the task touches them,
+test hosts. Read `docs/CURRENT_ARCHITECTURE.md`, `docs/VALIDATION.md`
+and `docs/NATIVE_DEPENDENCIES.md` when the task touches them,
 not up front.
 
 ## Build
@@ -39,7 +39,7 @@ not up front.
 - The project reference DAG is pinned in `scripts/check-core-boundary.ps1`; update it on
   purpose when adding a project or reference. `check-adapter-boundary.ps1`,
   `check-wpf-boundary.ps1` and `check-presentation-parity.ps1` guard the rest.
-- Audio is FatzAudio (FatzMedia.Audio, 037A).
+- Audio is FatzAudio (FatzMedia.Audio).
   Keep engine specifics behind `IAudioEngine` and its internal seams.
 - Non-goals: plugin architecture, DVD/Blu-ray, playlist/library ownership. Audio CD and CD+G
   discs are in scope.
@@ -68,10 +68,8 @@ not up front.
   A Windows-only test file needs a `D3D11*`/`Direct3D11*` name or an entry in the `Exclude` list
   of `Portable.Tests`. Tests that mutate `FileTypes` use `[Collection("File type registry")]`.
 - Windows CI is the source of truth for the full build and test run, the boundary scripts and
-  format. WPF, D3D11 and native playback are verified manually (`docs/VALIDATION.md` and each
-  stage's update note).
+  format. WPF, D3D11 and native playback are verified manually (`docs/VALIDATION.md`, and the notes in
+  `docs/roadmap/updates/`).
 
 ## Workflow
-- Work in bounded stages with clear acceptance criteria. Each stage's decisions and manual smoke steps go in
-  `docs/roadmap/updates/<stage>_<n>/StageUpdate.md`, so the hand checks can be run later; keep
-  `docs/roadmap/STAGE_MANIFEST.md` current. Bugs and deferred findings go in `docs/roadmap/ENGINEERING_ISSUES.md`.
+- Bugs and deferred findings go in `docs/roadmap/ENGINEERING_ISSUES.md`.
