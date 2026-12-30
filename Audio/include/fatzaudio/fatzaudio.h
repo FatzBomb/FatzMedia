@@ -867,7 +867,8 @@ FA_API fa_result FA_CALL fa_sound_get_voices(fa_sound* sound, fa_stream** out_vo
  * FatzAudio's own HTTP/1.1 client. */
 
 typedef enum fa_net_flags {
-    FA_NET_NO_RECONNECT = 1 << 0,  /* end the stream when the connection drops */
+    FA_NET_NO_RECONNECT = 1 << 0,  /* end the stream when the connection drops (HLS: a segment
+                                      that fails isn't fetched again) */
     FA_NET_NO_ICY       = 1 << 1   /* do not ask radio servers for song titles */
 } fa_net_flags;
 

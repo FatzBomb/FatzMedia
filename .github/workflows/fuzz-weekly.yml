@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       execs:
-        description: 'Executions per target (about 70 to 250 a second under the sanitizers)'
+        description: 'Executions per target (about 70 to 250 a second under the sanitizers; cdg is slower and runs a twentieth)'
         type: string
         default: '60000'
 

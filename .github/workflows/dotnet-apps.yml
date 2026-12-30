@@ -53,6 +53,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # The Mac image's own newer .NET would win otherwise, and its iOS tools want an Xcode the image lacks.
+      - name: Use .NET 10
+        run: |
+          echo '{ "sdk": { "version": "10.0.100", "rollForward": "latestMinor" } }' > global.json
+          dotnet --version
       - name: Build fatzaudio.xcframework
         run: tools/build-xcframework.sh build-ios
       # Each .NET for iOS release needs one Xcode version, and the hosted Mac's default may be older than the

@@ -38,9 +38,9 @@ tests/fuzz/run.sh build-fuzz fuzz-out 1000000 stream_aac     # one run per forma
 `run.sh` seeds each format from `tests/data` (and `seeds/` for ZIP, HLS, WAV, MIDI, trackers, soundfonts, disc images and
 CD+G, made by `make_seeds.py`; the WAV and SF3 seeds need ffmpeg once and are committed), caps inputs at
 128 KiB (`FUZZ_MAXLEN`) and takes a seed (`FUZZ_SEED`). Speed under the sanitizers is roughly 70 to 250 execs a second
-for the decoders (about 20 for trackers, which render whole seconds, and about 9 for MIDI with the effect seeds, which run every GS/XG effect), about 4 for `net` (a real connection per input), 200 for `sound`, 600 to 1500 for tags, ZIP and HLS, about
+for the decoders (about 20 for trackers, which render whole seconds, and about 9 for MIDI with the effect seeds, which run every GS/XG effect), about 80 for `net` (a real connection per input), 200 for `sound`, 600 to 1500 for tags, ZIP and HLS, about
 200 for fonts, disc images and soundfonts, and 2 for CD+G (scaled surfaces with effects are drawn in full each time;
-the engine's workers help, so give it the whole machine). `cue` writes its files into the working directory. UBSan aborts
+the engine's workers help, so give it the whole machine; `run.sh` runs `cdg` a twentieth as many times as asked). `cue` writes its files into the working directory. UBSan aborts
 (`abort_on_error`) so the driver can save the input. The FA_FUZZ tree builds only the `fuzz_*` targets.
 
 ## Regression inputs

@@ -882,7 +882,8 @@ Functions: `fa_net_options_init`, `fa_android_set_java_vm`, `fa_stream_get_metad
 
 ```c
 typedef enum fa_net_flags {
-    FA_NET_NO_RECONNECT = 1 << 0,  /* end the stream when the connection drops */
+    FA_NET_NO_RECONNECT = 1 << 0,  /* end the stream when the connection drops (HLS: a segment
+                                      that fails isn't fetched again) */
     FA_NET_NO_ICY       = 1 << 1   /* do not ask radio servers for song titles */
 } fa_net_flags;
 
