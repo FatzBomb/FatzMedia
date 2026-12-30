@@ -4,6 +4,7 @@
 # Targets: stream_<fmt> (aac mp3 flac mkv mp4 caf avi flv mpeg wavpack ogg asf dolby dts ape, seeded from tests/data; wav midi
 # tracker dsd, seeded from seeds/), tags, zip, archive (tar, gz, bz2, xz, ZIP methods), hls (playlists, .pls / .m3u, TS), net (cookies, a loopback web server), sound, soundfont, cue,
 # cdg (seeds/), font (tests/data/fonts). stream_zip runs the ZIP seeds through the stream and tag readers.
+# cdg runs EXECS / 20 times: each input is drawn with scaling and effects, about 3 a second under the sanitizers.
 # Needs python3 for make_seeds.py.
 set -e
 B=${1:?build dir}; OUT=${2:?out dir}; N=${3:-1000000}; shift 3 2>/dev/null || shift $#
@@ -14,6 +15,7 @@ export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:abort_on_error=1
 [ $# -gt 0 ] || set -- stream_aac stream_mp3 stream_flac stream_mkv stream_mp4 stream_caf stream_avi stream_flv stream_mpeg stream_wavpack stream_ogg stream_asf stream_ape \
   stream_dolby stream_dts stream_wav stream_midi stream_tracker stream_dsd stream_zip tags zip archive hls net sound soundfont cue cdg font
 for t in "$@"; do
+  n=$N
   case $t in
     stream_aac) bin=fuzz_stream; seeds="$DATA/aac $DATA/net/tone.aac $DATA/tone.aac $DATA/aac.m4a $DATA/aac51.m4a $DATA/aac_switch.aac" ;;
     stream_mp3) bin=fuzz_stream; seeds="$DATA/mp3 $DATA/tone.mp3 $DATA/net" ;;
@@ -43,10 +45,10 @@ for t in "$@"; do
     sound) bin=fuzz_sound; seeds="$D/seeds/sound" ;;
     soundfont) bin=fuzz_soundfont; seeds="$D/seeds/soundfont" ;;
     cue) bin=fuzz_cue; seeds="$D/seeds/cue" ;;
-    cdg) bin=fuzz_cdg; seeds="$D/seeds/cdg" ;;
+    cdg) bin=fuzz_cdg; seeds="$D/seeds/cdg"; n=$(( (N + 19) / 20 )) ;;
     font) bin=fuzz_font; seeds="$DATA/fonts/*.ttf $DATA/fonts/*.otf $DATA/fonts/*.ttc" ;;
     *) echo "unknown target $t"; exit 2 ;;
   esac
   echo "== $t"
-  "$B/bin/$bin" -n "$N" -m "${FUZZ_MAXLEN:-131072}" -s "${FUZZ_SEED:-1}" -o "$OUT/$t" $seeds
+  "$B/bin/$bin" -n "$n" -m "${FUZZ_MAXLEN:-131072}" -s "${FUZZ_SEED:-1}" -o "$OUT/$t" $seeds
 done
