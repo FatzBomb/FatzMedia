@@ -67,7 +67,7 @@ fa_stream_open_url(engine, "https://cdn.example.com/show/master.m3u8", &opts, &s
 | `timeout_ms` | 10000 | How long connecting may take, and the longest the server may stay silent before the connection counts as dropped |
 | `prebuffer_ms` | 1000 | Audio buffered before playback starts, and again before it resumes after a stall |
 | `reconnect_ms` | 30000 | How long to keep reconnecting after the connection drops |
-| `flags` | 0 | `FA_NET_NO_RECONNECT`: end the stream when the connection drops. `FA_NET_NO_ICY`: don't ask radio servers for song titles |
+| `flags` | 0 | `FA_NET_NO_RECONNECT`: end the stream when the connection drops (HLS: don't fetch a failed segment again). `FA_NET_NO_ICY`: don't ask radio servers for song titles |
 | `hls_max_bandwidth` | 0 (best) | HLS: the best variant up to this many bits per second. Audio-only variants are preferred when the playlist has them; a variant with an audio group plays that group's rendition ([HLS](#hls)) |
 | `download_proc`, `download_user` | none | Receives the stream's raw bytes from the first one on ([saving a station](#saving-a-station-as-it-plays)) |
 
@@ -255,6 +255,7 @@ The .NET callback is a `DownloadHandler`: the span is valid only during the call
 - **Variant choice:** the highest bandwidth up to `hls_max_bandwidth`, audio-only variants first. When the chosen variant names an audio group (`AUDIO=` and `EXT-X-MEDIA TYPE=AUDIO`), the group's rendition plays: its `DEFAULT=YES` one, else its `AUTOSELECT=YES` one, else its first. So a playlist with a 64 kbit/s audio group for its low tiers and a 192 kbit/s one for its high tiers plays the low one under a `hls_max_bandwidth` that picks a low tier. A rendition without a URI (the audio is muxed into the variant) plays the variant itself.
 - **Live:** starts three segments from the end, as players usually do, and reloads the playlist every half target duration.
 - **Segments:** MPEG-TS (the audio track is taken out of the transport stream), fMP4 with `EXT-X-MAP` (also a `BYTERANGE` of it, as single-file fMP4 playlists use; only that range is fetched), and packed audio (ID3 timestamps skipped). `EXT-X-BYTERANGE` and `EXT-X-KEY METHOD=AES-128` (keys fetched once and cached) are supported; SAMPLE-AES (DRM) isn't and returns `FA_ERROR_PROTECTED_CONTENT`.
+- **A segment that fails** (the connection drops, the server answers with an error, or a byte range comes back short) is fetched again, up to three tries in all, 0.5 s and then 1 s apart. After that an on-demand playlist ends with what it has, and a live one goes on to the next segment. With `FA_NET_NO_RECONNECT` there is one try.
 - `fa_stream_get_info` reports container `hls` and the codec of the segments. On-demand playlists have an exact length from the `EXTINF` durations.
 
 ## With the rest of the engine

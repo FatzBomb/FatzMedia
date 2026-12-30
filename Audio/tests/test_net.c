@@ -2955,6 +2955,40 @@ static void test_hls_retry_and_byteranges(void)
     free(ref);
 }
 
+/* With reconnecting off a segment that breaks off isn't fetched again: an
+ * on-demand playlist ends there. */
+static void test_hls_no_reconnect(void)
+{
+    char url[256];
+    fa_open_options o;
+    fa_net_options net;
+    fa_stream* s = NULL;
+    fa_frames ref_n = 0, n = 0;
+    float* ref = read_all_memory(g_mp3, g_mp3_n, &ref_n);
+    float* got;
+    int before;
+    CHECK(ref != NULL);
+    url_of(url, sizeof(url), "/hls/flaky.m3u8");
+    fa_open_options_init(&o);
+    fa_net_options_init(&net);
+    net.proxy = "";
+    net.timeout_ms = 3000;
+    net.flags = FA_NET_NO_RECONNECT;
+    o.flags = FA_OPEN_DECODE_ONLY;
+    o.net = &net;
+    fa_store32(&g_seg_drop, 1);
+    before = fa_load32(&g_requests);
+    CHECK_EQ(fa_stream_open_url(g_engine, url, &o, &s), FA_OK);
+    if (s) {
+        got = read_all(s, &n);
+        CHECK(n > 0 && n < ref_n - 1152);
+        CHECK_EQ(fa_load32(&g_requests) - before, 3);   /* the playlist and segments 0 and 1, each once */
+        free(got);
+        fa_stream_close(s);
+    }
+    free(ref);
+}
+
 /* Single-file fMP4-style HLS: the EXT-X-MAP init section is a byte range of the
  * file the segments are ranges of. Only that range goes in front of the first
  * segment (it used to be the whole file), also from a server that ignores Range. */
@@ -3755,6 +3789,7 @@ static void test_android_https(void)
     test_stall_and_resume();
     test_hls_vod();
     test_hls_retry_and_byteranges();
+    test_hls_no_reconnect();
     test_seek_after_giving_up();
     test_long_user_agent();
     test_close_while_streaming();
@@ -4098,6 +4133,7 @@ int main(void)
     RUN(test_hls_vod);
     RUN(test_hls_ac3);
     RUN(test_hls_retry_and_byteranges);
+    RUN(test_hls_no_reconnect);
     RUN(test_hls_map_byterange);
     RUN(test_net_small_range_and_window);
     RUN(test_playlist_credentials);

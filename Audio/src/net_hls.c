@@ -906,12 +906,13 @@ fa_result fa_hls_run(fa_net* n, const char* text, size_t len, const char* url)
 
         if (idx < h->pl.segment_count) {
             const fa_hls_segment* seg = &h->pl.segments[idx];
-            int tries;
+            /* FA_NET_NO_RECONNECT: a segment that fails isn't fetched again. */
+            int tries, max_tries = (n->cfg.flags & FA_NET_NO_RECONNECT) ? 1 : FA_HLS_SEGMENT_RETRIES;
             uint64_t delivered = 0;
             if (seg->discontinuity) { h->ts_continuity = 0; h->map_uri[0] = 0; }
-            for (tries = 0; tries < FA_HLS_SEGMENT_RETRIES; tries++) {
+            for (tries = 0; tries < max_tries; tries++) {
                 r = fetch_segment(n, h, seg, &delivered);
-                if (r == FA_OK || r == FA_ERROR_BUSY) break;
+                if (r == FA_OK || r == FA_ERROR_BUSY || tries + 1 == max_tries) break;   /* no wait after the last try */
                 if (fa_net_wait(n, 500u << tries)) break;
             }
             if (r == FA_ERROR_BUSY) continue;          /* a seek or close interrupted it */
