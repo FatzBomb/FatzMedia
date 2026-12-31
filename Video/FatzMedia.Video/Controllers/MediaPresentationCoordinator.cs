@@ -80,6 +80,7 @@ public sealed partial class MediaPresentationCoordinator : IMediaPresentationCoo
     static MediaCompositionTargetFilter? _videoFrameTargets;
     ICdgEngine? _attachedCdg;
     bool _isRenderingActive;
+    bool _lastFrameKept;
     bool _disposed;
     int _recoveryInProgress;
     ReadOnlyMemory<byte> _compositionBackgroundBgra = ReadOnlyMemory<byte>.Empty;
@@ -397,6 +398,7 @@ public sealed partial class MediaPresentationCoordinator : IMediaPresentationCoo
             return;
 
         _isRenderingActive = true;
+        Volatile.Write(ref _lastFrameKept, false);
         SyncRenderLoop();
 
         if (HasCurrentVisualContent())
@@ -441,6 +443,29 @@ public sealed partial class MediaPresentationCoordinator : IMediaPresentationCoo
         }
 
         _ = PresentPendingCdgFrame(deferIfCompositionBusy: false);
+    }
+
+    /// <summary>
+    /// Stops the rendering at a natural end but leaves the last frame on the surfaces, until something
+    /// else is presented or <see cref="ReleaseLastFrame"/> clears it.
+    /// </summary>
+    internal void StopRenderingAtLastFrame()
+    {
+        lock (_renderLoopGate)
+        {
+            _isRenderingActive = false;
+            IsRenderLoopRunning = false;
+            _presentationScheduler.Stop();
+        }
+
+        Volatile.Write(ref _lastFrameKept, true);
+    }
+
+    /// <summary>Clears a last frame that <see cref="StopRenderingAtLastFrame"/> kept; does nothing when none is kept.</summary>
+    internal void ReleaseLastFrame()
+    {
+        if (!_disposed && Volatile.Read(ref _lastFrameKept))
+            ClearVisibleComposition("last frame released", preserveBackground: true);
     }
 
     internal void RefreshAttachments()
@@ -1858,6 +1883,7 @@ public sealed partial class MediaPresentationCoordinator : IMediaPresentationCoo
 
     void ClearVisibleComposition(string reason, bool preserveBackground = false)
     {
+        Volatile.Write(ref _lastFrameKept, false);
         _cdgPresentationQueue.Clear();
         lock (_cdgSnapshotGate)
             _lastCdgSnapshot = null;

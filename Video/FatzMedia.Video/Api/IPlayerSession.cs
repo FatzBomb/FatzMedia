@@ -267,6 +267,14 @@ public interface IPlayerSession : IDisposable
     bool HasPresentation => MediaPlayerModePolicy.UsesPresentation(Mode);
 
     /// <summary>
+    /// Gets whether a video that reaches its natural end without looping leaves its last frame on the
+    /// surfaces (default <see langword="false"/>: they are cleared). For a host that is about to show
+    /// something else and wants no empty moment before it. Stop, close and a new load clear the frame,
+    /// and so does turning this off while it is shown. A surface with auto-hide on shows it too.
+    /// </summary>
+    bool KeepLastFrameAtEnd => false;
+
+    /// <summary>
     /// Raised when <see cref="HasPresentation"/> changes: on the control queue, after the
     /// <see cref="ModeChanged"/> of the switch. Like every session event it arrives on a
     /// background thread; read <see cref="HasPresentation"/> again after marshaling, since a
