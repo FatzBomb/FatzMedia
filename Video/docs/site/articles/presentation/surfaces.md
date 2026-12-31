@@ -104,10 +104,11 @@ With `AutoHide` on (the default) the surface hides its video until there is some
 - Stop, close, an error, or a natural end without looping hide the content again.
 - Starting or looping again shows it once a new frame arrives.
 - Pause keeps the last frame.
+- With `KeepLastFrameAtEnd` on the player set to `true`, a natural end keeps the last frame too, so the picture that follows can replace it with no empty moment between. Turn it off, stop, close or load to clear it.
 
 | Member | Meaning |
 | --- | --- |
-| `AutoHide` | Default `true`. Set `false` to keep the last frame visible after stop. |
+| `AutoHide` | Default `true`. Set `false` to show whatever the renderer last presented. Stop and a natural end present an empty picture, so this does not keep the last frame: use the player's `KeepLastFrameAtEnd`. |
 | `IsContentVisible` | Whether auto-hide shows the content now. Always `false` while `AutoHide` is off (the content is then simply shown). |
 | `ContentVisibilityChanged` | Raised on the UI thread when `IsContentVisible` changes. |
 | `IsPresentationSuspended` | `true` while the player is in `Audio` mode: nothing presents, so the surface shows its background rather than the last frame. |

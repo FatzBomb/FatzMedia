@@ -509,6 +509,49 @@ public sealed class MediaPresentationCoordinatorTests
             [.. backend.PresentedFrames.Skip(baseline).Select(static frame => frame.Reason)]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NaturalEnd_ClearsThePictureUnlessTheLastFrameIsKept(bool keep)
+    {
+        var backend = new RecordingRendererBackend();
+        var engine = new TestMediaEngine { Content = MediaContent.Video };
+        using var coordinator = CreateCoordinator(backend, engine);
+        Assert.True(coordinator.AttachPresentationSurface(CreatePrimarySurface(1280, 720)));
+        _ = engine.Open(MediaInputSource.FromFile("video.mp4"));
+        var controls = new MediaControls(engine, coordinator) { KeepLastFrameAtEnd = keep };
+        Assert.True(controls.Play());
+        var baseline = backend.PresentedFrames.Count;
+
+        _ = engine.Stop();   // an engine at its end reports Stopped
+        engine.RaiseMediaEnded();
+        Assert.Equal(keep ? [] : ["presentation stopped"], Reasons());
+
+        // Releasing clears a kept frame once, and nothing when none is kept.
+        coordinator.ReleaseLastFrame();
+        coordinator.ReleaseLastFrame();
+        Assert.Equal([keep ? "last frame released" : "presentation stopped"], Reasons());
+
+        string[] Reasons() => [.. backend.PresentedFrames.Skip(baseline).Select(static frame => frame.Reason)];
+    }
+
+    [Fact]
+    public void ReleaseLastFrame_AfterPlayingAgain_ClearsNothing()
+    {
+        var backend = new RecordingRendererBackend();
+        var engine = new TestMediaEngine { Content = MediaContent.Video };
+        using var coordinator = CreateCoordinator(backend, engine);
+        Assert.True(coordinator.AttachPresentationSurface(CreatePrimarySurface(1280, 720)));
+        coordinator.StartRendering();
+        coordinator.StopRenderingAtLastFrame();
+        coordinator.StartRendering();
+        var baseline = backend.PresentedFrames.Count;
+
+        coordinator.ReleaseLastFrame();
+
+        Assert.Equal(baseline, backend.PresentedFrames.Count);
+    }
+
     [Fact]
     public void SurfaceCalls_DoNotWaitForABlockedPresent()
     {

@@ -103,6 +103,33 @@ public partial class PlayerCore
         }
     }
 
+    /// <inheritdoc cref="IPlayerSession.KeepLastFrameAtEnd"/>
+    public bool KeepLastFrameAtEnd
+    {
+        get => Volatile.Read(ref field);
+        set
+        {
+            if (field == value)
+                return;
+
+            Volatile.Write(ref field, value);
+            if (_disposed)
+                return;
+
+            Controls.KeepLastFrameAtEnd = value;
+            if (value)
+                return;
+
+            // On the control queue, so it runs after an end being completed and before a later load.
+            _ = _controlOperations.Enqueue(() =>
+            {
+                if (!_disposed && !_sessionGraphFreed && !KeepLastFrameAtEnd
+                    && _presentationCoordinator is MediaPresentationCoordinator coordinator)
+                    coordinator.ReleaseLastFrame();
+            });
+        }
+    }
+
     /// <summary>
     /// Audio mode creates no presentation coordinator (no renderer, GPU device or surfaces); the
     /// other modes ask the platform for one.
@@ -126,6 +153,7 @@ public partial class PlayerCore
             File.BackgroundAutoDetect = autoBackground;
         if (TransparentBackground)
             ApplyTransparentBackground();
+        Controls.KeepLastFrameAtEnd = KeepLastFrameAtEnd;
         Controls.ForcesLoop = MediaPlayerModePolicy.ForcesLoop(Mode);
     }
 

@@ -85,6 +85,21 @@ public sealed class MediaSurfaceContentTrackerTests
     }
 
     [Fact]
+    public void KeptLastFrame_StaysShownAtTheEnd_UntilStop()
+    {
+        (var session, var fake) = TrackedSession.Create();
+        using var tracker = new MediaSurfaceContentTracker { Session = session };
+        ShowContent(fake);
+
+        fake.KeepLastFrameAtEnd = true;
+        fake.Raise(nameof(IPlayerSession.MediaEnded), EventArgs.Empty);
+        Assert.True(tracker.IsContentVisible);
+
+        fake.Raise(nameof(IPlayerSession.MediaStopped), EventArgs.Empty);
+        Assert.False(tracker.ShowsContent);
+    }
+
+    [Fact]
     public void StopRaisedWhileTheSessionPlaysAgain_IsIgnored()
     {
         // A replacement stops the previous item internally; the new item already plays.
@@ -390,6 +405,8 @@ public sealed class MediaSurfaceContentTrackerTests
 
         public bool LoopMedia { get; set; }
 
+        public bool KeepLastFrameAtEnd { get; set; }
+
         public MediaPlayerState State { get; set; } = MediaPlayerState.Stopped;
 
         public MediaPlayerMode Mode { get; set; }
@@ -447,6 +464,7 @@ public sealed class MediaSurfaceContentTrackerTests
                 "get_IsOpen" => IsOpen,
                 "get_HasVisualContent" => HasVisualContent,
                 "get_LoopMedia" => LoopMedia,
+                "get_KeepLastFrameAtEnd" => KeepLastFrameAtEnd,
                 "get_State" => State,
                 "get_Mode" => Mode,
                 "get_HasPresentation" => Mode != MediaPlayerMode.Audio,

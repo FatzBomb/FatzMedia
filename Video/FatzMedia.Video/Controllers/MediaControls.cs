@@ -71,6 +71,13 @@ sealed class MediaControls
     }
 
 
+    /// <summary>Whether a natural end without looping leaves the last frame on the surfaces (<see cref="IPlayerSession.KeepLastFrameAtEnd"/>).</summary>
+    internal bool KeepLastFrameAtEnd
+    {
+        get => Volatile.Read(ref field);
+        set => Volatile.Write(ref field, value);
+    }
+
     /// <summary>
     /// Stage 043A Background mode: turns <see cref="LoopMedia"/> on and keeps it on (turning it
     /// off is ignored with a diagnostic).
@@ -396,7 +403,10 @@ sealed class MediaControls
             }
             else
             {
-                StopRendering();
+                if (KeepLastFrameAtEnd && _mediaRenderer is MediaPresentationCoordinator coordinator)
+                    coordinator.StopRenderingAtLastFrame();
+                else
+                    StopRendering();
                 RaiseStateChanged();
             }
 

@@ -14,7 +14,8 @@ namespace FatzMedia.Video;
 /// Auto-hide follows the session's lifecycle events and uses
 /// <see cref="IPlayerSession.PresentationFramePresented"/> as the proof of visual output,
 /// never file extensions: a load only arms the surface, the first presented frame shows it;
-/// stop, close, error and a natural end without looping hide it; pause and looping keep it.
+/// stop, close, error and a natural end without looping hide it; pause, looping and
+/// <see cref="IPlayerSession.KeepLastFrameAtEnd"/> keep it.
 /// A frame presented before the load notice arrives (a static image presents once) is latched
 /// and replayed when the load arms the surface; the latch is cleared on hide, close and session
 /// change, and a present while the current item has no visual content
@@ -317,16 +318,17 @@ public sealed class MediaSurfaceContentTracker : IDisposable
     {
         var session = SessionOf(sender);
         var stale = IsStaleTerminalEvent(session);
-        var isLooping = session is { IsOpen: true, LoopMedia: true };
+        // A kept last frame stays shown, as while looping.
+        var staysShown = session is { IsOpen: true, LoopMedia: true } or { IsOpen: true, KeepLastFrameAtEnd: true };
         Apply(sender, () =>
         {
             if (stale)
                 return;
 
-            if (!isLooping)
+            if (!staysShown)
                 _framePresented = false;
             if (_autoHide)
-                _ = _policy.MediaEnded(isLooping);
+                _ = _policy.MediaEnded(staysShown);
         });
     }
 

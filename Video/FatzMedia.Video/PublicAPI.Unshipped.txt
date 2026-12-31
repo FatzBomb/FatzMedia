@@ -136,3 +136,6 @@ static FatzMedia.Video.AudioTempoChange.operator ==(FatzMedia.Video.AudioTempoCh
 ~override FatzMedia.Video.AudioTempoChange.Equals(object obj) -> bool
 ~override FatzMedia.Video.AudioTempoChange.ToString() -> string
 static FatzMedia.Video.Core.Files.FileTypes.RegisterVideo(System.Collections.Generic.IEnumerable<string!>! extensions) -> void
+FatzMedia.Video.IPlayerSession.KeepLastFrameAtEnd.get -> bool
+FatzMedia.Video.PlayerCore.KeepLastFrameAtEnd.get -> bool
+FatzMedia.Video.PlayerCore.KeepLastFrameAtEnd.set -> void
