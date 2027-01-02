@@ -94,6 +94,8 @@ sealed unsafe partial class VulkanOffscreenCompositor : IDisposable
     long _backgroundUploadedRevision = -1;
     ReadOnlyMemory<byte> _backgroundUploadedPixels;
     VkImage _backgroundUploadedImage;
+    // The clear colour a picture with see-through parts was blended over.
+    (byte B, byte G, byte R, byte A) _backgroundUploadedClear;
     byte[] _output = [];
     bool _disposed;
 
@@ -200,13 +202,13 @@ sealed unsafe partial class VulkanOffscreenCompositor : IDisposable
                     _backgroundUploadedRevision = -1;
 
                 var source = EnsureImage(ref _sourceImage, (uint)background.Width, (uint)background.Height, TransferUsage);
-                uploadBackground = !HoldsBackground(background, source.Image);
+                uploadBackground = !HoldsBackground(background, plan.ClearBgraPremultiplied, source.Image);
                 if (uploadBackground)
                 {
                     // Forgotten until this frame's submission completes, so a failure re-uploads.
                     _backgroundUploadedRevision = -1;
                     var upload = EnsureBuffer(ref _uploadBuffer, (ulong)background.Width * (ulong)background.Height * 4, BufferUsageFlags.TransferSrcBit, UploadMemoryPreferences);
-                    Upload(upload, background.Bgra.Span, background.Width, background.Height, background.Stride);
+                    UploadBackground(upload, background, plan.ClearBgraPremultiplied);
                 }
             }
 
@@ -515,6 +517,7 @@ sealed unsafe partial class VulkanOffscreenCompositor : IDisposable
                 _backgroundUploadedRevision = uploadedBackground.Revision;
                 _backgroundUploadedPixels = uploadedBackground.Bgra;
                 _backgroundUploadedImage = _sourceImage!.Value.Image;
+                _backgroundUploadedClear = plan.ClearBgraPremultiplied;
                 BackgroundUploadCount++;
             }
 
@@ -534,12 +537,13 @@ sealed unsafe partial class VulkanOffscreenCompositor : IDisposable
     /// <summary>
     /// Whether <see cref="_sourceImage"/> already holds <paramref name="background"/>: the same
     /// revision (Core bumps it whenever the background changes; a negative one is unknown and
-    /// always uploads) and the same pixel buffer, uploaded into this image.
+    /// always uploads) and the same pixel buffer, uploaded into this image over the same clear colour.
     /// </summary>
-    bool HoldsBackground(in VulkanBackgroundLayer background, VkImage image) =>
+    bool HoldsBackground(in VulkanBackgroundLayer background, (byte B, byte G, byte R, byte A) clear, VkImage image) =>
         background.Revision >= 0
         && background.Revision == _backgroundUploadedRevision
         && background.Bgra.Equals(_backgroundUploadedPixels)
+        && clear == _backgroundUploadedClear
         && image.Handle == _backgroundUploadedImage.Handle;
 
     /// <summary>
@@ -917,6 +921,19 @@ sealed unsafe partial class VulkanOffscreenCompositor : IDisposable
         var destination = new Span<byte>((void*)upload.Mapped, rowBytes * height);
         for (var y = 0; y < height; y++)
             sourceBgra.Slice(y * stride, rowBytes).CopyTo(destination.Slice(y * rowBytes, rowBytes));
+    }
+
+    /// <summary>
+    /// Uploads the background blended over <paramref name="clear"/>: the blit replaces the target's
+    /// pixels instead of blending, and only the clear colour lies below it.
+    /// </summary>
+    static void UploadBackground(BufferResource upload, in VulkanBackgroundLayer background, (byte B, byte G, byte R, byte A) clear)
+    {
+        var rowBytes = background.Width * 4;
+        var source = background.Bgra.Span;
+        var destination = new Span<byte>((void*)upload.Mapped, rowBytes * background.Height);
+        for (var y = 0; y < background.Height; y++)
+            VulkanCompositionPlanner.BlendOverClear(source.Slice(y * background.Stride, rowBytes), destination.Slice(y * rowBytes, rowBytes), clear);
     }
 
     void CopyBufferToImage(BufferResource upload, VkImage image, int width, int height)

@@ -1011,6 +1011,14 @@ public sealed partial class MediaPresentationCoordinator : IMediaPresentationCoo
             return;
         }
 
+        // The native-frame path fills the bars round the video with opaque black, which would hide
+        // the app layer below; composition clears them to transparent.
+        if (TransparentBackground)
+        {
+            RenderHardwareVideoCompositionFrame(e, forceZoomToFill: false, "hardware video + see-through background");
+            return;
+        }
+
         // The native-frame path presents to the primary target only. With a secondary or
         // projector window attached, compose instead: composition fans the frame out to every
         // target. Plain hardware video otherwise never reached the secondary window (it stayed

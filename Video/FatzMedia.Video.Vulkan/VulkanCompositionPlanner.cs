@@ -1,3 +1,5 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using FatzMedia.Video.Core.Cdg;
 using FatzMedia.Video.Core.Graphics;
 using FatzMedia.Video.Core.Graphics.Composition;
@@ -211,6 +213,54 @@ static class VulkanCompositionPlanner
     {
         var bgra = ColorMath.PremultiplyBgra(frame.ResolveClearArgb());
         return ((byte)bgra, (byte)(bgra >> 8), (byte)(bgra >> 16), (byte)(bgra >> 24));
+    }
+
+    /// <summary>
+    /// Writes one row of straight-alpha BGRA blended over the premultiplied clear colour, with the
+    /// software renderer's rounding. An opaque row (video, most pictures) is copied.
+    /// </summary>
+    public static void BlendOverClear(ReadOnlySpan<byte> sourceBgra, Span<byte> destinationBgra, (byte B, byte G, byte R, byte A) clear)
+    {
+        if (IsOpaque(MemoryMarshal.Cast<byte, uint>(sourceBgra)))
+        {
+            sourceBgra.CopyTo(destinationBgra);
+            return;
+        }
+
+        for (var offset = 0; offset < sourceBgra.Length; offset += 4)
+        {
+            int alpha = sourceBgra[offset + 3];
+            destinationBgra[offset] = Blend(sourceBgra[offset], alpha, clear.B);
+            destinationBgra[offset + 1] = Blend(sourceBgra[offset + 1], alpha, clear.G);
+            destinationBgra[offset + 2] = Blend(sourceBgra[offset + 2], alpha, clear.R);
+            destinationBgra[offset + 3] = (byte)(alpha + (((clear.A * (255 - alpha)) + 127) / 255));
+        }
+
+        static byte Blend(byte source, int alpha, byte below) => (byte)(((source * alpha) + (below * (255 - alpha)) + 127) / 255);
+    }
+
+    /// <summary>Whether every pixel's alpha is 255 (the top byte of each little-endian BGRA word).</summary>
+    static bool IsOpaque(ReadOnlySpan<uint> pixels)
+    {
+        const uint AlphaMask = 0xFF000000;
+        var index = 0;
+        if (Vector.IsHardwareAccelerated)
+        {
+            var mask = new Vector<uint>(AlphaMask);
+            for (; index <= pixels.Length - Vector<uint>.Count; index += Vector<uint>.Count)
+            {
+                if (!Vector.EqualsAll(new Vector<uint>(pixels[index..]) & mask, mask))
+                    return false;
+            }
+        }
+
+        for (; index < pixels.Length; index++)
+        {
+            if ((pixels[index] & AlphaMask) != AlphaMask)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -354,6 +354,10 @@ sealed class D3D11RendererPresentationServices : IDisposable
             return false;
         }
 
+        // Nothing to draw (an unchanged retained refresh): the targets already show it, which is not a failure.
+        if (presentedTargets.Count == 0)
+            return true;
+
         var presented = Surfaces.NotifyTargetsPresented(
             presentedTargets,
             State.IsNativeLiveResizeInProgress,
