@@ -27,6 +27,37 @@ Each adapter's `MediaSurface` has a `VideoDisplayMode` property (default `Zoom`)
 <fbm:MediaSurface Player="{Binding Player}" VideoDisplayMode="ZoomToFill" />
 ```
 
+### A video framed by a background
+
+In Avalonia the surface is an ordinary control: give it any size and place, and whatever you put below it (a picture, a
+drawn backdrop, an animation) shows all the way around, like a frame. Give the surface the video's own shape, so there are
+no bars inside the frame. <xref:FatzMedia.Video.PlayerCore.TryGetVideoSize*> reads that shape once the video is loaded.
+
+```xml
+<Grid x:Name="Stage">
+  <backdrops:BackdropView Source="{Binding BackdropFile}" />
+  <Border x:Name="VideoFrame" BorderBrush="Gold" BorderThickness="6"
+          HorizontalAlignment="Center" VerticalAlignment="Center">
+    <fbm:MediaSurface x:Name="Surface" Player="{Binding Player}" />
+  </Border>
+</Grid>
+```
+
+```csharp
+// After the load, and when Stage changes size: two thirds of the space, in the video's shape.
+if (player.TryGetVideoSize(out var width, out var height))
+{
+    var scale = Math.Min(Stage.Bounds.Width / width, Stage.Bounds.Height / height) * 2 / 3;
+    (Surface.Width, Surface.Height) = (width * scale, height * scale);
+}
+```
+
+The size can change while the video plays, also in an animation between framed and full size. Keep the video's shape all the
+way: until the next frame is drawn at the new size the last one is scaled to fit, and another shape would squeeze it for a
+moment. Every step of such an animation makes the renderer allocate pictures of the new size, so check it on your slowest
+computer. To go without the exact shape, switch `TransparentBackground` on and clear the surface's `Background`, and the
+bars show the background instead (see [Backgrounds](../karaoke/backgrounds.md#your-own-background-behind-the-player)).
+
 ## Color adjustments
 
 <xref:FatzMedia.Video.PlayerCore.BaseVisualTransform> adjusts the color of the base visual layer: the video or image, not the overlays drawn on top of it (CD+G graphics, subtitles and lyrics) unless you ask for them. It is a value type; assign a new one to change it. `BaseVisualTransform.Identity` (the default) leaves the picture unchanged.

@@ -18,6 +18,25 @@ public sealed class PlayerCoreTests
     }
 
     [Fact]
+    public void TryGetVideoSize_ReadsTheOpenVideoOnly()
+    {
+        var engine = new TestMediaEngine { TestVideo = new TestVideoEngine(), Content = MediaContent.Video };
+        var player = new PlayerCore(new TestPlatformFactory(engine), MediaPlayerConfiguration.Auto, []);
+
+        Assert.True(player.TryGetVideoSize(out var width, out var height));
+        Assert.Equal((1920, 1080), (width, height));
+
+        // A song over a background video is no video.
+        engine.Content = MediaContent.Audio | MediaContent.Cdg;
+        Assert.False(player.TryGetVideoSize(out width, out height));
+        Assert.Equal((0, 0), (width, height));
+
+        engine.Content = MediaContent.Video;
+        player.Dispose();
+        Assert.False(player.TryGetVideoSize(out _, out _));
+    }
+
+    [Fact]
     public async Task Load_RaisesLoadedThenStateThenPosition()
     {
         var engine = new TestMediaEngine();

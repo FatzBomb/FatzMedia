@@ -139,3 +139,4 @@ static FatzMedia.Video.Core.Files.FileTypes.RegisterVideo(System.Collections.Gen
 FatzMedia.Video.IPlayerSession.KeepLastFrameAtEnd.get -> bool
 FatzMedia.Video.PlayerCore.KeepLastFrameAtEnd.get -> bool
 FatzMedia.Video.PlayerCore.KeepLastFrameAtEnd.set -> void
+FatzMedia.Video.PlayerCore.TryGetVideoSize(out int width, out int height) -> bool
