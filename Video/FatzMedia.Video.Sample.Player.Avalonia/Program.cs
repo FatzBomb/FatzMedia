@@ -15,6 +15,7 @@ static class Program
         if (StartupOptions.Current.PreferFrameSinkSurface)
             Environment.SetEnvironmentVariable("FATZMEDIA_AVALONIA_FRAMESINK", "1");
         StartupOptions.AbSwapDemo = AbSwapDemoOptions.Parse(args);
+        StartupOptions.Backdrop = DemoBackdrop.Parse(args);
         StartupOptions.UiStall = UiStallProbe.Create(args);
         using var debugLog = PlayerDebugLog.Attach(App.LogFilePath, "Player.Avalonia");
         using var uiStall = StartupOptions.UiStall;

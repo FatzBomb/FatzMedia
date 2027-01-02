@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using FatzMedia.Motion.Avalonia;
@@ -93,6 +94,13 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
             Motion.Unload();
             MotionInfo.Text = string.Empty;
         };
+        BackdropButton.IsCheckedChanged += (_, _) => ApplyBackdrop();
+        Backdrop.BackdropFailed += (_, e) => ViewModel.AddLogEntry(MediaDiagnosticLevel.Warning, "Backdrop", $"Could not show {e.Source}: {e.Error.Message}");
+        if (StartupOptions.Backdrop.File is { } backdropFile)
+            Backdrop.Source = backdropFile;
+        else
+            Backdrop.Backdrop = DemoBackdrop.Create();
+        BackdropButton.IsChecked = StartupOptions.Backdrop.Show;
         Motion.AnimationLoaded += (_, _) => MotionInfo.Text = DescribeMotion(Motion.Animation);
         Motion.AnimationFailed += (_, e) => MotionInfo.Text = $"Could not play {Path.GetFileName(e.Source)}: {e.Error.Message}";
         // The player owns full screen and the second screen: a double-click on the YouTube video (Windows) asks for the
@@ -203,7 +211,20 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
             case nameof(PlayerViewModel.DurationSeconds):
                 UpdateSeekSlider();
                 break;
+            case nameof(PlayerViewModel.Player):
+                ApplyBackdrop();
+                break;
         }
+    }
+
+    /// <summary>Shows the moving background and makes the player's own background see-through, or puts both back.</summary>
+    void ApplyBackdrop()
+    {
+        var show = BackdropButton.IsChecked == true;
+        Backdrop.IsVisible = show;
+        // The surface paints its own (black) background under the picture: it has to go too.
+        Surface.Background = show ? null : Brushes.Black;
+        ViewModel.Player?.TransparentBackground = show;
     }
 
     void UpdateSeekSlider()

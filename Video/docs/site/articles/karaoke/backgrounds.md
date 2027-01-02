@@ -122,6 +122,28 @@ player.CdgVisuals.BackgroundOpacity = 0;   // only the graphics are drawn over t
 
 MIDI lyrics are drawn as outlined text over the background, so they need no change.
 
+## Your own background behind the player
+
+A background your app draws itself (a drawn backdrop, an animation, any control) goes below the
+surface, and keeps moving between songs. In Avalonia two settings let it show: the player's
+`TransparentBackground`, and the surface's own `Background`, which is black unless you clear it.
+
+```xml
+<Grid>
+  <backdrops:BackdropView Source="{Binding BackdropFile}" />
+  <fbm:MediaSurface Player="{Binding Player}" Background="{x:Null}" />
+</Grid>
+```
+
+```csharp
+player.TransparentBackground = true;
+```
+
+It shows behind CD+G and lyrics, in the bars around a video or a picture, and through a picture's
+see-through parts. A video or picture that fills the surface covers it. The WPF and WinForms surfaces
+do not show what is behind them: a native window cannot, and the WPF composited surface paints black
+under its frames.
+
 ## Backgrounds and the karaoke surface
 
 `KaraokeSurface` loads songs with `ignoreSidecar: true`, so it never shows a background behind

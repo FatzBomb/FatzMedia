@@ -83,8 +83,9 @@ public partial class PlayerCore
     /// <summary>
     /// Gets or sets whether the output is transparent where nothing is drawn (default
     /// <see langword="false"/>, black): no background, letterbox bars, and the CD+G background
-    /// colour. An app layer below shows through on hosts that composite (WPF composited,
-    /// Avalonia, frame sinks).
+    /// colour. An app layer below shows through on hosts that composite (Avalonia,
+    /// frame sinks). Avalonia's <c>MediaSurface</c> also paints its own <c>Background</c>
+    /// (black by default) under the frames: set that to null too.
     /// </summary>
     public bool TransparentBackground
     {

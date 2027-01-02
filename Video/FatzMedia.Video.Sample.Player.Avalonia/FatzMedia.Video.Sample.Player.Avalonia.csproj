@@ -39,6 +39,8 @@
     <ProjectReference Include="..\FatzMedia.Video.WebView2.Avalonia\FatzMedia.Video.WebView2.Avalonia.csproj" />
     <!-- Motion graphics over the picture (stage 064A): its own package, independent of the engine. -->
     <ProjectReference Include="..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj" />
+    <!-- A moving background behind the picture (stage 065A), for the see-through background check. -->
+    <ProjectReference Include="..\FatzMedia.Backdrops.Avalonia\FatzMedia.Backdrops.Avalonia.csproj" />
   </ItemGroup>
 
   <ItemGroup>
