@@ -19,6 +19,12 @@ been tried with a layer behind it.
 - **Avalonia test player.** A **Backdrop** button (and `--backdrop`, `--backdrop=<file>`) shows a moving background behind
   the picture and turns the option on.
 
+- **A framed video** (owner, 2027-01-02). A smaller surface over a picture or a moving backdrop needed nothing new, and
+  resizing while the video plays works with Direct3D 11, Vulkan, software and the frame sink. Hosts could not read the video's
+  shape, so `PlayerCore.TryGetVideoSize` was added; the test player has a **Frame** button (`--frame`, `--frame=cycle`).
+  A resize that changes the surface's shape squeezes the last frame until the next one arrives; keeping the shape avoids it.
+  Smoothness on a weak computer is not checked.
+
 ## For hosts
 Two things are needed in Avalonia: `player.TransparentBackground = true`, and `MediaSurface.Background = null`, because the
 surface paints black under its frames by default. Then stack the background below the surface.

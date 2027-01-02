@@ -68,6 +68,7 @@
         <Button x:Name="MotionReplayButton" Classes="small" Content="Replay" ToolTip.Tip="Play the animation again from the start" />
         <Button x:Name="MotionClearButton" Classes="small" Content="Clear" ToolTip.Tip="Remove the animation" />
         <ToggleButton x:Name="BackdropButton" Classes="small" Content="Backdrop" ToolTip.Tip="Show a moving background behind the picture: the player's own background becomes see-through (TransparentBackground)" />
+        <ToggleButton x:Name="FrameButton" Classes="small" Content="Frame" ToolTip.Tip="Make the picture smaller, in its own shape, so the background frames it; off, it grows back to the full size" />
         <TextBlock x:Name="MotionInfo" Classes="value" MaxWidth="460" TextTrimming="CharacterEllipsis" />
       </WrapPanel>
       <!-- A load, a transport change or a mode switch is running. -->
@@ -89,7 +90,17 @@
         <Grid>
           <!-- Behind the picture: shows wherever the player draws nothing (PlayerCore.TransparentBackground). -->
           <backdrops:BackdropView x:Name="Backdrop" IsVisible="False" IsHitTestVisible="False" />
-          <fbm:MediaSurface x:Name="Surface" Player="{Binding Player}" VideoDisplayMode="{Binding VideoDisplayMode}" />
+          <Image x:Name="BackdropPicture" Stretch="UniformToFill" IsVisible="False" IsHitTestVisible="False" />
+          <!-- The Frame button makes the picture smaller, so what is behind it shows all the way around. -->
+          <Border x:Name="PictureFrame" BorderBrush="#FFF2C14E">
+            <Border.Transitions>
+              <Transitions>
+                <ThicknessTransition Property="Margin" Duration="0:0:0.6" Easing="CubicEaseInOut" />
+                <ThicknessTransition Property="BorderThickness" Duration="0:0:0.6" Easing="CubicEaseInOut" />
+              </Transitions>
+            </Border.Transitions>
+            <fbm:MediaSurface x:Name="Surface" Player="{Binding Player}" VideoDisplayMode="{Binding VideoDisplayMode}" />
+          </Border>
           <!-- Draws only the animation: the video shows through everywhere else. Clicks go to the surface. -->
           <motion:MotionView x:Name="Motion" IsHitTestVisible="False" />
           <web:WebMediaView x:Name="WebView" IsVisible="False" />

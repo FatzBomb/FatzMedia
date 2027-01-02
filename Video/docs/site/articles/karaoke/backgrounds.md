@@ -142,7 +142,8 @@ player.TransparentBackground = true;
 It shows behind CD+G and lyrics, in the bars around a video or a picture, and through a picture's
 see-through parts. A video or picture that fills the surface covers it. The WPF and WinForms surfaces
 do not show what is behind them: a native window cannot, and the WPF composited surface paints black
-under its frames.
+under its frames. To frame a smaller video with a background, see
+[A video framed by a background](../video/display-and-color.md#a-video-framed-by-a-background).
 
 ## Backgrounds and the karaoke surface
 

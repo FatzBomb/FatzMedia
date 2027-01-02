@@ -216,6 +216,26 @@ public partial class PlayerCore : IPlayerSession
 
     public bool HasVideo => Content.HasFlag(MediaContent.Video);
 
+    /// <summary>
+    /// Reads the size of the open video's picture in pixels, to give a surface the same shape: a framed video then has
+    /// no bars between the picture and its frame. Cheap, and never waits for a load. Read it after the load
+    /// (<see cref="MediaLoaded"/>).
+    /// </summary>
+    /// <param name="width">The picture's width, or 0 on false.</param>
+    /// <param name="height">The picture's height, or 0 on false.</param>
+    /// <returns>False when no video is open: nothing loaded, a song, a still picture, a web video, or Audio mode.</returns>
+    public bool TryGetVideoSize(out int width, out int height)
+    {
+        if (!_disposed && !_webActive && HasVideo && _mediaEngine.Video is { Width: > 0, Height: > 0 } video)
+        {
+            (width, height) = (video.Width, video.Height);
+            return true;
+        }
+
+        (width, height) = (0, 0);
+        return false;
+    }
+
     public bool HasAudio => Content.HasFlag(MediaContent.Audio);
 
     public bool HasCdg => Content.HasFlag(MediaContent.Cdg);

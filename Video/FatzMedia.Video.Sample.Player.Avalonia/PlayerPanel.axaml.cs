@@ -5,10 +5,13 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using FatzMedia.Motion.Avalonia;
 using FatzMedia.Video.Avalonia;
+using FatzMedia.Video.Core.Files;
 using FatzMedia.Video.Sample.Player.Shared;
 using FatzMedia.Video.Sample.Player.Shared.Hosting;
 using FatzMedia.Video.Sample.Player.Shared.Presentation;
@@ -30,6 +33,8 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
     readonly bool _atStartup;
     readonly FullScreenChromeController _chrome;
     bool _isDragging;
+    // Until the Frame button is used the surface fills the space, and the player draws its own bars.
+    bool _frameUsed;
     bool _isUpdatingSeek;
     bool _isUpdatingSecondScreen;
     SecondaryPresentationWindow? _secondScreen;
@@ -96,11 +101,18 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
         };
         BackdropButton.IsCheckedChanged += (_, _) => ApplyBackdrop();
         Backdrop.BackdropFailed += (_, e) => ViewModel.AddLogEntry(MediaDiagnosticLevel.Warning, "Backdrop", $"Could not show {e.Source}: {e.Error.Message}");
-        if (StartupOptions.Backdrop.File is { } backdropFile)
+        if (StartupOptions.Backdrop.File is { } pictureFile && FileTypes.IsImage(pictureFile))
+            BackdropPicture.Source = new Bitmap(pictureFile);
+        else if (StartupOptions.Backdrop.File is { } backdropFile)
             Backdrop.Source = backdropFile;
         else
             Backdrop.Backdrop = DemoBackdrop.Create();
         BackdropButton.IsChecked = StartupOptions.Backdrop.Show;
+        FrameButton.IsCheckedChanged += (_, _) => ApplyFrame();
+        SurfaceHost.SizeChanged += (_, _) => ApplyFrame();
+        FrameButton.IsChecked = StartupOptions.Frame is not DemoFrame.Off;
+        if (StartupOptions.Frame is DemoFrame.Cycle)
+            DispatcherTimer.Run(CycleFrame, TimeSpan.FromSeconds(1.5));
         Motion.AnimationLoaded += (_, _) => MotionInfo.Text = DescribeMotion(Motion.Animation);
         Motion.AnimationFailed += (_, e) => MotionInfo.Text = $"Could not play {Path.GetFileName(e.Source)}: {e.Error.Message}";
         // The player owns full screen and the second screen: a double-click on the YouTube video (Windows) asks for the
@@ -172,6 +184,8 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
 
     public void UpdateStatus(ProcessSample process)
     {
+        // The next item can have another shape.
+        ApplyFrame();
         var size = Surface.AttachedPixelSize;
         var surface = PlayerStatsLine.DescribeSurface(size.Width, size.Height, Surface.PresentationPath, Surface.IsPresentationSuspended);
         ViewModel.UpdateStats(process, PlayerStatsLine.WithSecondScreen(surface, DescribeSecondScreen()));
@@ -221,10 +235,42 @@ public partial class PlayerPanel : UserControl, IPlayerSlot
     void ApplyBackdrop()
     {
         var show = BackdropButton.IsChecked == true;
-        Backdrop.IsVisible = show;
+        var picture = BackdropPicture.Source is not null;
+        Backdrop.IsVisible = show && !picture;
+        BackdropPicture.IsVisible = show && picture;
         // The surface paints its own (black) background under the picture: it has to go too.
         Surface.Background = show ? null : Brushes.Black;
         ViewModel.Player?.TransparentBackground = show;
+    }
+
+    /// <summary>
+    /// Frames the picture (two thirds of the space), or lets it grow back. The box keeps the video's own shape at both
+    /// ends, so also in between: a frame drawn for the previous size is then only scaled, never squeezed.
+    /// </summary>
+    void ApplyFrame()
+    {
+        const double Share = 2.0 / 3;
+        const double Edge = 6;
+        var host = SurfaceHost.Bounds.Size;
+        var framed = FrameButton.IsChecked == true;
+        _frameUsed |= framed;
+        if (!_frameUsed || host.Width <= 0 || host.Height <= 0)
+            return;
+
+        var edge = framed ? Edge : 0;
+        var box = framed ? host * Share : host;
+        if (ViewModel.Player is PlayerCore player && player.TryGetVideoSize(out var width, out var height))
+            box = new Size(width, height) * Math.Min(box.Width / width, box.Height / height);
+        PictureFrame.BorderThickness = new Thickness(edge);
+        PictureFrame.Margin = new Thickness(
+            Math.Max(0, ((host.Width - box.Width) / 2) - edge),
+            Math.Max(0, ((host.Height - box.Height) / 2) - edge));
+    }
+
+    bool CycleFrame()
+    {
+        FrameButton.IsChecked = FrameButton.IsChecked != true;
+        return !_disposed;
     }
 
     void UpdateSeekSlider()
