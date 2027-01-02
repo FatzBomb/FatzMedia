@@ -64,6 +64,8 @@ sealed partial class D3D11MediaCompositionPresenter(bool enableLayerDiagnostics 
     ID3D11RasterizerState? _rasterizerState;
     readonly Dictionary<string, PostProcessTarget> _postProcessTargets = new(StringComparer.OrdinalIgnoreCase);
     long _lastDrawnRevision = -1;
+    // The clear colour last drawn: a retained refresh that changes only this still has to draw.
+    uint? _lastDrawnClearArgb;
     // HDR output (Stage 042A slice 2): the SDR white level of scRGB targets, in scRGB units;
     // the one the scRGB background was filled with; and the HDR video the background holds.
     float _sdrScale = 1f;
@@ -96,6 +98,7 @@ sealed partial class D3D11MediaCompositionPresenter(bool enableLayerDiagnostics 
     public void Reset()
     {
         _lastDrawnRevision = -1;
+        _lastDrawnClearArgb = null;
         _lastLayerDiagnosticSummary = null;
         ResetCompositionDiagnostics();
         _pipelineFailed = false;
@@ -349,7 +352,7 @@ sealed partial class D3D11MediaCompositionPresenter(bool enableLayerDiagnostics 
             LogClearOnlyResourceGuardrailIfNeeded(updatePlan);
             LogLayerLifecycleIfNeeded(frame, updatePlan, targetPlan);
 
-            if (CanSkipRetainedRefresh(frame, updatePlan, targetPlan))
+            if (_lastDrawnClearArgb == frame.ResolveClearArgb() && CanSkipRetainedRefresh(frame, updatePlan, targetPlan))
             {
                 RecordCompositionDiagnostics(
                     frame,
@@ -441,6 +444,7 @@ sealed partial class D3D11MediaCompositionPresenter(bool enableLayerDiagnostics 
             if (requiredTargetDrew)
             {
                 _presentFailure.Reset();
+                _lastDrawnClearArgb = frame.ResolveClearArgb();
                 MarkRenderedLayers(frame);
                 presentedTargets = drawnTargets;
                 RecordCompositionDiagnostics(

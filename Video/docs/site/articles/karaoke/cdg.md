@@ -81,13 +81,11 @@ The setting is kept when you load the next song and when the player switches mod
 `PlayerCore.TransparentBackground` (default `false`) is a wider switch. When it is on,
 nothing is drawn where there is no content: no background, no letterbox bars, and the CD+G
 background colour is fully transparent, whatever `BackgroundOpacity` says. Hosts that composite
-(WPF composited mode, Avalonia and frame sinks) then show whatever is underneath the video
+(Avalonia and frame sinks) can then show whatever is underneath the video
 surface. Turn it off again and `BackgroundOpacity` applies again.
 
-> [!NOTE]
-> The setting is on <xref:FatzMedia.Video.PlayerCore>, not on
-> <xref:FatzMedia.Video.IPlayerSession>. The player inside a `KaraokeSurface` is a
-> `PlayerCore`, so `karaokeSurface.Session as PlayerCore` reaches it.
+To put your own moving background behind the words, see
+[Your own background behind the player](backgrounds.md#your-own-background-behind-the-player).
 
 ## Scaling and effects
 

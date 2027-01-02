@@ -37,6 +37,8 @@ movement; Escape closes the open flyout, then leaves full screen. Every diagnost
   software renderer, and with Vulkan without Vulkan Video, it decodes in software; the renderer line in
   the log says which and why.
   `--decoding=software` forces software decoding, for CPU comparisons.
+- **Backdrop** (and `--backdrop`, or `--backdrop=<file>` for a `.backdrop` file): a moving background behind the
+  picture, with `TransparentBackground` on and the surface's own black background cleared.
 - `--ui-stall=<ms>,<every ms>` (debug): the UI thread sleeps that long once per period (F9: once), as a
   drop-down or a window load would block it. `--ui-stall-log=<file>` writes `stall-start`, `stall-end` and
   `frame` lines (UTC ticks) to line up with a screen-capture counter. Both paths keep the picture

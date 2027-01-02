@@ -147,7 +147,11 @@ public class MediaSurface : Control
         set => SetValue(VideoDisplayModeProperty, value);
     }
 
-    /// <summary>Gets or sets the brush drawn where no frame has been presented yet.</summary>
+    /// <summary>
+    /// Gets or sets the brush drawn under the frames (default black): what shows while there is no frame, and through
+    /// the see-through parts of one. Set it to <see langword="null"/>, with
+    /// <see cref="IPlayerSession.TransparentBackground"/> on, to show a control stacked below the surface.
+    /// </summary>
     public IBrush? Background
     {
         get => GetValue(BackgroundProperty);

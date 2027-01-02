@@ -127,7 +127,8 @@ $projectReferences = @{
         '..\FatzMedia.Video.Windows\FatzMedia.Video.Windows.csproj',
         '..\FatzMedia.Video.Windows.Direct3D11\FatzMedia.Video.Windows.Direct3D11.csproj',
         '..\FatzMedia.Video.Linux\FatzMedia.Video.Linux.csproj',
-        '..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj'
+        '..\FatzMedia.Motion.Avalonia\FatzMedia.Motion.Avalonia.csproj',
+        '..\FatzMedia.Backdrops.Avalonia\FatzMedia.Backdrops.Avalonia.csproj'
     )
     # Stage 046A slice 2: the software renderer, shown through the WinForms surface's frame sink.
     # Stage 046A slice 3: the Vulkan renderer (--renderer=vulkan) in the WPF and WinForms players too.

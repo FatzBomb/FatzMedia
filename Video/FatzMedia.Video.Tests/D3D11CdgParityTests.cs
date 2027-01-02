@@ -14,6 +14,42 @@ public sealed class D3D11CdgParityTests
 {
     const uint BlueClear = 0xFF0000FF;
 
+    [Fact]
+    public void SeeThroughBackground_TakesEffectOnAnUnchangedPicture()
+    {
+        // Paused lyrics: nothing but the clear changes, so a refresh of the same layers must still draw.
+        var pixels = new byte[4 * 4 * 4];
+        pixels.AsSpan().Fill(0xFF);
+        var black = MediaCompositionFrame.Empty() with
+        {
+            SubtitleBgra = pixels,
+            SubtitleWidth = 4,
+            SubtitleHeight = 4,
+            SubtitleStride = 16,
+            SubtitleCanvasWidth = 16,
+            SubtitleCanvasHeight = 8,
+            SubtitleRevision = 1,
+            RetainedRefresh = true
+        };
+        var seeThrough = black with { ClearMode = MediaCompositionClearMode.Transparent, ClearArgb = 0 };
+
+        using var bridge = D3D11MultiTargetTests.CreateWarpBridge();
+        var sink = new D3D11MultiTargetTests.CopyingFrameSink();
+        using var handle = new MediaPresentationFrameSinkHandle(sink);
+        Assert.True(bridge.AttachSurface(new MediaPresentationSurfaceDescriptor(
+            MediaPresentationSurfaceDescriptor.PrimarySurfaceId,
+            MediaPresentationSurfaceRole.Primary,
+            handle.CreateSurfaceDescriptor(),
+            16,
+            8)));
+
+        foreach (var frame in new[] { black, black, seeThrough, black })
+        {
+            Assert.True(bridge.PresentComposition(frame), bridge.LastPresentFailureReason);
+            Assert.Equal(SoftwareCompositionRenderer.Render(frame, 16, 8).Pixels.ToArray(), sink.Pixels);
+        }
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(0)]

@@ -336,6 +336,27 @@ public sealed class MediaPresentationCoordinatorTests
     }
 
     [Fact]
+    public void HardwareVideoFrame_IsComposedWhileTheBackgroundIsSeeThrough()
+    {
+        // The native-frame path fills the bars round the video with opaque black; composition clears them.
+        var backend = new RecordingRendererBackend { AcceptsNativeFrames = true };
+        var video = new TestVideoEngine();
+        using var coordinator = CreateCoordinator(backend, new TestMediaEngine { TestVideo = video, Content = MediaContent.Video });
+        Assert.True(coordinator.AttachPresentationSurface(CreatePrimarySurface(1920, 1080)));
+
+        coordinator.TransparentBackground = true;
+        video.RaiseFrame(HardwareFrame());
+        Assert.Equal(0, backend.NativeFramePresents);
+        var composed = backend.PresentedFrames.Last();
+        Assert.Equal("hardware video + see-through background", composed.Reason);
+        Assert.Equal(MediaCompositionClearMode.Transparent, composed.ClearMode);
+
+        coordinator.TransparentBackground = false;
+        video.RaiseFrame(HardwareFrame());
+        Assert.Equal(1, backend.NativeFramePresents);
+    }
+
+    [Fact]
     public void PresentationTiming_GroupsSurfacesByDisplay()
     {
         // Stage 017A slice 5: surfaces on one monitor share a group; a surface without timing

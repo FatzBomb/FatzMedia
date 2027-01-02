@@ -4,6 +4,7 @@
              xmlns:vm="clr-namespace:FatzMedia.Video.Sample.Player.Shared.ViewModels;assembly=FatzMedia.Video.Sample.Player.Shared"
              xmlns:web="clr-namespace:FatzMedia.Video.WebView2.Avalonia;assembly=FatzMedia.Video.WebView2.Avalonia"
              xmlns:motion="clr-namespace:FatzMedia.Motion.Avalonia;assembly=FatzMedia.Motion.Avalonia"
+             xmlns:backdrops="clr-namespace:FatzMedia.Backdrops.Avalonia;assembly=FatzMedia.Backdrops.Avalonia"
              xmlns:local="clr-namespace:FatzMedia.Video.Sample.Player.Avalonia"
              x:Class="FatzMedia.Video.Sample.Player.Avalonia.PlayerPanel"
              x:DataType="vm:PlayerViewModel">
@@ -66,6 +67,7 @@
         <ToggleButton x:Name="MotionLoopButton" Classes="small" Content="Loop" ToolTip.Tip="Loop the animation (off: it plays once and holds its last picture)" />
         <Button x:Name="MotionReplayButton" Classes="small" Content="Replay" ToolTip.Tip="Play the animation again from the start" />
         <Button x:Name="MotionClearButton" Classes="small" Content="Clear" ToolTip.Tip="Remove the animation" />
+        <ToggleButton x:Name="BackdropButton" Classes="small" Content="Backdrop" ToolTip.Tip="Show a moving background behind the picture: the player's own background becomes see-through (TransparentBackground)" />
         <TextBlock x:Name="MotionInfo" Classes="value" MaxWidth="460" TextTrimming="CharacterEllipsis" />
       </WrapPanel>
       <!-- A load, a transport change or a mode switch is running. -->
@@ -85,6 +87,8 @@
       <!-- The web view (YouTube links) is a native control: it covers the surface while a web item lasts. -->
       <Border x:Name="SurfaceHost" Grid.Row="1" Background="Black" MinHeight="80">
         <Grid>
+          <!-- Behind the picture: shows wherever the player draws nothing (PlayerCore.TransparentBackground). -->
+          <backdrops:BackdropView x:Name="Backdrop" IsVisible="False" IsHitTestVisible="False" />
           <fbm:MediaSurface x:Name="Surface" Player="{Binding Player}" VideoDisplayMode="{Binding VideoDisplayMode}" />
           <!-- Draws only the animation: the video shows through everywhere else. Clicks go to the surface. -->
           <motion:MotionView x:Name="Motion" IsHitTestVisible="False" />

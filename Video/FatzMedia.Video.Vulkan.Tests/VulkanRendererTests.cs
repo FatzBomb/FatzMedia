@@ -216,6 +216,40 @@ public sealed class VulkanConformanceTests
     public void WashOnly_MatchesSoftware(MediaCompositionClearMode clearMode, uint clearArgb, uint washArgb) =>
         AssertMatchesSoftware(MediaCompositionFrame.Empty(clearMode, clearArgb) with { WashArgb = washArgb }, 13, 7, minimumExactRatio: 1.0, maxChannelDelta: WashTolerance);
 
+    /// <summary>A picture with see-through parts is blended over the clear colour, as the software renderer does.</summary>
+    [Theory]
+    [InlineData(MediaCompositionClearMode.Black, 0xFF000000u)]
+    [InlineData(MediaCompositionClearMode.Transparent, 0u)]
+    [InlineData(MediaCompositionClearMode.ConfiguredColor, 0x80336699u)]
+    public void SeeThroughPicture_MatchesSoftware(MediaCompositionClearMode clearMode, uint clearArgb) =>
+        AssertMatchesSoftware(SeeThroughPicture() with { ClearMode = clearMode, ClearArgb = clearArgb }, 64, 48, minimumExactRatio: 1.0, maxChannelDelta: WashTolerance);
+
+    /// <summary>The uploaded picture is not reused for another clear colour: it was blended over the first one.</summary>
+    [Fact]
+    public void SeeThroughPicture_FollowsAChangedClearColour()
+    {
+        using var compositor = VulkanOffscreenCompositor.TryCreate(out _);
+        if (compositor is null)
+            return;
+
+        var black = SeeThroughPicture() with { BackgroundRevision = 1 };
+        var seeThrough = black with { ClearMode = MediaCompositionClearMode.Transparent, ClearArgb = 0 };
+        foreach (var frame in new[] { black, seeThrough, black })
+        {
+            var expected = SoftwareCompositionRenderer.Render(frame, 16, 9).Pixels.ToArray();
+            Assert.Equal(expected, compositor.Render(VulkanCompositionPlanner.Plan(frame, 16, 9)).ToArray());
+        }
+    }
+
+    static MediaCompositionFrame SeeThroughPicture()
+    {
+        var frame = CreateBackgroundFrame(16, 9, MediaCompositionStretchMode.UniformFit);
+        var pixels = frame.BackgroundBgra.ToArray();
+        for (var pixel = 0; pixel < pixels.Length / 4; pixel++)
+            pixels[(pixel * 4) + 3] = (pixel % 4) switch { 0 => 0, 1 => 128, 2 => 77, _ => 255 };
+        return frame with { BackgroundBgra = pixels };
+    }
+
     [Theory]
     [InlineData(0x80FF8040u)]
     [InlineData(0x33000000u)]

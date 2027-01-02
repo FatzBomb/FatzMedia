@@ -15,7 +15,7 @@ kilobytes, any screen size).
   plays does not restart it.
 - First user: TriviaBomb's title curtain (its own shader until now) becomes the first backdrop file. Kamujo later
   (owner, 2026-12-11); there the CD+G lyrics are drawn inside the engine over its background, so a backdrop under them
-  needs a see-through lyrics layer: check when Kamujo takes backdrops.
+  needs the player's see-through background (`TransparentBackground`; checked 2027-01-02, `updates/043A_3`).
 - Not in scope now: pictures inside a backdrop (TrikWorx's painted backgrounds with moving light), colour effects
   (cycle, rainbow, wave: one layer over any backdrop, when the apps' colour-effect settings are built), the engine's
   colour adjustments (hue, brightness, ...) on backdrops, a Backdrop row in the test players.

@@ -2,6 +2,7 @@
 
 Prepared: 2026-10-23
 Status: slices 1-2 implemented, pending manual smoke (`updates/043A_1`, `updates/043A_2`).
+`TransparentBackground` checked on screen in Avalonia, three gaps fixed (`updates/043A_3`).
 Owner decision (2026-10-23): one `Mode` per player, each mode loads only what it needs, and modes
 can be switched on the fly. No CD+G mode: `AutoBackground` and `TransparentBackground` are options of
 Full mode instead. Prepares for 037A, where an Audio-mode player later attaches to a FatzAudio deck.
